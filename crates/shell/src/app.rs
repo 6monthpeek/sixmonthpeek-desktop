@@ -371,6 +371,7 @@ impl App {
         wins::watch(a.link.post(Msg::Windows));
         os::privacy::watch(a.link.post(Msg::InUse));
         os::apps::watch(a.link.post(|()| Msg::AppsChanged));
+        os::wallpaper::watch(a.link.post(|()| Msg::OtherWallpaper));
         a.refresh_apps();
         a.wallpaper();
         a.power();
@@ -1196,6 +1197,7 @@ impl App {
                 }
                 self.dirty |= topic::WALL;
             }
+            Msg::OtherWallpaper => self.wallpaper(),
             Msg::Wallpapers(v) => {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
