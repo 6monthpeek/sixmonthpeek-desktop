@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.2
+
+- Keep the default HTML preview background white when switching files with the arrow keys.
+- Adjusted the hover gap between Drag to capture and Full screen.
+
 ## 1.0.1
 
 - Smoother live glass panels, improved fullscreen handling, configurable tray icons and bar spacing.

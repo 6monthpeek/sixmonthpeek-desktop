@@ -45,10 +45,12 @@ pub fn draw(p: &Painter, c: &Palette, back: Option<&Bitmap>, y: f32, hover: i32)
     let gap = 5.;
     let full = rect(area.right() + gap, area.y, 128., area.h);
     let close = rect(full.right() + gap, area.y, 40., area.h);
-    p.fill(area.inset(3., 3.), 12., c.accent.alpha(0.23));
-    p.stroke(area.inset(3.5, 3.5), 11.5, 1., c.accent.alpha(0.42));
+    // Match the five-unit space on either side of the close separator.
+    let selected = rect(area.x + 3., area.y + 3., area.w - 3., area.h - 6.);
+    p.fill(selected, 12., c.accent.alpha(0.23));
+    p.stroke(selected.inset(0.5, 0.5), 11.5, 1., c.accent.alpha(0.42));
     if hover == 1 {
-        p.fill(full.inset(3., 3.), 12., c.glow);
+        p.fill(rect(full.x, full.y + 3., full.w - 3., full.h - 6.), 12., c.glow);
     }
     if hover == 2 {
         p.fill(close.inset(3., 3.), 12., c.glow);

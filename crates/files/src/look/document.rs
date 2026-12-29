@@ -150,7 +150,7 @@ impl Viewer {
                         .and_then(|_| std::fs::read_to_string(&path).ok())
                         .unwrap_or_else(|| "Preview unavailable. Use Open to view this file.".into());
                     let html = format!(
-                        r#"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">{body}"#
+                        r#"<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"><style>@layer previewDefaults {{ :where(html) {{ background-color: white; color-scheme: light; }} }}</style>{body}"#
                     );
                     web.NavigateToString(&HSTRING::from(html))?;
                 }
