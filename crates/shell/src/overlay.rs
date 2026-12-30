@@ -114,6 +114,7 @@ impl Side {
 
 #[derive(Default, Clone)]
 pub struct Shown {
+    pub settings_pos: Option<(f32, f32)>,
     pub panel: Option<Panel>,
     pub menu: Option<Panel>,
     pub tip: Option<Panel>,
@@ -510,6 +511,14 @@ impl Overlay {
                     layout::above(st, cx.ctx, anchor, s, 10.0)
                 }
                 What::Find => layout::upper(cx.ctx, s),
+                What::Settings(_) => {
+                    let mut r = layout::middle(cx.ctx, s);
+                    if let Some((x,y)) = shown.settings_pos {
+                        r.x = x.round().clamp(0., (cx.ctx.w - r.w).max(0.));
+                        r.y = y.round().clamp(0., (cx.ctx.h - r.h).max(0.));
+                    }
+                    r
+                }
                 w if in_the_middle(w) => layout::middle(cx.ctx, s),
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
@@ -531,7 +540,7 @@ impl Overlay {
                     let jump = matches!(p.what, What::Menu(_)) && s.what != p.what;
                     // From one app to the next the pointer is waiting for the pictures.
                     let quick = s.what == p.what || matches!((&s.what, &p.what), (What::Windows(_), What::Windows(_)));
-                    let spring = if jump {
+                    let spring = if jump || matches!(p.what, What::Settings(_)) && shown.settings_pos.is_some() {
                         None
                     } else if s.what == What::Find && p.what == What::Find {
                         // Critically damped (no overshoot) so typing in Quick Search never bounces wildly.
@@ -1026,8 +1035,10 @@ impl Overlay {
             if !s.glass.settled(now) { next = Some(now + Duration::from_millis(8)); }
             let r = shape.rect;
             let (x,y) = (r.x.round() as i32, r.y.round() as i32);
-            let bounds = [self.m.x+x,self.m.y+y,r.right().round() as i32-x,r.bottom().round() as i32-y,
-                shape.radius.round() as i32];
+            // Keep the hard HWND clip inside the composited edge on every panel.
+            let inset = 2;
+            let bounds = [self.m.x+x+inset,self.m.y+y+inset,r.right().round() as i32-x-2*inset,r.bottom().round() as i32-y-2*inset,
+                shape.radius.round() as i32-inset];
             if bounds[2] <= 0 || bounds[3] <= 0 || bounds[2] >= self.m.w || bounds[3] >= self.m.h {
                 s.glass.native_underlay(false);
                 continue;

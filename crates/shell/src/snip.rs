@@ -131,10 +131,11 @@ fn outline(r: RECT, mut draw: impl FnMut(RECT)) {
 }
 
 fn update_edges(a: RECT, b: RECT, dim: impl Fn(RECT), copy: impl Fn(RECT)) {
-    let l = a.left.max(b.left) + 1;
-    let r = a.right.min(b.right) - 1;
-    let t = a.top.max(b.top) + 1;
-    let bot = a.bottom.min(b.bottom) - 1;
+    // Unchanged edges (including the anchor) already have their final pixels.
+    let l = a.left.max(b.left) + i32::from(a.left != b.left);
+    let r = a.right.min(b.right) - i32::from(a.right != b.right);
+    let t = a.top.max(b.top) + i32::from(a.top != b.top);
+    let bot = a.bottom.min(b.bottom) - i32::from(a.bottom != b.bottom);
     let strips = |q: RECT, paint: &dyn Fn(RECT)| {
         if q.left >= q.right || q.top >= q.bottom {
             return;
@@ -143,10 +144,10 @@ fn update_edges(a: RECT, b: RECT, dim: impl Fn(RECT), copy: impl Fn(RECT)) {
             paint(q);
             return;
         }
-        paint(selection((q.left, q.top), (q.right, t)));
-        paint(selection((q.left, bot), (q.right, q.bottom)));
-        paint(selection((q.left, t), (l, bot)));
-        paint(selection((r, t), (q.right, bot)));
+        if q.top < t { paint(selection((q.left, q.top), (q.right, t))); }
+        if q.bottom > bot { paint(selection((q.left, bot), (q.right, q.bottom))); }
+        if q.left < l { paint(selection((q.left, t), (l, bot))); }
+        if q.right > r { paint(selection((r, t), (q.right, bot))); }
     };
     strips(a, &dim);
     strips(b, &copy);
@@ -262,6 +263,14 @@ unsafe fn run(mut bar: Toolbar) {
                         WM_KEYDOWN if msg.wParam == VK_ESCAPE as usize => break None,
                         WM_KEYDOWN if msg.wParam == VK_RETURN as usize => break Some(whole),
                         WM_LBUTTONDOWN | WM_MOUSEMOVE | WM_LBUTTONUP => {
+                            // Skip stale mouse samples without pulling a move past button-up.
+                            if msg.message == WM_MOUSEMOVE {
+                                let mut next = MSG::default();
+                                while PeekMessageW(&mut next, hwnd, WM_MOUSEFIRST, WM_MOUSELAST, PM_NOREMOVE) != 0
+                                    && next.message == WM_MOUSEMOVE {
+                                    if PeekMessageW(&mut msg, hwnd, WM_MOUSEMOVE, WM_MOUSEMOVE, PM_REMOVE) == 0 { break; }
+                                }
+                            }
                             let pos = ((msg.pt.x - x).clamp(0, w), (msg.pt.y - y).clamp(0, h));
                             let hit = bar.hit(pos.0 - left, pos.1 - top);
                             if origin.is_none() && msg.message == WM_MOUSEMOVE && hover != hit.max(0) {
@@ -290,6 +299,7 @@ unsafe fn run(mut bar: Toolbar) {
                                 let copy = |q: RECT| {
                                     BitBlt(dc, q.left, q.top, q.right - q.left, q.bottom - q.top, mem, q.left, q.top, SRCCOPY);
                                 };
+                                if r.left == last.left && r.right == last.right && r.top == last.top && r.bottom == last.bottom { continue; }
                                 if old_buffer.is_null() {
                                     update_edges(last, r, dim, copy);
                                     outline(r, |q| { FillRect(dc, &q, edge); });
@@ -409,6 +419,15 @@ mod tests {
             assert_eq!(*pixels.borrow(), expected);
             last = next;
         }
+    }
+    #[test]
+    fn stationary_edges_are_not_repainted() {
+        let start = (0, 0);
+        let before = selection(start, (3800, 2000));
+        let after = selection(start, (3801, 2000));
+        let strip = |r: RECT| assert!(r.left >= 3799 && r.right <= 3801);
+        update_edges(before, after, strip, strip);
+        update_edges(after, after, |_| panic!(), |_| panic!());
     }
     #[test]
     fn crop_in_any_direction() {

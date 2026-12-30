@@ -12,6 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Key {
+    Settings,
     /// The Windows key on its own.
     Win,
     /// Win+1…9, counted from 0; with Shift: a new window.
@@ -60,6 +61,7 @@ pub enum Key {
 /// Handle standalone Win while leaving Win combinations to Windows.
 pub static SMOOTH_SNIP: AtomicBool = AtomicBool::new(false);
 pub fn mark_snip() { SNIP.store(unsafe { GetTickCount64() }, Relaxed); }
+pub static SETTINGS_KEY: AtomicU32 = AtomicU32::new(0);
 pub static WIN_ONLY: AtomicBool = AtomicBool::new(false);
 pub static WIN: AtomicBool = AtomicBool::new(false);
 pub static ALT_TAB: AtomicBool = AtomicBool::new(false);
@@ -341,6 +343,7 @@ impl Machine {
             }
             if !self.alt && !ctrl {
                 let k = match vk {
+                    0x49 if SETTINGS_KEY.load(Relaxed) == 1 + self.shift as u32 => Some(Key::Settings),
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     0x45 if on.files && !self.shift => Some(Key::Files),
                     0x53 if self.shift && SMOOTH_SNIP.load(Relaxed) => Some(Key::Native(vk, true)),
@@ -358,9 +361,9 @@ impl Machine {
                     return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(k) };
                 }
             }
-            if down {
-                self.used = true;
-            }
+            // The other key's down event may have gone to the elevated
+            // hook or been consumed by another hotkey handler.
+            self.used = true;
             if self.hidden {
                 self.win_at = now;
                 let alone = !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
@@ -438,6 +441,11 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
                     }
+                    // A driver replaying Win during a chord can report Win as up.
+                    // Ignore the replay before agree() resets the physical press.
+                    if injected && matches!(v, VK_LWIN | VK_RWIN) && m.win && m.by_hand {
+                        return Verdict::default();
+                    }
                     m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) }, k.time);
                     if on.switching && !m.alt && !held(VK_MENU) {
                         // Alt was released where we could not see it.
@@ -481,7 +489,7 @@ fn window(h: isize) -> HWND {
 fn share(on: bool) {
     let h = HOST.load(Relaxed);
     if h != 0 {
-        let bits = if on { [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum() } else { 0usize };
+        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() } else { 0usize };
         unsafe {
             let _ = SetPropW(window(h), NOTE, Some(HANDLE(bits as _)));
         }
@@ -508,6 +516,7 @@ fn ours_to_answer() -> bool {
         }
         if high {
             let bits = GetPropW(window(host), NOTE).0 as usize;
+            SETTINGS_KEY.store(((bits >> 10) & 3) as u32, Relaxed);
             for (i, b) in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate() {
                 b.store(bits >> i & 1 != 0, Relaxed);
             }
@@ -561,6 +570,7 @@ impl Key {
             Key::Tasks => (17, 0),
             Key::Find => (18, 0),
             Key::SwitchOpen(back) => (19, back as isize),
+            Key::Settings => (21, 0),
             Key::Native(k, shift) => (15, (k as isize) << 1 | shift as isize),
         }
     }
@@ -580,6 +590,7 @@ impl Key {
             12 => Key::Mute,
             13 => Key::Notifications,
             14 => Key::Sound,
+            21 => Key::Settings,
             15 => Key::Native((b >> 1) as u16, b & 1 != 0),
             16 => Key::Files,
             17 => Key::Tasks,
@@ -823,6 +834,19 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
         assert_eq!(v[2], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         assert!(v.iter().all(|v| !v.swallow));
+    }
+    #[test]
+    fn releasing_a_shortcut_never_opens_start_even_after_a_missed_press() {
+        for key in [VK_D.0, VK_E.0, VK_I.0] {
+            for down in [true, false] {
+                let mut m = Machine::default();
+                m.step(LWIN, true, &ALL, 0, false);
+                if down { m.step(key, true, &ALL, 1, false); }
+                m.step(key, false, &ALL, 2, false);
+                assert_ne!(m.step(LWIN, false, &ALL, 3, false).key, Some(Key::Win));
+            }
+        }
+        assert_eq!(Key::unpack(21, 0), Some(Key::Settings));
     }
     #[test]
     fn windows_shortcuts_stay_with_windows() {

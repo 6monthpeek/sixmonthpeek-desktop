@@ -588,3 +588,5 @@ Open Windows settings = Otwórz ustawienia Windows
 Touchpad window switching = Przełączanie okien gestami
 Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Gesty zaawansowane: ruch Ctrl+Alt+Tab (Shift wstecz), stuknij Win+S
 Open touchpad settings = Otwórz ustawienia płytki dotykowej
+Left = Po lewej
+Right = Po prawej

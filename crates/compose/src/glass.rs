@@ -126,7 +126,7 @@ pub struct Glass {
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
-    edge: ShapeVisual,
+    edge: SpriteVisual,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -191,6 +191,9 @@ impl Glass {
         let shadow = c.CreateSpriteVisual()?;
         let body = c.CreateContainerVisual()?;
         body.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
+        // Soft borders apply to the rounded clip and its animated descendants.
+        // Keep the content and the blur on the same subpixel boundary.
+        body.SetBorderMode(CompositionBorderMode::Soft)?;
         body.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
@@ -214,17 +217,8 @@ impl Glass {
         let shape = c.CreateSpriteShapeWithGeometry(&line)?;
         shape.SetStrokeThickness(1.0)?;
         rim.Shapes()?.Append(&shape)?;
-        // Cover the binary HRGN boundary below the tint, clipped by the same
-        // antialiased geometry as the opening frame. Leave the centre live.
-        let edge = c.CreateShapeVisual()?;
+        let edge = c.CreateSpriteVisual()?;
         edge.SetSize(rim.Size()?)?;
-        let outline = c.CreateRoundedRectangleGeometry()?;
-        outline.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay + 0.5)"))?)?;
-        outline.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))"))?)?;
-        outline.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Max(Min(g.r, Min(g.w, g.h) / 2) - 0.5, 0), Max(Min(g.r, Min(g.w, g.h) / 2) - 0.5, 0))"))?)?;
-        let band = c.CreateSpriteShapeWithGeometry(&outline)?;
-        band.SetStrokeThickness(3.25)?;
-        edge.Shapes()?.Append(&band)?;
         edge.SetIsVisible(false)?;
         body.Children()?.InsertBelow(&edge, &tint)?;
 
@@ -318,6 +312,36 @@ impl Glass {
         Ok(())
     }
 
+    fn soft_frame(&self, frame: &CompositionBrush) -> Result<CompositionMaskBrush> {
+        let c = &self.gfx.compositor;
+        let mask = c.CreateShapeVisual()?;
+        let size = self.expr(h!("Vector2(Max(g.w, 1), Max(g.h, 1))"))?;
+        mask.StartAnimation(h!("Size"), &size)?;
+        // Fully cover the native two-pixel inset, then feather into live blur.
+        // Overlap strokes so their subpixel coverage never leaves a gap.
+        for (depth, opacity) in [(8, 0.12), (7, 0.20), (6, 0.35), (5, 0.55), (4, 1.0)] {
+            let geo = c.CreateRoundedRectangleGeometry()?;
+            geo.StartAnimation(h!("Size"), &size)?;
+            geo.StartAnimation(h!("CornerRadius"), &self.expr(h!("Vector2(Min(g.r, Min(g.w, g.h)/2), Min(g.r, Min(g.w, g.h)/2))"))?)?;
+            let band = c.CreateSpriteShapeWithGeometry(&geo)?;
+            band.SetStrokeThickness(2.0 * depth as f32)?;
+            band.SetStrokeBrush(&c.CreateColorBrushWithColor(ui_color(Color::WHITE.alpha(opacity)))?)?;
+            mask.Shapes()?.Append(&band)?;
+        }
+        let surface = c.CreateVisualSurface()?;
+        surface.SetSourceVisual(&mask)?;
+        surface.StartAnimation(h!("SourceSize"), &size)?;
+        let brush = c.CreateSurfaceBrushWithSurface(&surface)?;
+        brush.SetStretch(CompositionStretch::None)?;
+        brush.SetHorizontalAlignmentRatio(0.)?;
+        brush.SetVerticalAlignmentRatio(0.)?;
+        brush.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.px - g.w*g.ax, g.py - g.h*g.ay)"))?)?;
+        let result = c.CreateMaskBrush()?;
+        result.SetSource(frame)?;
+        result.SetMask(&brush)?;
+        Ok(result)
+    }
+
     /// It takes `time` to get from the colours it has to the new ones.
     pub fn style(&self, s: &GlassStyle, p: &Palette, time: Duration) -> Result<()> {
         let to = Self::colours_of(p);
@@ -340,9 +364,13 @@ impl Glass {
                 if let Some(frame) = &s.frame {
                     // DWM applies no extra saturation to the live underlay.
                     self.backdrop.SetBrush(frame)?;
-                    // Some compositors reject surface brushes on shape strokes.
-                    // An optional edge must never prevent a bar from being built.
-                    let _ = self.edge.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(frame);
+                    // Surface brushes on shape strokes can silently omit the
+                    // frame. Mask a regular sprite instead. Keep a live centre.
+                    if !matches!(self.cast.get().0, Cast::Bar) {
+                        if let Ok(masked) = self.soft_frame(frame) {
+                            self.edge.SetBrush(&masked)?;
+                        }
+                    }
                     self.backdrop.SetIsVisible(true)?;
                 } else if let Ok(behind) = c.CreateHostBackdropBrush() {
                     // Raw blur washes colours out; put some life back.
@@ -663,7 +691,7 @@ impl Glass {
             return fade(&self.root, from, to, time, wait);
         }
         let f = |v: Visual| fade(&v, from, to, time, wait);
-        for v in [self.shadow.cast()?, self.tint.cast()?, self.content.cast()?, self.rim.cast()?, self.above.cast()?] {
+        for v in [self.shadow.cast()?, self.tint.cast()?, self.edge.cast()?, self.content.cast()?, self.rim.cast()?, self.above.cast()?] {
             f(v)?;
         }
         self.frost.borrow().as_ref().map_or(Ok(()), |v| f(v.cast()?))?;

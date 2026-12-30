@@ -591,3 +591,5 @@ Open Windows settings = Open Windows settings
 Touchpad window switching = Touchpad window switching
 Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = 滑動 Ctrl+Alt+Tab (Shift 反向), 點按 Win+S
 Open touchpad settings = Open touchpad settings
+Left = 左側
+Right = 右側

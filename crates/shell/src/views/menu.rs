@@ -72,6 +72,18 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            let pinned = crate::views::start::pinned(st);
+            if pinned.contains(id) {
+                v.push(i(g::FOLDER, &format!("+  {}…", tr("Folder")), Act::GroupPin(id.clone(), None)));
+                let current = st.cfg.bar.start_folders.get(id);
+                if current.is_some() {
+                    v.push(i(g::PIN, tr("Pinned"), Act::GroupPin(id.clone(), Some(String::new()))));
+                }
+                let names = pinned.iter().filter_map(|k| st.cfg.bar.start_folders.get(k)).collect::<std::collections::BTreeSet<_>>();
+                for name in names.into_iter().filter(|n| Some(*n) != current).take(6) {
+                    v.push(i(g::FOLDER, name, Act::GroupPin(id.clone(), Some(name.clone()))));
+                }
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));

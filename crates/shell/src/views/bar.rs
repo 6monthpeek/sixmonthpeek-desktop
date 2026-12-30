@@ -433,7 +433,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
     f.gap(5.0);
-    if st.permanent.active || st.cfg.general.win_key {
+    let start = |f: &mut Flow| {
         f.add(SLOT, |ui, r| {
             let a = r.center(36.0, 32.0);
             ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
@@ -442,7 +442,9 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.glow = None;
             s.pic = Some(START.into());
         });
-    }
+    };
+    let show_start = st.permanent.active || st.cfg.general.win_key;
+    if show_start && st.cfg.bar.start_on_left { start(f); }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
@@ -491,6 +493,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = Act::Open(What::Menu(Menu::Bar));
         });
     }
+    if show_start && !st.cfg.bar.start_on_left { start(f); }
     f.gap(5.0);
 }
 
@@ -688,6 +691,13 @@ fn pill(f: &mut Flow, st: &State) {
             f.icon(if st.brightness_hint.is_some() { g::SUN } else { volume_glyph(st) }, 16.0, c.text);
             f.gap(12.0);
             f.add(130.0, |ui, r| {
+                if st.brightness_hint.is_none() {
+                    let hit = r.center(r.w, 26.0);
+                    let spot = ui.spot(hit, tr("Volume"), 8.0, Act::Slide(Slide::Volume));
+                    spot.glow = None;
+                    spot.role = Role::Slider;
+                    spot.value = v;
+                }
                 let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
                 ui.p.fill(b, 3.0, c.track);
                 ui.p.fill(rect(b.x, b.y, (b.w * v).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);

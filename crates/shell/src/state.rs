@@ -99,6 +99,7 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
+    Folder,
     Search,
     Todo,
     Agenda,
@@ -152,6 +153,8 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
+    GroupPin(String, Option<String>),
+    ViewFolder(Option<String>),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -402,6 +405,8 @@ pub struct State {
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
+    pub folder_edit: Option<String>,
+    pub folder_view: Option<String>,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -522,6 +527,8 @@ impl State {
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
+            folder_edit: None,
+            folder_view: None,
             drafts: Default::default(),
             field: None,
             results: vec![],

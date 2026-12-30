@@ -35,6 +35,7 @@ pub enum Grab {
     },
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
+    Settings(f32, f32),
     Text(Field, Slot),
     /// An app being moved along the bar.
     App(String, isize),
@@ -111,6 +112,10 @@ impl App {
         self.at_the_edge(n);
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         match &self.grab {
+            Grab::Settings(dx, dy) => {
+                self.shown.settings_pos = Some((x - dx, y - dy));
+                self.dirty |= topic::POSITION;
+            }
             Grab::None => {
                 self.point(n, Some((x, y)));
                 self.point_clip();
@@ -362,6 +367,15 @@ impl App {
             return;
         }
         let Some((slot, place)) = hit else { return };
+        if slot == Slot::Sheet && place.is_none() && button == Button::Left
+            && matches!(self.panel(), Some(What::Settings(_)))
+        {
+            if let Some(s) = self.screens[n].surface(slot).filter(|s| y - s.rect.y < 60.0) {
+                self.grab = Grab::Settings(x - s.rect.x, y - s.rect.y);
+                win::capture(Some(h));
+                return;
+            }
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             if slot == Slot::Bar(Island::Apps) && button == Button::Left && self.is_island(n, slot) && self.shown.panel.is_none() {
                 win::capture(Some(h));
@@ -549,7 +563,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Settings(..) => {}
         }
     }
 
@@ -560,6 +574,9 @@ impl App {
     pub fn slide_to(&mut self, s: &Slide, v: f32) {
         match s {
             Slide::Volume => {
+                if self.st.pill() == Pill::Volume && self.st.brightness_hint.is_none() {
+                    self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
+                }
                 if self.st.sound.muted && v > 0.0 {
                     let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 }
@@ -702,6 +719,7 @@ impl App {
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
         match self.panel()? {
+            What::Start if self.st.folder_edit.is_some() => Some(Field::Folder),
             What::Start | What::Find => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             _ => None,
@@ -861,6 +879,17 @@ impl App {
         let searching = matches!(self.panel(), Some(What::Start | What::Find)) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
+            VK_ESCAPE if self.panel() == Some(&What::Start) && self.st.folder_edit.is_some() => {
+                self.st.folder_edit = None;
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::VIEW;
+                return;
+            }
+            VK_ESCAPE if self.panel() == Some(&What::Start) && self.st.folder_view.is_some() && !searching => {
+                self.st.folder_view = None;
+                self.dirty |= topic::VIEW;
+                return;
+            }
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
@@ -1112,6 +1141,7 @@ impl App {
             }
         };
         match k {
+            Key::Settings => toggle(self, What::Settings(Page::General), false),
             Key::Win => toggle(self, What::Start, true),
             Key::Search => toggle(self, What::Start, false),
             Key::Find => toggle(self, What::Find, false),

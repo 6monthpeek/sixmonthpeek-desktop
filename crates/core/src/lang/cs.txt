@@ -589,3 +589,5 @@ Open Windows settings = Open Windows settings
 Touchpad window switching = Touchpad window switching
 Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Přejetí Ctrl+Alt+Tab (Shift zpět), klepnutí Win+S
 Open touchpad settings = Open touchpad settings
+Left = Vlevo
+Right = Vpravo

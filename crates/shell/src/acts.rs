@@ -110,13 +110,39 @@ impl App {
                 v.retain(|p| *p != id);
                 self.set(|c| c.bar.pins = Some(v));
             }
+            Act::ViewFolder(name) => {
+                self.st.folder_view = name;
+                self.dirty |= topic::VIEW;
+            }
+            Act::GroupPin(id, name) => {
+                if self.panel() != Some(&What::Start) { self.open(What::Start, None, None); }
+                self.st.drafts.remove(&Field::Search);
+                self.st.folder_view = None;
+                self.st.folder_edit = None;
+                if let Some(name) = name {
+                    self.set(|c| {
+                        if name.is_empty() { c.bar.start_folders.remove(&id); }
+                        else { c.bar.start_folders.insert(id, name); }
+                    });
+                    self.set_field(Some(Field::Search));
+                } else {
+                    self.st.folder_edit = Some(id);
+                    self.st.drafts.remove(&Field::Folder);
+                    self.set_field(Some(Field::Folder));
+                }
+                self.dirty |= topic::VIEW;
+            }
             Act::StartPin(id, on) => {
                 let mut v = crate::views::start::pinned(&self.st);
                 v.retain(|p| *p != id);
                 if on {
-                    v.push(id);
+                    v.push(id.clone());
                 }
-                self.set(|c| c.bar.start_pins = Some(v));
+                self.st.folder_view = None;
+                self.set(|c| {
+                    if !on { c.bar.start_folders.remove(&id); }
+                    c.bar.start_pins = Some(v);
+                });
             }
             Act::Uninstall(id) => {
                 self.expect();
@@ -675,6 +701,16 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
+            Field::Folder => {
+                let name: String = self.st.draft(f).trim().chars().take(40).collect();
+                if !name.is_empty() {
+                    if let Some(id) = self.st.folder_edit.take() {
+                        self.set(|c| { c.bar.start_folders.insert(id, name); });
+                    }
+                    self.set_field(Some(Field::Search));
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Field::Search | Field::Filter | Field::Clips => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();

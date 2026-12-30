@@ -148,6 +148,7 @@ pub struct General {
     pub own_desktop: bool,
     /// Alt+Space opens the quick search.
     pub find_key: bool,
+    pub settings_key: u8,
     pub clock: Clock,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
@@ -197,6 +198,8 @@ pub struct Bar {
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
+    pub start_on_left: bool,
+    pub start_folders: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
@@ -296,6 +299,7 @@ impl Default for General {
             own_tasks: true,
             own_desktop: true,
             find_key: true,
+            settings_key: 0,
             clock: Clock::Auto,
             week_starts_monday: true,
             updates: true,
@@ -340,6 +344,8 @@ impl Default for Bar {
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
+            start_on_left: false,
+            start_folders: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
             all_tray_icons: false,

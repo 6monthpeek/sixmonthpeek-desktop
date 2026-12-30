@@ -349,7 +349,7 @@ impl Frost {
     pub fn place(&self, show: isize, [x,y,w,h,r]: [i32;5], moving: bool) -> Result<()> {
         unsafe {
             let win = hwnd(self.0);
-            let region = CreateRoundRectRgn(1,1,w,h,(r-1).max(1)*2,(r-1).max(1)*2);
+            let region = CreateRoundRectRgn(0,0,w+1,h+1,r.max(1)*2,r.max(1)*2);
             if SetWindowRgn(win, Some(region), false) == 0 {
                 let _ = DeleteObject(region.into());
                 return Err(Error::from_thread());
