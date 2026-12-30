@@ -107,7 +107,8 @@ pub(crate) unsafe fn handle_list_key(h: HWND, vk: u32, mods: u32) -> bool {
         nav(h, true); // Esc closes the search, as in Explorer
         return true;
     }
-    let (list, dir, paths) = selected();
+    let (list, dir) = ST.with_borrow(|st| (st.list, st.dir.clone()));
+    let paths = std::cell::LazyCell::new(|| selected().2); // read by few keys, and long with thousands of rows
     // Enter / Space / Left / Right on a date heading folds or unfolds its group
     let focus_hdr = ST.with_borrow(|st| {
         let i = put(list, LVM_GETNEXTITEM, usize::MAX, LVNI_FOCUSED as isize);

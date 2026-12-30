@@ -15,6 +15,9 @@
 - A folder you have no access to can be opened as administrator.
 - The desktop keeps its finished wallpaper, so it appears much sooner after sign-in.
 - Task Manager lists video cards at once, waits for a driver that is late after sign-in, and shows them while updates are paused.
+- Selecting an area for a screenshot is fully smooth: Windows moves the frame at the rate of the screen and nothing is redrawn under it.
+- Smooth Explorer stays smooth in folders with tens of thousands of files: filtering, scrolling the icon views and selecting everything no longer make it wait.
+- Pinning an app that was hidden from the bar brings its icon back, and hiding one says where to undo it.
 
 ## 1.0.5
 
