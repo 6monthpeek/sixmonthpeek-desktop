@@ -149,6 +149,23 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                 }
                 return 0;
             }
+            // A second click on an already selected label can arm inline rename
+            // instead of sending LVN_ITEMACTIVATE. Consume only plain folder opens.
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT, VK_MENU};
+            if !desk() && !crate::actions::single_click()
+                && [VK_CONTROL, VK_SHIFT, VK_MENU].iter().all(|&k| GetKeyState(k as i32) >= 0)
+            {
+                let mut hit: LVHITTESTINFO = std::mem::zeroed();
+                hit.pt = pt;
+                let row = SendMessageW(h, LVM_HITTEST, 0, &mut hit as *mut _ as isize);
+                if row >= 0 && SendMessageW(h, LVM_GETITEMSTATE, row as usize, LVIS_SELECTED as isize) != 0
+                    && ST.with(|c| c.try_borrow().is_ok_and(|st| st.rows.get(row as usize).is_some_and(|r| r.dir && !r.hdr)))
+                {
+                    SendMessageW(h, LVM_CANCELEDITLABEL, 0, 0);
+                    crate::actions::open_row(GetParent(h), row as i32, 0);
+                    return 0;
+                }
+            }
         }
     }
     if m == WM_TIMER && wp == list_draw::ROW_TIMER {

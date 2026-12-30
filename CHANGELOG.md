@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.3
+
+- Prevent leftover selection lines when reversing a screenshot drag.
+- Double-clicking a selected folder in Smooth Explorer now opens it reliably.
+- Recognize more touchpad shortcuts for window switching and search. Settings now show how to map swipes and taps in Windows.
+
 ## 1.0.2
 
 - Keep the default HTML preview background white when switching files with the arrow keys.

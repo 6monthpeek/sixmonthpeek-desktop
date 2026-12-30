@@ -181,7 +181,7 @@ impl Machine {
             self.down[VK_LWIN.0 as usize] = false;
             self.down[VK_RWIN.0 as usize] = false;
         }
-        if matches!(VIRTUAL_KEY(vk), VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
+        if matches!(VIRTUAL_KEY(vk), VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL | VK_CONTROL) {
             // These change with this very event.
             return;
         }
@@ -206,6 +206,7 @@ impl Machine {
         self.alt &= h.alt;
         self.shift &= h.shift;
         if !h.ctrl {
+            self.down[VK_CONTROL.0 as usize] = false;
             self.down[VK_LCONTROL.0 as usize] = false;
             self.down[VK_RCONTROL.0 as usize] = false;
         }
@@ -225,7 +226,15 @@ impl Machine {
             }
         }
         let was = std::mem::replace(&mut self.down[i], down);
-        let mut out = self.decide(vk, down, was, on, now);
+        // Touchpad drivers can emit the browser search key for a three-finger tap.
+        // Leave physical browser keys and modified shortcuts alone.
+        let mut out = if injected && VIRTUAL_KEY(vk) == VK_BROWSER_SEARCH && on.win
+            && !self.win && !self.alt && !self.shift && !self.ctrl_down()
+        {
+            Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Search) }
+        } else {
+            self.decide(vk, down, was, on, now)
+        };
         if !down {
             out.swallow = std::mem::take(&mut self.eaten[i]);
         } else if !out.swallow {
@@ -234,6 +243,9 @@ impl Machine {
             self.eaten[i] = true;
         }
         out
+    }
+    fn ctrl_down(&self) -> bool {
+        [VK_CONTROL, VK_LCONTROL, VK_RCONTROL].iter().any(|k| self.down[k.0 as usize])
     }
     fn decide(&mut self, vk: u16, down: bool, was: bool, on: &On, now: u32) -> Verdict {
         let v = VIRTUAL_KEY(vk);
@@ -301,7 +313,7 @@ impl Machine {
         }
         if v == VK_TAB && self.alt && !self.win && on.alt_tab {
             self.alt_kept = true;
-            let sticky = self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RMENU.0 as usize];
+            let sticky = self.ctrl_down() && !self.down[VK_RMENU.0 as usize];
             let key = if sticky { (!was).then_some(Key::SwitchOpen(self.shift)) } else { Some(Key::Switch(self.shift)) };
             return Verdict { swallow: true, mask: false, key: if down { key } else { None } };
         }
@@ -785,6 +797,24 @@ mod tests {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
     const LWIN: u16 = VK_LWIN.0;
+    #[test]
+    fn touchpad_taps_and_directional_swipes() {
+        let mut m = Machine::default();
+        let tap = VK_BROWSER_SEARCH.0;
+        assert_eq!(m.step(tap, true, &ALL, 0, true).key, Some(Key::Search));
+        assert_eq!(m.step(tap, true, &ALL, 1, true).key, None);
+        assert!(m.step(tap, false, &ALL, 2, true).swallow);
+        assert_eq!(m.step(tap, true, &ALL, 3, false), Verdict::default());
+        for (ctrl, back) in [(VK_CONTROL, false), (VK_RCONTROL, true)] {
+            let mut m = Machine::default();
+            m.step(ctrl.0, true, &ALL, 0, true);
+            m.step(ALT, true, &ALL, 1, true);
+            if back { m.step(VK_SHIFT.0, true, &ALL, 2, true); }
+            assert_eq!(m.step(TAB, true, &ALL, 3, true).key, Some(Key::SwitchOpen(back)));
+            assert!(m.step(TAB, false, &ALL, 4, true).swallow);
+        }
+    }
+
     const ALT: u16 = VK_LMENU.0;
     const TAB: u16 = VK_TAB.0;
 

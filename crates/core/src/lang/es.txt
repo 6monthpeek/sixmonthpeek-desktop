@@ -589,5 +589,5 @@ Windows notifications = Windows notifications
 Manage banners for individual apps, including Snipping Tool = Manage banners for individual apps, including Snipping Tool
 Open Windows settings = Open Windows settings
 Touchpad window switching = Touchpad window switching
-In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction = In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction
+Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Deslizar Ctrl+Alt+Tab (Shift atrás), tocar Win+S
 Open touchpad settings = Open touchpad settings

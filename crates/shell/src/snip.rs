@@ -114,6 +114,22 @@ fn selection(a: (i32, i32), b: (i32, i32)) -> RECT {
     RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
 }
 
+// FrameRect can paint a line for a collapsed selection. Such a line
+// lies outside the empty dirty region and survives the next mouse move.
+fn outline(r: RECT, mut draw: impl FnMut(RECT)) {
+    if r.left >= r.right || r.top >= r.bottom { return; }
+    draw(RECT { bottom: r.top + 1, ..r });
+    if r.bottom - r.top == 1 { return; }
+    draw(RECT { top: r.bottom - 1, ..r });
+    if r.bottom - r.top > 2 {
+        let middle = RECT { top: r.top + 1, bottom: r.bottom - 1, ..r };
+        draw(RECT { right: r.left + 1, ..middle });
+        if r.right - r.left > 1 {
+            draw(RECT { left: r.right - 1, ..middle });
+        }
+    }
+}
+
 fn update_edges(a: RECT, b: RECT, dim: impl Fn(RECT), copy: impl Fn(RECT)) {
     let l = a.left.max(b.left) + 1;
     let r = a.right.min(b.right) - 1;
@@ -276,7 +292,7 @@ unsafe fn run(mut bar: Toolbar) {
                                 };
                                 if old_buffer.is_null() {
                                     update_edges(last, r, dim, copy);
-                                    FrameRect(dc, &r, edge);
+                                    outline(r, |q| { FillRect(dc, &q, edge); });
                                 } else {
                                     // Reuse the toolbar buffer for dirty tiles. Only present the final
                                     // selection pixels, including the border, never a cleared strip.
@@ -293,7 +309,11 @@ unsafe fn run(mut bar: Toolbar) {
                                                         BitBlt(scratch,l-x,t-y,right-l,bottom-t,mem,l,t,SRCCOPY);
                                                     }
                                                 }
-                                                FrameRect(scratch,&RECT { left:r.left-x,top:r.top-y,right:r.right-x,bottom:r.bottom-y },edge);
+                                                outline(r, |line| {
+                                                    if line.right > x && line.left < x + tw && line.bottom > y && line.top < y + th {
+                                                        FillRect(scratch, &RECT { left: line.left-x, top: line.top-y, right: line.right-x, bottom: line.bottom-y }, edge);
+                                                    }
+                                                });
                                                 BitBlt(dc,x,y,tw,th,scratch,0,0,SRCCOPY);
                                             }
                                         }
@@ -311,7 +331,7 @@ unsafe fn run(mut bar: Toolbar) {
                                 animating = toolbar(hover);
                             } else {
                                 BitBlt(dc, last.left, last.top, last.right - last.left, last.bottom - last.top, mem, last.left, last.top, SRCCOPY);
-                                FrameRect(dc, &last, edge);
+                                outline(last, |q| { FillRect(dc, &q, edge); });
                             }
                         }
                         WM_SETCURSOR => {
@@ -363,6 +383,32 @@ mod tests {
         let count = |r: RECT| pixels.set(pixels.get() + (r.right - r.left) * (r.bottom - r.top));
         update_edges(old, new, count, count);
         assert!(pixels.get() > 0 && pixels.get() < 30000);
+    }
+    #[test]
+    fn reversing_drag_leaves_no_lines_at_the_anchor() {
+        use std::collections::BTreeSet;
+        let mut last = RECT::default();
+        let pixels = std::cell::RefCell::new(BTreeSet::new());
+        for pos in [(9, 8), (5, 9), (4, 9), (1, 5), (1, 4), (8, 2), (5, 5)] {
+            let next = selection((5, 5), pos);
+            let clear = |q: RECT| pixels.borrow_mut().retain(|&(x,y)| x < q.left || x >= q.right || y < q.top || y >= q.bottom);
+            update_edges(last, next, clear, clear);
+            outline(next, |q| {
+                for y in q.top..q.bottom {
+                    for x in q.left..q.right { pixels.borrow_mut().insert((x,y)); }
+                }
+            });
+            let mut expected = BTreeSet::new();
+            for y in next.top..next.bottom {
+                for x in next.left..next.right {
+                    if x == next.left || x == next.right-1 || y == next.top || y == next.bottom-1 {
+                        expected.insert((x,y));
+                    }
+                }
+            }
+            assert_eq!(*pixels.borrow(), expected);
+            last = next;
+        }
     }
     #[test]
     fn crop_in_any_direction() {

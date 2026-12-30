@@ -586,5 +586,5 @@ Windows notifications = Powiadomienia Windows
 Manage banners for individual apps, including Snipping Tool = Zarządzaj banerami aplikacji, w tym Narzędzia Wycinanie
 Open Windows settings = Otwórz ustawienia Windows
 Touchpad window switching = Przełączanie okien gestami
-In Advanced gestures, assign Ctrl+Alt+Tab or Ctrl+Alt+Shift+Tab to switch in either direction = W zaawansowanych gestach przypisz Ctrl+Alt+Tab lub Ctrl+Alt+Shift+Tab do przełączania w obu kierunkach
+Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Gesty zaawansowane: ruch Ctrl+Alt+Tab (Shift wstecz), stuknij Win+S
 Open touchpad settings = Otwórz ustawienia płytki dotykowej
