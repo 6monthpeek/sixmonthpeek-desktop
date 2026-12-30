@@ -16,7 +16,14 @@
 - The desktop keeps its finished wallpaper, so it appears much sooner after sign-in.
 - Task Manager lists video cards at once, waits for a driver that is late after sign-in, and shows them while updates are paused.
 - Selecting an area for a screenshot is fully smooth: Windows moves the frame at the rate of the screen and nothing is redrawn under it.
-- Smooth Explorer stays smooth in folders with tens of thousands of files: filtering, scrolling the icon views and selecting everything no longer make it wait.
+- Smooth Explorer stays smooth in folders with tens of thousands of files: scrolling the icon views and selecting everything no longer make it wait.
+- Typing in a Smooth Explorer folder jumps to the item whose name begins with those letters, as in Windows. Ctrl+F searches.
+- Start stays on the side of the pill it opens from, also when you change the order of the islands. Settings > Bar > Start moves it to the opposite side.
+- The pill no longer shrinks for a moment when a panel closes and Settings open.
+- A panel's glass can no longer show up beside the panel.
+- In Permanent mode the programs that start with Windows no longer start all at once: each waits until the processor has room, so the desktop can be used at once.
+- Panels open in one move: news that arrives meanwhile waits until they are open, and the glass keeps up with what is on it.
+- The "List" view of Smooth Explorer no longer stops for a fifth of a second with every turn of the wheel. Should Explorer ever crash, its window comes back in the same folder.
 - Pinning an app that was hidden from the bar brings its icon back, and hiding one says where to undo it.
 
 ## 1.0.5

@@ -204,7 +204,11 @@ pub struct Bar {
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
     pub icons: BTreeMap<String, String>,
-    pub start_on_left: bool,
+    /// Start is at the end of the apps that is away from the pill, out of which it opens. See `start_left`.
+    pub start_far: bool,
+    /// How it was said until 1.0.5, before Start went along with the pill.
+    #[serde(skip_serializing)]
+    start_on_left: Option<bool>,
     pub start_folders: BTreeMap<String, String>,
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
@@ -227,6 +231,12 @@ impl Bar {
 }
 
 impl Bar {
+    /// Is Start at the left end of the apps? It stays on the side of the pill, wherever that is put.
+    pub fn start_left(&self) -> bool { self.pill_left() != self.start_far }
+    fn pill_left(&self) -> bool {
+        let at = |i| self.order.iter().position(|o| *o == i);
+        at(Island::Pill) < at(Island::Apps)
+    }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GAP_MAX: u8 = 32;
@@ -354,7 +364,8 @@ impl Default for Bar {
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
-            start_on_left: false,
+            start_far: false,
+            start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
@@ -451,6 +462,10 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        // Only the left was a choice; the right was simply how it came.
+        if self.bar.start_on_left.take() == Some(true) {
+            self.bar.start_far = !self.bar.pill_left();
+        }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
@@ -478,6 +493,20 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn start_stays_on_the_side_of_the_pill() {
+        let of = |t: &str| Config::parse(&format!("[bar]\n{t}")).bar;
+        let (right, left) = ("order = ['apps', 'pill', 'status']", "order = ['pill', 'apps', 'status']");
+        assert!(!of(right).start_left() && of(left).start_left());
+        assert!(of(&format!("{right}\nstart_far = true")).start_left() && !of(&format!("{left}\nstart_far = true")).start_left());
+        // from 1.0.5
+        assert!(of(&format!("{right}\nstart_on_left = true")).start_left() && of(&format!("{left}\nstart_on_left = true")).start_left());
+        assert!(!of(&format!("{right}\nstart_on_left = false")).start_left() && of(&format!("{left}\nstart_on_left = false")).start_left());
+        let mut c = Config::parse(&format!("[bar]\n{right}\nstart_on_left = true"));
+        c.bar.order.swap(0, 1);
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(again == c && !again.bar.start_left());
+    }
     #[test]
     fn taskbar_clock_defaults_and_round_trip() {
         let mut c = Config::parse("[general]\nclock = 'h12'");

@@ -40,6 +40,8 @@ pub(crate) enum DragTarget {
     Desktop(isize),
 }
 
+/// How long a panel takes to open: as long as its spring moves it by more than a pixel or so.
+const OPENS: Duration = Duration::from_millis(450);
 /// How long a window has to be in front before the bar says so.
 const SETTLES: Duration = Duration::from_millis(130);
 
@@ -192,6 +194,9 @@ pub struct App {
     fronting: Option<(isize, Instant)>,
     pub shown: Shown,
     pub dirty: u32,
+    /// The panel that was painted last, and until when it is still opening.
+    seen: Option<std::mem::Discriminant<What>>,
+    opening: Option<Instant>,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -337,6 +342,8 @@ impl App {
             fronting: None,
             shown: Shown::default(),
             dirty: topic::ALL,
+            seen: None,
+            opening: None,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
@@ -512,12 +519,21 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
-        if self.dirty != 0 {
+        // News waits until a panel is open. In the middle of that the panel would be painted anew, and with another height
+        // everything in it would jump.
+        self.opening = self.opening.filter(|t| Instant::now() < *t);
+        let waits = self.opening.filter(|_| self.dirty != 0 && self.dirty & !topic::NEWS == 0);
+        if self.dirty != 0 && waits.is_none() {
             self.aside();
             self.sync_bar_clock();
             let dirty = std::mem::take(&mut self.dirty);
             self.refresh(dirty);
             self.rehover();
+            let seen = self.panel().map(std::mem::discriminant);
+            if self.seen != seen {
+                self.seen = seen;
+                self.opening = seen.filter(|_| !self.motion.reduced).map(|_| Instant::now() + OPENS);
+            }
         }
         let now = Instant::now();
         let mut next = None::<Instant>;
@@ -526,7 +542,7 @@ impl App {
                 next = Some(next.map_or(t, |n| n.min(t)));
             }
         }
-        self.timers.iter().map(|t| t.1).chain(next).min()
+        self.timers.iter().map(|t| t.1).chain(next).chain(waits).min()
     }
 
     /// Sync before painting a newly revealed bar. The countdown has its own, unrelated phase.

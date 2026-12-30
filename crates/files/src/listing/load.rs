@@ -124,6 +124,7 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
     if !same || smart_sizes { cancel_dir_sizes(); }
     let (list, main_list, glist, tab, edit, active, n) = ST.with_borrow_mut(|st| {
         if let Some(t) = st.tabs.get_mut(st.active) { t.set_dir(dir.clone()); }
+        crate::runtime_guard::shown(&dir);
         st.dir = dir.clone(); st.rows = rows; st.groups = groups; st.hidden = hidden; st.collapsed = collapsed;
         st.grouped_icons = grouped_icons;
         st.list = if grouped_icons { st.glist } else { st.main_list };

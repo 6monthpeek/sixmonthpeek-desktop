@@ -45,6 +45,8 @@ pub mod topic {
     pub const PLAYERS: u32 = 1 << 24;
     pub const BAR_CLOCK: u32 = 1 << 25;
     pub const ALL: u32 = u32::MAX;
+    /// What comes by itself and not from the user.
+    pub const NEWS: u32 = CLOCK | BAR_CLOCK | MEDIA | STATS | NOTES | WEATHER | AGENDA | LISTS | TIMER | GITHUB | SCREEN;
 }
 
 /// What a surface is called, for those who cannot see it.

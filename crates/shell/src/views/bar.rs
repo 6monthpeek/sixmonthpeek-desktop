@@ -476,7 +476,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         });
     };
     let show_start = st.permanent.active || st.cfg.general.win_key;
-    if show_start && st.cfg.bar.start_on_left { start(f); }
+    if show_start && st.cfg.bar.start_left() { start(f); }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
@@ -525,7 +525,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = Act::Open(What::Menu(Menu::Bar));
         });
     }
-    if show_start && !st.cfg.bar.start_on_left { start(f); }
+    if show_start && !st.cfg.bar.start_left() { start(f); }
     f.gap(5.0);
 }
 
