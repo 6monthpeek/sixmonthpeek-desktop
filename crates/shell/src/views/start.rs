@@ -21,6 +21,10 @@ pub fn pinned(st: &State) -> Vec<String> {
     }
 }
 // Keep persisted pins flat so ungrouping restores their original order.
+pub fn ungroup(bar: &mut smooth_core::config::Bar, name: &str) {
+    bar.start_folders.retain(|_, group| group != name);
+}
+
 fn tiles(st: &State) -> Vec<Result<String, String>> {
     let mut seen = std::collections::BTreeSet::new();
     pinned(st).into_iter().filter_map(|id| {
@@ -46,7 +50,8 @@ fn start_folders_preserve_order_and_do_not_change_bar_pins() {
     st.folder_view = Some("Work".into());
     assert_eq!(tiles(&st), vec![Ok("a".into()), Ok("c".into())]);
     st.folder_view = None;
-    st.cfg.bar.start_folders.clear();
+    let group = st.cfg.bar.start_folders.values().next().unwrap().clone();
+    ungroup(&mut st.cfg.bar, &group);
     assert_eq!(tiles(&st), vec![Ok("a".into()), Ok("b".into()), Ok("c".into())]);
     assert_eq!(st.pins(), original);
 }
@@ -142,9 +147,12 @@ pub fn body(ui: &mut Ui) {
     let header = a.cut_top(30.0).inset(6.0, 0.0);
     if let Some(name) = &st.folder_view {
         let label = format!("‹  {}  /  {name}", tr("Pinned"));
-        let width = (ui.p.measure(&label, 13., 600).ceil() + 24.).min(header.w);
+        let width = (ui.p.measure(&label, 13., 600).ceil() + 24.).min((header.w - 36.).max(0.));
         let back = rect(header.x, header.y + 1., width, header.h - 2.);
-        ui.spot(back, &label, 10., Act::ViewFolder(None));
+        ui.spot(back, &label, 10., Act::ViewFolder(None)).alt = Act::Open(What::Menu(Menu::StartFolder(name.clone())));
+        let del = rect(header.right()-28., header.y+1., 28., 28.);
+        ui.sign(g::DELETE, del, 14., c.dim);
+        ui.spot(del, tr("Delete"), 9., Act::RemoveFolder(name.clone())).tip = Some(format!("{}: {name}", tr("Delete")));
         ui.text(&label, back.inset(12., 0.), 13., 600, c.text);
     } else {
         ui.text(tr("Pinned"), header, 13.0, 600, c.dim);
@@ -159,7 +167,7 @@ pub fn body(ui: &mut Ui) {
                 Ok(app) => tile(ui, r, app),
                 Err(name) => {
                     let q = r.inset(4., 3.);
-                    ui.spot(q, name, 16., Act::ViewFolder(Some(name.clone())));
+                    ui.spot(q, name, 16., Act::ViewFolder(Some(name.clone()))).alt = Act::Open(What::Menu(Menu::StartFolder(name.clone())));
                     ui.sign(g::FOLDER, rect(q.cx()-20., q.y+12., 40., 40.), 34., c.accent);
                     ui.center(name, rect(q.x+5., q.bottom()-28., q.w-10., 20.), 12., 400, c.text);
                 }

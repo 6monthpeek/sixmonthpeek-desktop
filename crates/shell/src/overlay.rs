@@ -1035,10 +1035,9 @@ impl Overlay {
             if !s.glass.settled(now) { next = Some(now + Duration::from_millis(8)); }
             let r = shape.rect;
             let (x,y) = (r.x.round() as i32, r.y.round() as i32);
-            // Keep the hard HWND clip inside the composited edge on every panel.
-            let inset = 2;
-            let bounds = [self.m.x+x+inset,self.m.y+y+inset,r.right().round() as i32-x-2*inset,r.bottom().round() as i32-y-2*inset,
-                shape.radius.round() as i32-inset];
+            // Frost covers full pixels. Composition resolves partial corner pixels.
+            let bounds = [self.m.x+x,self.m.y+y,r.right().round() as i32-x,r.bottom().round() as i32-y,
+                shape.radius.round() as i32];
             if bounds[2] <= 0 || bounds[3] <= 0 || bounds[2] >= self.m.w || bounds[3] >= self.m.h {
                 s.glass.native_underlay(false);
                 continue;

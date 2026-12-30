@@ -60,6 +60,7 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
+    StartFolder(String),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
@@ -155,6 +156,7 @@ pub enum Act {
     StartPin(String, bool),
     GroupPin(String, Option<String>),
     ViewFolder(Option<String>),
+    RemoveFolder(String),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),

@@ -321,7 +321,27 @@ pub const CLASS: PCWSTR = w!("SmoothShell");
 const HOST: PCWSTR = w!("SmoothShellHost");
 
 const FROST: PCWSTR = w!("SmoothPanelFrost");
-pub struct Frost(pub isize);
+pub struct Frost(pub isize, std::cell::Cell<[i32; 3]>);
+
+// Test pixel centres against the same circular arc as the composition mask.
+// Each strip is reflected exactly, including odd window sizes.
+fn corner_cut(radius: i32, y: i32) -> i32 {
+    let r = radius as f64;
+    let dy = r - y as f64 - 0.5;
+    (r - ((r-0.5).powi(2) - dy*dy).max(0.).sqrt()).round() as i32
+}
+
+#[test]
+fn frost_arc_matches_pixel_centres() {
+    for r in [10, 17, 23, 25, 27, 38, 51] {
+        for y in 0..r {
+            for x in 0..r {
+                let d = ((r-x) as f64 - 0.5).hypot((r-y) as f64 - 0.5);
+                assert_eq!(x >= corner_cut(r, y), d <= r as f64 - 0.5);
+            }
+        }
+    }
+}
 impl Drop for Frost {
     fn drop(&mut self) { destroy(self.0); }
 }
@@ -330,7 +350,7 @@ impl Frost {
         unsafe {
             let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
             let win = CreateWindowExW(style, FROST, w!(""), WS_POPUP, x,y,w,h,None,None,Some(GetModuleHandleW(None)?.into()),None)?;
-            let guard = Self(id(win));
+            let guard = Self(id(win), std::cell::Cell::new([0; 3]));
             // The composited surface already paints the rim and shadow.
             use windows::Win32::Graphics::Dwm::*;
             let policy = DWMNCRP_DISABLED;
@@ -349,10 +369,31 @@ impl Frost {
     pub fn place(&self, show: isize, [x,y,w,h,r]: [i32;5], moving: bool) -> Result<()> {
         unsafe {
             let win = hwnd(self.0);
-            let region = CreateRoundRectRgn(0,0,w+1,h+1,r.max(1)*2,r.max(1)*2);
-            if SetWindowRgn(win, Some(region), false) == 0 {
-                let _ = DeleteObject(region.into());
-                return Err(Error::from_thread());
+            let r = r.min(w/2).min(h/2).max(0);
+            if self.1.get() != [w,h,r] {
+                let region = CreateRectRgn(0, r, w, h-r);
+                if region.is_invalid() { return Err(Error::from_thread()); }
+                let mut y = 0;
+                while y < r {
+                    let cut = corner_cut(r, y);
+                    let mut end = y + 1;
+                    while end < r && corner_cut(r, end) == cut { end += 1; }
+                    for (top, bottom) in [(y, end), (h-end, h-y)] {
+                        let part = CreateRectRgn(cut, top, w-cut, bottom);
+                        let ok = !part.is_invalid() && CombineRgn(Some(region), Some(region), Some(part), RGN_OR).0 != 0;
+                        let _ = DeleteObject(part.into());
+                        if !ok {
+                            let _ = DeleteObject(region.into());
+                            return Err(Error::from_thread());
+                        }
+                    }
+                    y = end;
+                }
+                if SetWindowRgn(win, Some(region), moving) == 0 {
+                    let _ = DeleteObject(region.into());
+                    return Err(Error::from_thread());
+                }
+                self.1.set([w,h,r]);
             }
             if moving { SetWindowPos(win, Some(hwnd(show)), x,y,w,h,SWP_NOACTIVATE)?; }
             Ok(())
@@ -365,10 +406,12 @@ pub fn register() -> Result<()> {
         let hi = GetModuleHandleW(None)?;
         IDS.set([RegisterWindowMessageW(w!("SHELLHOOK")), RegisterWindowMessageW(w!("TaskbarCreated")), call_message(), key_message()]);
         unsafe extern "system" fn frost_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            // Acrylic owns the entire client area, including newly exposed pixels.
+            if m == WM_ERASEBKGND { return LRESULT(1); }
             unsafe { DefWindowProcW(h,m,w,l) }
         }
         let frost = WNDCLASSW { lpfnWndProc: Some(frost_proc), hInstance: hi.into(), lpszClassName: FROST,
-            hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0), ..Default::default() };
+            ..Default::default() };
         let _ = RegisterClassW(&frost);
         for name in [CLASS, HOST] {
             let wc = WNDCLASSW { style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: hi.into(), lpszClassName: name, hCursor: LoadCursorW(None, IDC_ARROW)?, ..Default::default() };

@@ -828,6 +828,10 @@ impl Surface {
         let (cast, size) = views::shadow(what, cx.ctx);
         glass.cast(cast, size);
         glass.style(style, &cx.st.pal, Duration::ZERO)?;
+        // Hide the overlapping shadow before the first composition commit.
+        if style.limited_host && !matches!(what, What::Island(_)) {
+            glass.panel_rim(false);
+        }
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;

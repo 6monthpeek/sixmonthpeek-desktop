@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.5
+
+- Smooth Quick Search and panel corners in Permanent mode and prevent black edge flashes during redraws.
+- Restore background blur for context menus over Start.
+- Delete a Start folder from its context menu or header while keeping its apps pinned in order.
+
 ## 1.0.4
 
 - Organize pinned Start apps into folders from the right-click menu.

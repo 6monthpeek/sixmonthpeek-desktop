@@ -66,6 +66,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::StartFolder(name) => vec![
+            i(g::FOLDER, tr("Open"), Act::ViewFolder(Some(name.clone()))),
+            None,
+            bad(g::DELETE, tr("Delete"), Act::RemoveFolder(name.clone())),
+        ],
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
             let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];

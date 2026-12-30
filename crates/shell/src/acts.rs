@@ -110,6 +110,13 @@ impl App {
                 v.retain(|p| *p != id);
                 self.set(|c| c.bar.pins = Some(v));
             }
+            Act::RemoveFolder(name) => {
+                self.st.folder_view = None;
+                self.st.folder_edit = None;
+                self.set(|c| crate::views::start::ungroup(&mut c.bar, &name));
+                self.set_field(Some(Field::Search));
+                self.dirty |= topic::VIEW;
+            }
             Act::ViewFolder(name) => {
                 self.st.folder_view = name;
                 self.dirty |= topic::VIEW;
