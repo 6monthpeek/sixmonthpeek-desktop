@@ -594,3 +594,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Gesty zaaw
 Open touchpad settings = Otwórz ustawienia płytki dotykowej
 Left = Po lewej
 Right = Po prawej
+Connecting… = Łączenie…
+Disconnecting… = Rozłączanie…
+Disconnect = Rozłącz
+Play through this device = Odtwarzaj przez to urządzenie

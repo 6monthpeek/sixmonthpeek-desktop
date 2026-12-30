@@ -595,3 +595,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Balayer Ct
 Open touchpad settings = Open touchpad settings
 Left = Gauche
 Right = Droite
+Connecting… = Connexion…
+Disconnecting… = Déconnexion…
+Disconnect = Déconnecter
+Play through this device = Écouter sur cet appareil

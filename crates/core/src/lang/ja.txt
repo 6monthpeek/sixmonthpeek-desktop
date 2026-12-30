@@ -597,3 +597,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = スワイ�
 Open touchpad settings = Open touchpad settings
 Left = 左
 Right = 右
+Connecting… = 接続中…
+Disconnecting… = 切断中…
+Disconnect = 切断
+Play through this device = このデバイスで再生

@@ -598,3 +598,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Vuốt Ctr
 Open touchpad settings = Open touchpad settings
 Left = Trái
 Right = Phải
+Connecting… = Đang kết nối…
+Disconnecting… = Đang ngắt kết nối…
+Disconnect = Ngắt kết nối
+Play through this device = Phát qua thiết bị này

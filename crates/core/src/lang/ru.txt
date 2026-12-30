@@ -594,3 +594,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Смахи
 Open touchpad settings = Open touchpad settings
 Left = Слева
 Right = Справа
+Connecting… = Подключение…
+Disconnecting… = Отключение…
+Disconnect = Отключить
+Play through this device = Воспроизводить через это устройство

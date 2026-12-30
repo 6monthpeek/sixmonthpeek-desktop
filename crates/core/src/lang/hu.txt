@@ -595,3 +595,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Húzás Ct
 Open touchpad settings = Open touchpad settings
 Left = Bal
 Right = Jobb
+Connecting… = Csatlakozás…
+Disconnecting… = Leválasztás…
+Disconnect = Leválasztás
+Play through this device = Lejátszás ezen az eszközön

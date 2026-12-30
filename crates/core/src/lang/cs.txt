@@ -595,3 +595,7 @@ Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S = Přejetí 
 Open touchpad settings = Open touchpad settings
 Left = Vlevo
 Right = Vpravo
+Connecting… = Připojování…
+Disconnecting… = Odpojování…
+Disconnect = Odpojit
+Play through this device = Přehrávat přes toto zařízení
