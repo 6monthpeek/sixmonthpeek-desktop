@@ -24,6 +24,7 @@
 - In Permanent mode the programs that start with Windows no longer start all at once: each waits until the processor has room, so the desktop can be used at once.
 - Panels open in one move: news that arrives meanwhile waits until they are open, and the glass keeps up with what is on it.
 - The "List" view of Smooth Explorer no longer stops for a fifth of a second with every turn of the wheel. Should Explorer ever crash, its window comes back in the same folder.
+- Cutting files and pasting them into the folder they are already in no longer opens a progress window and an error box.
 - Smooth Desktop has an icon of its own: two windows above a bar.
 - Pinning an app that was hidden from the bar brings its icon back, and hiding one says where to undo it.
 
