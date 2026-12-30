@@ -158,8 +158,7 @@ pub(super) fn load_rows(h: HWND, dir: PathBuf, seen: Option<std::time::SystemTim
         put(list, LVM_SETSELECTIONMARK, 0, -1);
         put(list, LVM_SETITEMCOUNT, n, 2); // LVSICF_NOSCROLL
     } else {
-        put(list, LVM_DELETEALLITEMS, 0, 0);
-        put(list, LVM_SETITEMCOUNT, n, 0);
+        super::all_new(list, n);
     }
     unsafe { InvalidateRect(list, ptr::null(), 0) }; // one full repaint: no row of the folder or tab we left stays on screen
     if let Some(child) = (!desk()).then(|| came_from(&from, &dir)).flatten() {

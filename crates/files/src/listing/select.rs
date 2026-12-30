@@ -2,6 +2,18 @@
 
 use crate::*;
 
+/// `n` rows that have nothing to do with the ones before: nothing selected, from the top. LVM_DELETEALLITEMS would do as well,
+/// but goes through every row there was, though a list without rows of its own has nothing to delete: 0.1 s for 20 000.
+pub(crate) fn all_new(list: HWND, n: usize) {
+    let mut none: LVITEMW = unsafe { std::mem::zeroed() };
+    none.stateMask = LVIS_SELECTED | LVIS_FOCUSED;
+    put(list, LVM_SETITEMSTATE, usize::MAX, &none as *const _ as isize);
+    put(list, LVM_SETSELECTIONMARK, 0, -1);
+    put(list, LVM_ENSUREVISIBLE, 0, 0); // not to where it was scrolled
+    put(list, LVM_SETITEMCOUNT, n, 0);
+    put(list, LVM_ENSUREVISIBLE, 0, 0);
+}
+
 pub(crate) fn list_view(list: HWND, drives: bool) {
     unsafe { ui::margin_dirty(list) };
     let list_mode = viewmode::list() && !drives;

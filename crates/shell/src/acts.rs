@@ -101,9 +101,13 @@ impl App {
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {
-                    v.push(id);
+                    v.push(id.clone());
                 }
-                self.set(|c| c.bar.pins = Some(v));
+                self.set(|c| {
+                    c.bar.pins = Some(v);
+                    // It was hidden once, and is wanted again.
+                    c.bar.hidden_apps.retain(|h| *h != id);
+                });
             }
             Act::Unpin(id) => {
                 let mut v = self.st.pins().to_vec();
@@ -161,7 +165,13 @@ impl App {
                     jobs::uninstall(&self.link, a);
                 }
             }
-            Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::HideApp(id) => {
+                // The way back is not where one would look for it: on the bar.
+                self.say(&format!("{}: {}", self.st.app_name(&id), tr("Hidden from the bar")), &format!("{} → {}", tr("Settings"), tr("Bar")));
+                self.set(|c| {
+                    if !c.bar.hidden_apps.contains(&id) { c.bar.hidden_apps.push(id); }
+                });
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
