@@ -61,7 +61,7 @@ pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
             2
         } else if get(Action::ExplorerProperties).matches(mods, vk) {
             3
-        } else if vk == 0x26 && mods == MOD_ALT && !get(Action::ExplorerParent).is_none() && alt_up_free {
+        } else if get(Action::ExplorerParent).matches(mods, vk) || vk == 0x26 && mods == MOD_ALT && !get(Action::ExplorerParent).is_none() && alt_up_free {
             4
         } else if vk == 0x44 && mods == MOD_ALT && alt_d_free {
             5

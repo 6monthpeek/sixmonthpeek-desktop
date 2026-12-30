@@ -29,6 +29,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use winrust_common::stages;
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -39,9 +40,14 @@ pub(crate) enum DragTarget {
     Desktop(isize),
 }
 
+/// How long a window has to be in front before the bar says so.
+const SETTLES: Duration = Duration::from_millis(130);
+
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    /// The window in front has been there for a moment.
+    Front,
     Minute,
     BarClock,
     Second,
@@ -180,6 +186,10 @@ pub struct App {
     host: isize,
     pub to: Services,
     pub screens: Vec<Overlay>,
+    /// The computer has slept since the screens were set up.
+    woke: bool,
+    /// The window that has just come to the front, and when.
+    fronting: Option<(isize, Instant)>,
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
@@ -272,13 +282,16 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 
 impl App {
     pub fn new(run: Run) -> Result<App> {
+        stages::done("begun");
         let _ = std::fs::create_dir_all(util::data_dir());
         let cfg = Config::load(&file("config.toml"));
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
         let (link, rx) = Link::new(host);
+        stages::done("host");
         let gfx = Gfx::new()?;
+        stages::done("graphics");
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
@@ -292,11 +305,13 @@ impl App {
                 crate::install::hurry_autostart();
             }
             keys::HOST.store(host, Relaxed);
-            crate::install::keys_run();
+            util::after_go(crate::install::keys_run);
         }
         st.autostart = crate::install::autostart();
         st.permanent = Permanent { on: crate::permanent::chosen(), active: shell::active(), ..Default::default() };
-        let to = Services {
+        stages::done("settings");
+        let loader = Loader::new(&link);
+        let to = util::after_go(|| Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
@@ -305,8 +320,9 @@ impl App {
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
             clips: jobs::clips(&link),
-            loader: Loader::new(&link),
-        };
+            loader,
+        });
+        stages::done("services");
         let mut a = App {
             gfx,
             st,
@@ -317,6 +333,8 @@ impl App {
             host,
             to,
             screens: vec![],
+            woke: false,
+            fronting: None,
             shown: Shown::default(),
             dirty: topic::ALL,
             timers: vec![],
@@ -378,11 +396,15 @@ impl App {
         }
         a.look();
         a.windows();
+        stages::done("windows");
         a.build()?;
+        stages::done("bar");
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.take_over();
         win::ready(host);
+        stages::done("ready");
+        util::go();
         if shell::active() {
             shell::hotkeys(a.link.post(Msg::Key));
         }
@@ -406,6 +428,10 @@ impl App {
                 a.open(What::Welcome(0), None, None);
             }
             a.remember_version();
+        }
+        stages::done("all");
+        if shell::active() {
+            util::thread("log", || crate::wrapper::note(&format!("bar: {}", stages::line())));
         }
         Ok(a)
     }
@@ -679,6 +705,7 @@ impl App {
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
             Tick::Level => self.level(),
+            Tick::Front => self.activated(),
             Tick::Windows => {
                 self.windows();
                 self.look_around();
@@ -908,6 +935,7 @@ impl App {
             }
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Resumed => {
+                self.woke = true;
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
@@ -982,7 +1010,7 @@ impl App {
             self.activated();
             for s in &self.screens {
                 // A tray app's own popup must be free to appear over Quick settings.
-                if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
+                if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) && s.beneath() {
                     s.raise();
                 }
             }
@@ -1044,11 +1072,33 @@ impl App {
         }
     }
     /// Another window came to the front.
+    /// Programs that work the computer for somebody bring a window to the front for the blink of an eye and put the one
+    /// before back. The bar would flicker along, so it follows a little later, unless it was the bar that was used.
+    fn settles(&mut self, h: isize) -> bool {
+        if self.hover.is_some() || self.shown.panel.is_some() {
+            return true;
+        }
+        let since = match self.fronting {
+            Some((w, t)) if w == h => t.elapsed(),
+            _ => {
+                self.fronting = Some((h, Instant::now()));
+                Duration::ZERO
+            }
+        };
+        if since < SETTLES {
+            self.after(Tick::Front, (SETTLES - since).as_millis() as u64 + 1);
+        }
+        since >= SETTLES
+    }
     fn activated(&mut self) {
         let h = wins::root_owner(wins::foreground());
         if self.screens.iter().any(|s| s.input == h) || h == 0 {
             return;
         }
+        if self.st.active != h && self.st.active != 0 && !self.settles(h) {
+            return;
+        }
+        self.fronting = None;
         if self.st.active != h {
             self.screen_time();
             self.st.active = h;
@@ -1121,6 +1171,10 @@ impl App {
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+            Msg::Windows(wins::Change::Minimised(h)) => {
+                self.after(Tick::Windows, 40);
+                self.genie_minimised(h);
+            }
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
                 if self.game {
@@ -1441,6 +1495,11 @@ impl App {
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
+        // While the computer sleeps, screens may go and come back, and Windows squeezes what we show into the one it has
+        // meanwhile. It does not say so, and afterwards everything looks the same from here.
+        if std::mem::take(&mut self.woke) || self.screens.iter().any(Overlay::misplaced) {
+            return self.start_over();
+        }
         let same = {
             let now = self.monitors();
             now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
@@ -1543,6 +1602,7 @@ impl App {
         if self.st.permanent.active {
             // Everything else is ours already, and there is no Explorer to ask.
             crate::instead::wish(self.host, true);
+            crate::parts::take_rest();
             tray::start(self.link.post(Msg::Tray));
             return self.reserve();
         }
@@ -2540,6 +2600,7 @@ pub fn start(run: Run) -> Result<()> {
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
+    stages::done("queue");
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     App::new(run)?.main_loop();

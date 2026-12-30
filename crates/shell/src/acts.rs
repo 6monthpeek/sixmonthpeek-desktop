@@ -563,15 +563,26 @@ impl App {
     pub(crate) fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
-    /// A click on an app: start it, bring it forward, put it away, or go to its next window.
+    /// Where windows go to on this screen, in pixels of the desktop.
+    fn genie_goal(&self, monitor: isize) -> Option<(i32, i32)> {
+        let screen = self.screen(monitor)?;
+        let r = screen.island(Island::Apps).or_else(|| screen.island(Island::Pill))?;
+        Some((screen.m.x + (r.cx() * screen.scale).round() as i32, screen.m.y + (r.cy() * screen.scale).round() as i32))
+    }
+    /// A window was minimised, by whatever: its own button, a key, or the bar.
+    pub(crate) fn genie_minimised(&self, h: isize) {
+        if self.game || !self.st.cfg.look.genie || !self.st.look.animations {
+            return;
+        }
+        let Some(w) = self.st.wins.iter().find(|w| w.hwnd == h && !w.minimized) else { return };
+        if let Some(goal) = self.genie_goal(w.monitor) {
+            winrust_common::xfade::genie_minimised(h, goal);
+        }
+    }
     pub(crate) fn genie_window(&self, h: isize, monitor: isize, action: fn(isize)) {
         if self.st.cfg.look.genie && self.st.look.animations && wins::foreground() == h {
-            if let Some(screen) = self.screen(monitor) {
-                if let Some(rect) = screen.island(Island::Apps).or_else(|| screen.island(Island::Pill)) {
-                    let x = screen.m.x + (rect.cx() * screen.scale).round() as i32;
-                    let y = screen.m.y + (rect.cy() * screen.scale).round() as i32;
-                    return winrust_common::xfade::genie(h, (x, y), move || action(h));
-                }
+            if let Some(goal) = self.genie_goal(monitor) {
+                return winrust_common::xfade::genie(h, goal, move || action(h));
             }
         }
         action(h);
@@ -588,7 +599,8 @@ impl App {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
-                self.genie_window(w[i], monitor, wins::minimize);
+                // Windows tells of it, and `genie_minimised` does the rest.
+                wins::minimize(w[i]);
             }
             Some(_) => {
                 self.close(false);

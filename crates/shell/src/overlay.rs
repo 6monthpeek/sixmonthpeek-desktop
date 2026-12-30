@@ -14,7 +14,7 @@ use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
 use smooth_platform::util::Monitor;
-use smooth_platform::wins::Landing;
+use smooth_platform::wins::{self, Landing};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -358,6 +358,10 @@ impl Overlay {
             Edge::Top => (m.x, m.y, m.x + m.w, m.y + h),
         }
     }
+    /// Has Windows moved our window away from its screen, or given it another size?
+    pub fn misplaced(&self) -> bool {
+        win::place_of(self.show).is_some_and(|p| p != (self.m.x, self.m.y, self.m.w, self.m.h))
+    }
     /// Where the pills are. The inner edge of `area` is left out: a maximised window may hang a little into it.
     pub fn pills(&self, st: &State) -> (i32, i32, i32, i32) {
         let ((l, t, r, b), off) = (self.area(st), (10.0 * self.scale).round() as i32);
@@ -566,7 +570,12 @@ impl Overlay {
                         w if in_the_middle(w) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if bottom { r.bottom() } else { r.y }),
                     };
-                    let time = if matches!(p.what, What::Switcher | What::Find) { motion.popover().mul_f32(0.6) } else { motion.popover() };
+                    let time = motion.popover().mul_f32(match p.what {
+                        What::Widget(_) => 1.65,
+                        What::Switcher | What::Find => 0.85,
+                        What::Menu(_) | What::Tip(_) => 1.0,
+                        _ => 1.4,
+                    });
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
                     if self.style.limited_host { s.glass.live_in(from, time)?; }
@@ -1029,7 +1038,7 @@ impl Overlay {
         let mut count = 0;
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
             let island = matches!(s.what, What::Island(_));
-            s.glass.panel_rim(island);
+            s.glass.panel_shadow(island);
             if island { s.glass.native_underlay(false); continue; }
             let shape = s.glass.shape(now);
             if !s.glass.settled(now) { next = Some(now + Duration::from_millis(8)); }
@@ -1099,6 +1108,11 @@ impl Overlay {
         }
         soon(self.hide_at);
         next
+    }
+    /// Does anything lie over the bar that is not to? Then `raise` helps; otherwise it would only have the whole screen
+    /// put together anew, and race with programs that keep a picture of their own on top.
+    pub fn beneath(&self) -> bool {
+        self.side != Side::Gone && wins::under_another(self.show) || (self.side != Side::Gone || !self.kept_off) && wins::under_another(self.input)
     }
     pub fn raise(&self) {
         if self.side != Side::Gone {

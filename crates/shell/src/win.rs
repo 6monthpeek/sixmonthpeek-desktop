@@ -321,6 +321,13 @@ pub const CLASS: PCWSTR = w!("SmoothShell");
 const HOST: PCWSTR = w!("SmoothShellHost");
 
 const FROST: PCWSTR = w!("SmoothPanelFrost");
+/// `x, y, w, h`
+pub fn place_of(h: isize) -> Option<(i32, i32, i32, i32)> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(hwnd(h), &mut r) }.ok()?;
+    Some((r.left, r.top, r.right - r.left, r.bottom - r.top))
+}
+
 pub struct Frost(pub isize, std::cell::Cell<[i32; 3]>);
 
 // Test pixel centres against the same circular arc as the composition mask.

@@ -131,6 +131,8 @@ pub struct General {
     /// `auto`, or the code of one of the languages in `i18n`.
     pub language: String,
     pub name: String,
+    /// The picture of the Windows account in Start, where there is one.
+    pub account_picture: bool,
     pub size: Size,
     pub replace_taskbar: bool,
     pub win_key: bool,
@@ -173,6 +175,8 @@ pub struct Look {
     pub genie: bool,
     pub marquee: bool,
     pub album_colour: bool,
+    /// The pill is equally wide for every song.
+    pub steady_song: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -290,6 +294,7 @@ impl Default for General {
         Self {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
+            account_picture: true,
             size: Size::Normal,
             replace_taskbar: true,
             win_key: true,
@@ -324,6 +329,7 @@ impl Default for Look {
             genie: false,
             marquee: true,
             album_colour: true,
+            steady_song: false,
         }
     }
 }

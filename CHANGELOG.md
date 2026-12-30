@@ -1,5 +1,21 @@
 # Changes
 
+## 1.0.6
+
+- The clock can show seconds or your own date and time format (thanks to @AugustoOM, #40).
+- Connect and disconnect paired Bluetooth headphones and speakers from the Bluetooth panel (thanks to @vrobot-2, #22).
+- Start shows your Windows account picture. Song pills can keep one width. Clicking a new screenshot opens it in your picture viewer; the pencil still draws on it.
+- Panels have the same light rim as the islands, a little softer than before, with smooth edges in Permanent mode too.
+- Smooth Explorer: a click or double-click anywhere on a row counts, Backspace goes back and Alt+Up goes up, cut files turn pale in icon views, and empty card readers stay hidden.
+- In Permanent mode, zip archives and downloaded files shown by a browser open at once instead of after half a minute.
+- The Genie animation also plays when a window is minimised with its own button.
+- The bar returns to its place and size after sleep, and Win shortcuts such as Win+E no longer open Start.
+- Faster sign-in: the program loads less than half as many Windows libraries before it starts, and the bar is drawn before anything that can wait.
+- The bar no longer flickers when an AI assistant or another program switches windows for a moment.
+- A folder you have no access to can be opened as administrator.
+- The desktop keeps its finished wallpaper, so it appears much sooner after sign-in.
+- Task Manager lists video cards at once, waits for a driver that is late after sign-in, and shows them while updates are paused.
+
 ## 1.0.5
 
 - Smooth Quick Search and panel corners in Permanent mode and prevent black edge flashes during redraws.
