@@ -9,7 +9,7 @@
 - Smooth Explorer: a click or double-click anywhere on a row counts, Backspace goes back and Alt+Up goes up, cut files turn pale in icon views, and empty card readers stay hidden.
 - In Permanent mode, zip archives and downloaded files shown by a browser open at once instead of after half a minute.
 - The Genie animation also plays when a window is minimised with its own button.
-- The bar returns to its place and size after sleep, and Win shortcuts such as Win+E no longer open Start.
+- The bar returns to its place and size after sleep, and Win shortcuts such as Win+E are safer from opening Start by accident.
 - Faster sign-in: the program loads less than half as many Windows libraries before it starts, and the bar is drawn before anything that can wait.
 - The bar no longer flickers when an AI assistant or another program switches windows for a moment.
 - A folder you have no access to can be opened as administrator.
