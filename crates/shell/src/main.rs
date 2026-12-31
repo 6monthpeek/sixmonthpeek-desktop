@@ -17,6 +17,7 @@ mod jobs;
 mod layout;
 mod overlay;
 mod parts;
+mod peek;
 mod permanent;
 mod pick;
 mod render;

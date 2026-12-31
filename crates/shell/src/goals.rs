@@ -23,6 +23,10 @@ pub const ASKED: usize = 5;
 const WAY: Duration = Duration::from_millis(360);
 /// One that has not gone by then stays: it asks whether to save, or it was something else that Windows wanted to know.
 const PATIENCE: Duration = Duration::from_millis(220);
+/// In this time the shadow of a window that has arrived comes up around it.
+const SHADE: Duration = Duration::from_millis(120);
+/// How far such a shadow reaches, at the usual scale.
+const REACH: i32 = 64;
 
 #[derive(Default)]
 pub struct Goals {
@@ -41,8 +45,8 @@ struct Flight {
     window: isize,
     show: isize,
     genie: Genie,
-    /// What it is made of, when the window itself is closed.
-    _picture: Option<Picture>,
+    /// What it is made of, when the window itself is closed; or what hides one that is there already.
+    picture: Option<Picture>,
     /// The animation of Windows would be seen behind ours.
     _quiet: NoTransitions,
     /// Out of the bar, and not into it.
@@ -52,6 +56,8 @@ struct Flight {
 }
 impl Drop for Flight {
     fn drop(&mut self) {
+        // What hides the window goes first, or for a moment there would be nothing where it is.
+        self.picture = None;
         win::destroy(self.show);
     }
 }
@@ -187,7 +193,12 @@ pub fn advance() {
     FLIGHTS.with_borrow_mut(|all| {
         all.retain_mut(|f| {
             if let Some(t) = f.left {
-                return t.elapsed() < WAY + Duration::from_millis(50);
+                let over = t.elapsed().saturating_sub(WAY);
+                if let Some(p) = f.picture.as_ref().filter(|_| f.comes) {
+                    p.fade(1.0 - over.as_secs_f32() / SHADE.as_secs_f32());
+                    return over < SHADE + Duration::from_millis(30);
+                }
+                return over < Duration::from_millis(50);
             }
             let w = hwnd(f.window);
             if unsafe { !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() } {
@@ -200,7 +211,7 @@ pub fn advance() {
 }
 
 /// The same for one that may be minimised; `size`: how large its picture is.
-fn frame_of(h: isize, size: (i32, i32)) -> Option<RECT> {
+pub fn frame_of(h: isize, size: (i32, i32)) -> Option<RECT> {
     let w = hwnd(h);
     unsafe {
         if !IsIconic(w).as_bool() {
@@ -241,7 +252,7 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     let none = || Error::empty();
     let size = Genie::size(bar, h).ok_or_else(none)?;
     let f = frame_of(h, size).filter(|f| f.right > f.left && f.bottom > f.top).ok_or_else(none)?;
-    let picture = if how == How::Going { None } else { Some(Picture::of(&f, how == How::Coming)?) };
+    let picture = if how == How::Going { None } else { Some(Picture::of(&if how == How::Coming { with_shadow(h, f) } else { f }, how == How::Coming)?) };
     let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
     let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
@@ -262,7 +273,16 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
             Ok(genie)
         })();
         let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
-        Ok(Flight { window: h, show, genie, _picture: picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None })
+        Ok(Flight { window: h, show, genie, picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None })
+    }
+}
+
+/// With what is around it, as far as there is a screen.
+fn with_shadow(h: isize, f: RECT) -> RECT {
+    unsafe {
+        let by = REACH * windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd(h)).max(96) as i32 / 96;
+        let [x, y, w, t] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| GetSystemMetrics(m));
+        RECT { left: (f.left - by).max(x).min(f.left), top: (f.top - by).max(y).min(f.top), right: (f.right + by).min(x + w).max(f.right), bottom: (f.bottom + by).min(y + t).max(f.bottom) }
     }
 }
 
@@ -281,12 +301,15 @@ impl Picture {
             ReleaseDC(None, screen);
             // `SS_BITMAP`
             let style = WS_POPUP | WINDOW_STYLE(0xE);
-            let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | if there { WS_EX_TOPMOST } else { Default::default() };
+            let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | if there { WS_EX_TOPMOST | WS_EX_LAYERED } else { Default::default() };
             let made = taken.and_then(|_| CreateWindowExW(more, w!("STATIC"), w!(""), style, r.left, r.top, w, h, None, None, None, None));
             let o = made.inspect_err(|_| {
                 let _ = DeleteObject(b.into());
             })?;
             let me = Picture(id(o), b);
+            if there {
+                me.fade(1.0);
+            }
             let still = BOOL(1);
             let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
             SendMessageW(o, STM_SETIMAGE, Some(WPARAM(IMAGE_BITMAP.0 as usize)), Some(LPARAM(b.0 as isize)));
@@ -303,6 +326,12 @@ impl Picture {
             }
             Ok(me)
         }
+    }
+}
+impl Picture {
+    /// How much of it is seen, if it lies there.
+    fn fade(&self, part: f32) {
+        let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.0), Default::default(), (part.clamp(0.0, 1.0) * 255.0).round() as u8, LWA_ALPHA) };
     }
 }
 impl Drop for Picture {

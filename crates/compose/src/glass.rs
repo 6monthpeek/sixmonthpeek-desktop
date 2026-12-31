@@ -90,27 +90,40 @@ fn full_corner(corner: f32) -> f32 {
     corner * 28.0 / 27.0
 }
 
-fn curve_pixels(radius: u32, fringe: bool) -> Vec<u8> {
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    Whole,
+    /// Pixels at the curve that are only partly in it.
+    Fringe,
+    /// One pixel along the edge.
+    Line,
+}
+fn curve_pixels(radius: u32, part: Part) -> Vec<u8> {
     let n = radius * 2 + 2;
     let mut pixels = Vec::with_capacity((n*n*4) as usize);
     for y in 0..n {
         for x in 0..n {
-            let axis = |p: u32| (radius as f32 - p.min(n-1-p) as f32 - 0.5).max(0.);
-            let inside = radius as f32 - axis(x).hypot(axis(y));
-            // Match the native region exactly. Only partial corner pixels need
-            // the opening blur beneath the tint. All straight edges stay live.
-            let coverage = if inside <= -0.71 { 0. } else if inside >= 0.5 {
-                if fringe { 0. } else { 1. }
-            } else if fringe { 1. } else {
+            // How much of the pixel is in the shape, whose corners are parts of a circle of this size around the same middle.
+            let within = |r: f32| {
                 let mut hits = 0;
                 for j in 0..16 {
                     for i in 0..16 {
                         let sample = |p: u32, k: i32| (radius as f32 - p.min(n-1-p) as f32 - (k as f32 + 0.5) / 16.).max(0.);
-                        let (dx, dy) = (sample(x,i), sample(y,j));
-                        hits += (dx*dx + dy*dy <= (radius*radius) as f32) as u32;
+                        hits += (sample(x,i).hypot(sample(y,j)) <= r) as u32;
                     }
                 }
                 hits as f32 / 256.
+            };
+            let axis = |p: u32| (radius as f32 - p.min(n-1-p) as f32 - 0.5).max(0.);
+            let inside = radius as f32 - axis(x).hypot(axis(y));
+            // Match the native region exactly. Only partial corner pixels need
+            // the opening blur beneath the tint. All straight edges stay live.
+            let coverage = match part {
+                Part::Line => within(radius as f32) - within(radius as f32 - 1.0),
+                _ if inside <= -0.71 => 0.,
+                _ if inside >= 0.5 => (part == Part::Whole) as u32 as f32,
+                Part::Fringe => 1.,
+                Part::Whole => within(radius as f32),
             };
             let a = (255. * coverage).round() as u8;
             pixels.extend_from_slice(&[a; 4]);
@@ -124,8 +137,8 @@ fn curve_pixels(radius: u32, fringe: bool) -> Vec<u8> {
 fn smooth_curve_has_no_inner_ring() {
     for radius in [11, 18, 24, 26, 28, 42] {
         let n = (radius * 2 + 2) as usize;
-        let pixels = curve_pixels(radius, false);
-        let fringe = curve_pixels(radius, true);
+        let pixels = curve_pixels(radius, Part::Whole);
+        let fringe = curve_pixels(radius, Part::Fringe);
         for y in 0..n {
             let at = |x: usize| pixels[4 * (y * n + x) + 3];
             for x in 0..n/2 {
@@ -140,6 +153,12 @@ fn smooth_curve_has_no_inner_ring() {
             if a > 0 && a < 255 { assert_eq!(b, 255); }
         }
         assert_eq!(fringe[4 * (n/2) + 3], 0);
+        // The line is one pixel thick all the way: as much of it in every row and column that goes through a side.
+        let line = curve_pixels(radius, Part::Line);
+        assert_eq!((line[4 * (n/2) + 3], line[4 * (n + n/2) + 3]), (255, 0));
+        let all: f32 = line.chunks(4).map(|p| p[3] as f32 / 255.).sum();
+        let want = std::f32::consts::PI * (2. * radius as f32 - 1.) + 8.;
+        assert!((all - want).abs() < want * 0.02, "{all} {want}");
     }
 }
 
@@ -183,7 +202,11 @@ pub struct Glass {
     backdrop: SpriteVisual,
     tint: SpriteVisual,
     shadow: SpriteVisual,
-    rim: ShapeVisual,
+    rim: SpriteVisual,
+    /// Its colours, and its shape: a line of one pixel around the glass.
+    line: CompositionMaskBrush,
+    /// The size of the whole screen.
+    all: Cell<(f32, f32)>,
     masked: RefCell<Option<(ContainerVisual, SpriteVisual, Option<SpriteVisual>)>>,
     clip: CompositionClip,
     mask_radius: Cell<u32>,
@@ -292,15 +315,10 @@ impl Glass {
         body.Children()?.InsertAtTop(&content)?;
         let above = c.CreateContainerVisual()?;
 
-        let rim = c.CreateShapeVisual()?;
-        rim.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
-        let line = c.CreateRoundedRectangleGeometry()?;
-        line.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 0.5, g.py - g.h * g.ay + 0.5)"))?)?;
-        line.StartAnimation(h!("Size"), &expr(h!("Vector2(Max(g.w - 1, 0), Max(g.h - 1, 0))"))?)?;
-        line.StartAnimation(h!("CornerRadius"), &expr(h!("Vector2(Max(Min(g.r, Min(g.w, g.h) / 2) - 0.5, 0), Max(Min(g.r, Min(g.w, g.h) / 2) - 0.5, 0))"))?)?;
-        let shape = c.CreateSpriteShapeWithGeometry(&line)?;
-        shape.SetStrokeThickness(1.0)?;
-        rim.Shapes()?.Append(&shape)?;
+        // Not a line of Windows either: it is as uneven in the corners.
+        let (rim, line) = (c.CreateSpriteVisual()?, c.CreateMaskBrush()?);
+        rim.StartAnimation(h!("Offset"), &pos3)?;
+        rim.StartAnimation(h!("Size"), &size)?;
         let kids = root.Children()?;
         let halo = c.CreateSpriteVisual()?;
         halo.SetBrush(&c.CreateColorBrushWithColor(windows::UI::Color { A: 1, R: 0, G: 0, B: 0 })?)?;
@@ -319,6 +337,8 @@ impl Glass {
             tint,
             shadow,
             rim,
+            line,
+            all: Cell::new(overlay),
             clip,
             masked: RefCell::new(None),
             mask_radius: Cell::new(0),
@@ -382,8 +402,7 @@ impl Glass {
             Ok(m) => m.Source()?.cast()?,
             Err(_) => tint.cast()?,
         };
-        let rim: CompositionLinearGradientBrush = self.rim.Shapes()?.GetAt(0)?
-            .cast::<CompositionSpriteShape>()?.StrokeBrush()?.cast()?;
+        let rim: CompositionLinearGradientBrush = self.line.Source()?.cast()?;
         let stops = [tint.ColorStops()?, rim.ColorStops()?];
         for (i, colour) in to.into_iter().enumerate() {
             let stop = stops[i / 2].GetAt((i % 2) as u32)?;
@@ -403,9 +422,9 @@ impl Glass {
 
     // A small reusable nine-grid texture, with physical pixel coverage at
     // the outer curve. The interior stays fully live, with no separate rim.
-    fn coverage(&self, radius: u32, fringe: bool) -> Result<CompositionNineGridBrush> {
+    fn coverage(&self, radius: u32, part: Part) -> Result<CompositionNineGridBrush> {
         let n = 2 * radius + 2;
-        let pixels = curve_pixels(radius, fringe);
+        let pixels = curve_pixels(radius, part);
         let layer = self.gfx.layer()?;
         layer.paint(n as f32, n as f32, 1., |p| p.raw(n, n, &pixels))?;
         layer.stretch()?;
@@ -430,7 +449,7 @@ impl Glass {
         surface.StartAnimation(h!("SourceSize"), &size)?;
         let result = c.CreateMaskBrush()?;
         result.SetSource(&c.CreateSurfaceBrushWithSurface(&surface)?)?;
-        result.SetMask(&self.coverage(radius, false)?)?;
+        result.SetMask(&self.coverage(radius, Part::Whole)?)?;
         let mut under = None;
         if self.native.get() {
             // Crop the shared screen brush to panel-local coordinates before masking.
@@ -443,7 +462,7 @@ impl Glass {
             crop.StartAnimation(h!("SourceSize"), &size)?;
             let edge = c.CreateMaskBrush()?;
             edge.SetSource(&c.CreateSurfaceBrushWithSurface(&crop)?)?;
-            edge.SetMask(&self.coverage(radius, true)?)?;
+            edge.SetMask(&self.coverage(radius, Part::Fringe)?)?;
             let fill = c.CreateSpriteVisual()?;
             fill.SetBrush(&edge)?;
             fill.StartAnimation(h!("Size"), &size)?;
@@ -467,7 +486,7 @@ impl Glass {
     /// glass, so each layer is cut by itself.
     fn smooth_layers(&self, radius: u32) -> Result<()> {
         let c = &self.gfx.compositor;
-        let grid = self.coverage(radius, false)?;
+        let grid = self.coverage(radius, Part::Whole)?;
         if self.edges.borrow().is_empty() {
             let frost = self.frost.borrow();
             let layers = [Some(&self.backdrop), Some(&self.tint), Some(&self.still), frost.as_ref()];
@@ -493,7 +512,7 @@ impl Glass {
     /// A brush made for the whole screen, for a sprite that is only as large as the glass.
     fn local(&self, whole: &CompositionBrush) -> Result<CompositionSurfaceBrush> {
         let surface = whole.cast::<CompositionSurfaceBrush>()?.Surface()?;
-        let (all, own) = (self.rim.Size()?, surface.cast::<CompositionDrawingSurface>()?.SizeInt32()?);
+        let (all, own) = (self.whole(), surface.cast::<CompositionDrawingSurface>()?.SizeInt32()?);
         let b = self.gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?;
         b.SetStretch(CompositionStretch::None)?;
         b.SetHorizontalAlignmentRatio(0.0)?;
@@ -503,6 +522,10 @@ impl Glass {
         Ok(b)
     }
 
+    fn whole(&self) -> Vector2 {
+        let (w, h) = self.all.get();
+        Vector2 { X: w, Y: h }
+    }
     fn restore_panel(&self) -> Result<()> {
         if !self.edges.take().is_empty() {
             self.content.SetClip(None::<&CompositionClip>)?;
@@ -592,7 +615,7 @@ impl Glass {
                     self.still.StopAnimation(h!("Offset"))?;
                     self.still.StopAnimation(h!("Size"))?;
                     self.still.SetOffset(Vector3::default())?;
-                    self.still.SetSize(self.rim.Size()?)?;
+                    self.still.SetSize(self.whole())?;
                 }
                 self.still.SetBrush(&brush)?;
                 self.still.SetIsVisible(true)?;
@@ -613,7 +636,7 @@ impl Glass {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
             self.backdrop.SetOffset(Vector3::default())?;
-            self.backdrop.SetSize(self.rim.Size()?)?;
+            self.backdrop.SetSize(self.whole())?;
         } else {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
@@ -630,7 +653,8 @@ impl Glass {
         rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
         rim.ColorStops()?.Append(&stop(2)?)?;
         rim.ColorStops()?.Append(&stop(3)?)?;
-        self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?.SetStrokeBrush(&rim)?;
+        self.line.SetSource(&rim)?;
+        self.rim.SetBrush(&self.line)?;
 
         let far = s.blur * 5.0;
         self.halo.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {far}, g.py - g.h * g.ay - {far}, 0)")))?)?;
@@ -681,7 +705,7 @@ impl Glass {
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
-        self.rim.SetSize(s)?;
+        self.all.set((w, h));
         self.still.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
@@ -784,6 +808,9 @@ impl Glass {
     }
     fn update_mask(&self, radius: u32) {
         self.mask_radius.set(radius);
+        if let Ok(line) = self.coverage(radius, Part::Line) {
+            let _ = self.line.SetMask(&line);
+        }
         if self.layered.get() {
             let _ = self.smooth_layers(radius);
             return;

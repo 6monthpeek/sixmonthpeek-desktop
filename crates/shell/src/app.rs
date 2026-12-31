@@ -85,6 +85,8 @@ pub enum Tick {
     Haul,
     /// The pointer has rested on the preview of a window.
     Peek,
+    /// It has faded.
+    Peeked,
     /// Nobody pressed the new keys of a shortcut.
     Record,
     /// Icons of what is being started hop again.
@@ -267,8 +269,10 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     /// The window of what was started comes out of there.
-    /// The window that is shown as it is, with all others out of sight.
-    pub peeking: Option<isize>,
+    /// The window that is shown above all others, see `peek`.
+    pub peeking: Option<crate::peek::Peek>,
+    /// Those that fade.
+    pub peeked: Vec<crate::peek::Peek>,
     pub opening_out: Option<crate::goals::Start>,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
@@ -408,6 +412,7 @@ impl App {
             tray_click: None,
             starting: vec![],
             peeking: None,
+            peeked: vec![],
             opening_out: None,
             switch_all: vec![],
             pasting: None,
@@ -784,6 +789,7 @@ impl App {
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek(self.pointed()),
+            Tick::Peeked => self.peeked.clear(),
             Tick::Record => self.recorded(None),
             Tick::StartGroup => self.arm_start_group(),
             Tick::Snip => crate::snip::start(self),

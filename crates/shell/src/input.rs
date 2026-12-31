@@ -1,6 +1,7 @@
 //! The mouse and the keyboard.
 use crate::acts::At;
 use crate::app::{App, Tick};
+use crate::peek::Peek;
 use crate::overlay::{Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke};
@@ -338,14 +339,17 @@ impl App {
     /// Show a window as it is, without the others, or all as they were.
     pub fn peek(&mut self, h: Option<isize>) {
         self.cancel(Tick::Peek);
-        if self.peeking == h {
+        if self.peeking.as_ref().map(|p| p.window) == h {
             return;
         }
-        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map_or(0, |s| s.show);
-        self.peeking = h.filter(|h| wins::peek(Some(*h), over));
-        if self.peeking.is_none() {
-            wins::peek(None, 0);
+        let time = self.motion.content_in();
+        if let Some(mut p) = self.peeking.take() {
+            p.leave(time);
+            self.peeked.push(p);
+            self.later(Tick::Peeked, time.as_millis() as u64 + 30);
         }
+        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| s.show);
+        self.peeking = h.zip(over).and_then(|(h, over)| Peek::new(h, over, time));
     }
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
