@@ -947,7 +947,7 @@ fn pill(f: &mut Flow, st: &State) {
                 let (gl, l) = if t.paused.is_some() { (g::PLAY, tr("Resume")) } else { (g::PAUSE, tr("Pause")) };
                 ui.icon_button(r, gl, l, Act::TimerPause);
             });
-            f.gap(2.0);
+            f.gap(4.0);
             f.add(30.0, |ui, r| {
                 ui.icon_button(r.center(30.0, 30.0), g::CLOSE, tr("End"), Act::TimerStop);
             });
@@ -1009,14 +1009,27 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(18.0);
         }
         Pill::Volume => {
-            let v = st.brightness_hint.unwrap_or(if st.sound.muted { 0.0 } else { st.sound.volume });
+            // The wheel or Ctrl+click on an app's button shows that app's own volume for a moment, instead of the master's.
+            let louder = st.louder.as_ref().filter(|_| st.brightness_hint.is_none());
+            let v = if let Some(hint) = st.brightness_hint {
+                hint
+            } else if let Some((_, volume, muted)) = louder {
+                if *muted { 0.0 } else { *volume }
+            } else if st.sound.muted {
+                0.0
+            } else {
+                st.sound.volume
+            };
             // The keys go in steps of ten; the line glides from one to the next.
             let long = if st.brightness_hint.is_some() { st.brightness_shown } else { v };
             f.gap(16.0);
-            f.icon(if st.brightness_hint.is_some() { g::SUN } else { volume_glyph(st) }, 16.0, c.text);
+            match louder {
+                Some((id, _, _)) => f.add(18.0, |ui, r| ui.picture(&IconRef::App(id.clone()), r.center(18.0, 18.0))),
+                None => f.icon(if st.brightness_hint.is_some() { g::SUN } else { volume_glyph(st) }, 16.0, c.text),
+            };
             f.gap(12.0);
             f.add(130.0, |ui, r| {
-                if st.brightness_hint.is_none() {
+                if st.brightness_hint.is_none() && louder.is_none() {
                     let hit = r.center(r.w, 26.0);
                     let spot = ui.spot(hit, tr("Volume"), 8.0, Act::Slide(Slide::Volume));
                     spot.glow = None;
@@ -1028,7 +1041,11 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.p.fill(rect(b.x, b.y, (b.w * long).max(if long > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
             });
             f.gap(12.0);
-            f.sized(&percent(v), "100%", TEXT, 600, c.text);
+            if let Some((_, _, true)) = louder {
+                f.sized(&tr("Muted").to_string(), "100%", TEXT, 600, c.text);
+            } else {
+                f.sized(&percent(v), "100%", TEXT, 600, c.text);
+            }
             f.gap(16.0);
         }
         Pill::Next(start, title) => {
@@ -1110,15 +1127,31 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
         }
         Pill::Volume => {
             let bright = st.brightness_hint;
-            let v = bright.unwrap_or(if st.sound.muted { 0.0 } else { st.sound.volume });
+            let louder = st.louder.as_ref().filter(|_| bright.is_none());
+            let v = if let Some(hint) = bright {
+                hint
+            } else if let Some((_, volume, muted)) = louder {
+                if *muted { 0.0 } else { *volume }
+            } else if st.sound.muted {
+                0.0
+            } else {
+                st.sound.volume
+            };
             let full = if bright.is_some() { st.brightness_shown } else { v };
             f.gap(9.0);
             f.add(30.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 13.5, 2.8, full, c.accent, c.track);
-                ui.p.icon_mid(if bright.is_some() { g::SUN } else { volume_glyph(st) }, r, 13.0, c.text);
+                match louder {
+                    Some((id, _, _)) => ui.picture(&IconRef::App(id.clone()), r.center(22.0, 22.0)),
+                    None => ui.p.icon_mid(if bright.is_some() { g::SUN } else { volume_glyph(st) }, r, 13.0, c.text),
+                }
             });
             f.gap(2.0);
-            f.sized(&percent(v), "100%", 12.5, 600, c.text);
+            if let Some((_, _, true)) = louder {
+                f.sized(&tr("Muted").to_string(), "100%", 12.5, 600, c.text);
+            } else {
+                f.sized(&percent(v), "100%", 12.5, 600, c.text);
+            }
             f.gap(9.0);
         }
         Pill::Shot => {

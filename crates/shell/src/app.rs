@@ -1250,6 +1250,11 @@ impl App {
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
+                // What can be done with them may be on the screen right now.
+                if st.results.iter().any(|h| matches!(h.act, Act::Media(_))) {
+                    self.refresh_search();
+                    self.dirty |= topic::SEARCH;
+                }
             }
             Msg::Track(t) => {
                 self.heard.track = t;
@@ -1264,7 +1269,12 @@ impl App {
                     s.levels(&v, Duration::from_millis(80));
                 }
             }
-            Msg::Sound(s) => {
+            Msg::Sound(mut s) => {
+                // The wheel or Ctrl+click on an app's button: which app of the bar it is, how loud, and whether it is muted.
+                let louder = s.stepped.take().and_then(|(exe, v, muted)| {
+                    let id = st.owner.get(&st.wins.iter().find(|w| w.exe == exe)?.hwnd)?.clone();
+                    Some((id, v, muted))
+                });
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
@@ -1274,6 +1284,10 @@ impl App {
                     if turned && self.bubble.1.volume(Instant::now()) {
                         self.instead_of_bubble();
                     }
+                }
+                if let Some(louder) = louder {
+                    self.volume_shown();
+                    self.st.louder = Some(louder);
                 }
             }
             Msg::Net(n) => {
@@ -1535,6 +1549,11 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::ChosenTasks(path) => self.set(move |c| c.general.tasks_exe.clone_from(&path)),
+            Msg::Refused(id, why) => {
+                let name = self.st.app_name(&id);
+                self.say(&name, &why);
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }
@@ -1854,7 +1873,7 @@ impl App {
         self.apps_again = vec![10_000, 4000];
         self.later(Tick::Apps, ms);
     }
-    fn refresh_search(&mut self) {
+    pub(crate) fn refresh_search(&mut self) {
         if !matches!(self.panel(), Some(What::Start | What::Find)) {
             return;
         }

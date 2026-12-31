@@ -159,6 +159,8 @@ pub struct General {
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
+    /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
+    pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
     pub own_desktop: bool,
     /// Alt+Space opens the quick search.
@@ -271,6 +273,8 @@ pub struct Bar {
     /// Pointing at an app shows its windows, and pointing at one of those shows it as it is.
     pub previews: bool,
     pub peek: bool,
+    /// The wheel over an app on the bar changes the volume of that app, and Ctrl+click mutes it.
+    pub app_volume: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands. See `floats`.
@@ -447,6 +451,7 @@ impl Default for General {
             typing_filters: false,
             smooth_snip: None,
             own_tasks: true,
+            tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
             settings_key: 0,
@@ -550,6 +555,7 @@ impl Default for Bar {
             without: BTreeMap::new(),
             previews: true,
             peek: true,
+            app_volume: false,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,

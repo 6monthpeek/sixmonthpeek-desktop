@@ -361,20 +361,34 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     }
 }
 
-pub fn launch(id: &str, admin: bool) -> bool {
+/// Start an app, on a thread of its own. What Windows says about it if it will not.
+pub fn launch(id: &str, admin: bool) -> Result<()> {
+    unsafe {
+        // Programs may have a part of their own in the starting of files, and most of those want a thread of this kind.
+        CoUninitialize();
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    }
+    let start = crate::util::start;
     if id.starts_with("steam:") {
-        return crate::util::open(id);
+        return start(id, "", false);
     }
     let direct = id.contains(":\\");
     if admin && !direct {
         // Only a real program can be started as administrator.
         let (target, args) = behind(id);
         if !target.is_empty() {
-            return crate::util::run(&target, &args, true);
+            return start(&target, &args, true);
         }
-        return crate::util::run(&format!("shell:AppsFolder\\{id}"), "", true);
+        return start(&format!("shell:AppsFolder\\{id}"), "", true);
     }
-    crate::util::run(&if direct { id.to_string() } else { format!("shell:AppsFolder\\{id}") }, "", admin)
+    if direct {
+        return start(id, "", admin);
+    }
+    start(&format!("shell:AppsFolder\\{id}"), "", false).or_else(|e| {
+        // The list of apps can be wrong where the program is not.
+        let (target, args) = behind(id);
+        if e.code() == ERROR_CANCELLED.to_hresult() || !Path::new(&target).is_file() { Err(e) } else { start(&target, &args, false) }
+    })
 }
 
 /// A file that starts this app and is called like it, to be copied to where the user wants it. The one before is gone then.

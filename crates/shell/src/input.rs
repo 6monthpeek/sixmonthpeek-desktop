@@ -613,6 +613,14 @@ impl App {
                 match button {
                     // Done already, when it was pressed.
                     Button::Left if matches!(spot.act, Act::TimerPick(_)) => {}
+                    // Ctrl+click on an app's button mutes that app, or unmutes it.
+                    Button::Left if self.st.cfg.bar.app_volume && win::held(VK_CONTROL) && matches!(slot, Slot::Bar(_)) && matches!(spot.act, Act::App(_)) => {
+                        if let Act::App(id) = spot.act {
+                            if let Some(exe) = self.app_exe(&id, monitor) {
+                                let _ = self.to.audio.send(audio::Cmd::SessionToggleMute(exe));
+                            }
+                        }
+                    }
                     Button::Left => self.act(spot.act, at),
                     Button::Right => {
                         // The menu is about this one, so the card next to the results should be too.
@@ -958,6 +966,14 @@ impl App {
             self.set_tint(self.st.cfg.look.tint + 0.0325 * delta as f32 / 120.0);
             return;
         }
+        // Over an app's button on the bar, the wheel turns that app's own volume, not the master's.
+        if self.st.cfg.bar.app_volume && self.is_island(n, slot) {
+            if let Some(Act::App(id)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(spot, _)| spot.act.clone()) {
+                let monitor = self.screens[n].m.id;
+                self.wheel_over(&id, monitor, delta);
+                return;
+            }
+        }
         // The wheel sets the timer where it points.
         let step = match place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| s.0.act.clone()) {
             Some(Act::TimerUnit(step)) => Some(step),
@@ -998,6 +1014,18 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
+    /// The wheel over an app's button: that app's own volume, two hundredths for each step, shown in the pill.
+    fn wheel_over(&mut self, id: &str, monitor: isize, delta: i32) {
+        // Fine wheels send many small steps.
+        self.turned += delta;
+        let steps = self.turned / 60;
+        if steps == 0 {
+            return;
+        }
+        self.turned -= steps * 60;
+        let Some(exe) = self.app_exe(id, monitor) else { return };
+        let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, steps));
+    }
     /// A list stays under the finger that moves it.
     fn pan(&mut self, h: isize, by: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
@@ -1023,6 +1051,7 @@ impl App {
     }
     pub fn volume_shown(&mut self) {
         self.st.brightness_hint = None;
+        self.st.louder = None;
         self.st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
         self.dirty |= topic::SOUND | topic::PILL;
     }
@@ -1167,6 +1196,7 @@ impl App {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 40);
                 self.dirty |= topic::SEARCH;
+                self.st.pressed = None;
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),

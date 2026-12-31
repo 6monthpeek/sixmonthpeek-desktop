@@ -688,3 +688,7 @@ From its button = ボタンから
 Typing in a folder = フォルダー内での文字入力
 Jumps to the name = 名前に移動
 Filters the folder = フォルダーを絞り込む
+Built-in = 内蔵
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Ctrl+Shift+Esc やその他の場所から開くもの
+Volume of each app = アプリごとの音量
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = バーのアプリ上でスクロールするとその音量が変わり、Ctrl + クリックでミュートします

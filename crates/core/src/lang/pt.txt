@@ -689,3 +689,7 @@ From its button = A partir do seu botão
 Typing in a folder = Digitar numa pasta
 Jumps to the name = Vai para o nome
 Filters the folder = Filtra a pasta
+Built-in = Integrado
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Qual abre com Ctrl+Shift+Esc e a partir de qualquer outro lugar
+Volume of each app = Volume de cada aplicativo
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = A roda sobre um aplicativo na barra muda o volume dele, Ctrl + clique silencia

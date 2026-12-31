@@ -687,3 +687,7 @@ From its button = 버튼에서
 Typing in a folder = 폴더에서 입력하면
 Jumps to the name = 이름으로 이동
 Filters the folder = 폴더 필터링
+Built-in = 기본 제공
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Ctrl+Shift+Esc와 다른 모든 곳에서 열리는 관리자
+Volume of each app = 앱별 음량
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = 막대의 앱 위에서 스크롤하면 그 앱의 음량이 바뀌고, Ctrl + 클릭하면 음소거됩니다

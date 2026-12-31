@@ -685,3 +685,7 @@ From its button = Ze swojego przycisku
 Typing in a folder = Pisanie w folderze
 Jumps to the name = Przechodzi do nazwy
 Filters the folder = Filtruje folder
+Built-in = Wbudowany
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Który otwiera się przez Ctrl+Shift+Esc i z każdego innego miejsca
+Volume of each app = Głośność każdej aplikacji
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = Kółko nad aplikacją na pasku zmienia jej głośność, Ctrl + klik ją wycisza

@@ -688,3 +688,7 @@ From its button = 从其按钮
 Typing in a folder = 在文件夹中键入时
 Jumps to the name = 跳转到名称
 Filters the folder = 筛选文件夹
+Built-in = 内置
+Which one opens with Ctrl+Shift+Esc and from everywhere else = 按 Ctrl+Shift+Esc 及从其他任何位置打开的程序
+Volume of each app = 各应用的音量
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = 在栏上的应用上滚动可调节其音量，Ctrl + 单击可静音

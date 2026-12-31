@@ -155,6 +155,7 @@ impl App {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
             }
+            Act::ChooseTasks => jobs::choose_tasks(&self.link),
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
             }),
@@ -200,6 +201,14 @@ impl App {
                     if let Some(t) = &mut self.st.track {
                         (t.position, t.at, t.playing) = (t.now(), Instant::now(), !t.playing);
                         self.dirty |= topic::MEDIA;
+                    }
+                }
+                if let media::Cmd::Preview(key, b @ (media::Button::Pause | media::Button::Play)) = c {
+                    if let Some(p) = self.st.players.iter_mut().find(|p| p.key == key) {
+                        p.playing = b == media::Button::Play;
+                        self.st.pressed = Some(key);
+                        self.refresh_search();
+                        self.dirty |= topic::SEARCH | topic::PLAYERS;
                     }
                 }
                 let _ = self.to.media.send(c);
@@ -586,6 +595,11 @@ impl App {
     pub(crate) fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
+    /// The program an app's button stands for, by way of its first window. `None` when it has no window open.
+    pub(crate) fn app_exe(&self, id: &str, monitor: isize) -> Option<String> {
+        let h = *self.windows_of(id, monitor).first()?;
+        self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.exe.clone()).filter(|exe| !exe.is_empty())
+    }
     /// Bring a window to the front. With the genie effect one that is minimised comes out of the bar.
     pub(crate) fn raise(&self, h: isize) {
         if wins::minimized(h) {
@@ -720,7 +734,7 @@ impl App {
                 let file = smooth_platform::stats::running(&source).or(known.filter(|f| std::path::Path::new(f).exists()));
                 match file {
                     Some(f) => util::open(&f),
-                    None => !source.to_lowercase().ends_with(".exe") && apps::launch(&source, false),
+                    None => !source.to_lowercase().ends_with(".exe") && apps::launch(&source, false).is_ok(),
                 };
             });
         }
@@ -731,6 +745,7 @@ impl App {
         self.starts(&id);
         self.expects(&id);
         let part = crate::parts::instead_of(&id, &self.st.apps).filter(|p| if *p == 0 { self.st.general().own_files } else { self.st.general().own_tasks });
+        let link = self.link.clone();
         util::thread("launch", move || {
             if crate::parts::known(&id) {
                 crate::parts::launch(&id);
@@ -739,8 +754,8 @@ impl App {
             } else if part == Some(1) {
                 // by its file ours would open again
                 rtaskmgr_win32::real_taskmgr("", true);
-            } else {
-                apps::launch(&id, admin);
+            } else if let Some(why) = apps::launch(&id, admin).err().filter(|e| e.code() != windows::Win32::Foundation::ERROR_CANCELLED.to_hresult()) {
+                link.send(crate::jobs::Msg::Refused(id, why.message()));
             }
         });
     }

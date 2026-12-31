@@ -686,3 +686,7 @@ From its button = Depuis son bouton
 Typing in a folder = Saisie dans un dossier
 Jumps to the name = Va au nom
 Filters the folder = Filtre le dossier
+Built-in = Intégré
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Celui qui s’ouvre avec Ctrl+Maj+Échap et depuis partout ailleurs
+Volume of each app = Volume de chaque application
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = La molette sur une application de la barre change son volume, Ctrl + clic la rend muette

@@ -85,6 +85,9 @@ pub enum Msg {
     /// Windows shows another picture than before.
     OtherWallpaper,
     ChosenIcon(String, String),
+    ChosenTasks(String),
+    /// An app that Windows would not start, and what it says about that.
+    Refused(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -485,8 +488,16 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
 pub fn choose_icon(link: &Link, id: String) {
     let link = link.clone();
     thread("icon", move || {
-        if let Some(p) = crate::pick::file() {
+        if let Some(p) = crate::pick::picture() {
             link.send(Msg::ChosenIcon(id, p));
+        }
+    });
+}
+pub fn choose_tasks(link: &Link) {
+    let link = link.clone();
+    thread("tasks", move || {
+        if let Some(p) = crate::pick::program() {
+            link.send(Msg::ChosenTasks(p));
         }
     });
 }

@@ -688,3 +688,7 @@ From its button = Desde su botón
 Typing in a folder = Escribir en una carpeta
 Jumps to the name = Salta al nombre
 Filters the folder = Filtra la carpeta
+Built-in = Integrado
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Cuál se abre con Ctrl+Mayús+Esc y desde cualquier otro lugar
+Volume of each app = Volumen de cada aplicación
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = La rueda sobre una aplicación de la barra cambia su volumen, Ctrl + clic la silencia

@@ -685,3 +685,7 @@ From its button = Из своей кнопки
 Typing in a folder = Ввод текста в папке
 Jumps to the name = Переход к имени
 Filters the folder = Фильтр папки
+Built-in = Встроенный
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Какой открывается по Ctrl+Shift+Esc и отовсюду ещё
+Volume of each app = Громкость каждого приложения
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = Колесо над приложением на панели меняет его громкость, Ctrl + щелчок выключает звук

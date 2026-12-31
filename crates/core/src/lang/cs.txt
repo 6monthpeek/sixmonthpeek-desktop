@@ -686,3 +686,7 @@ From its button = Ze svého tlačítka
 Typing in a folder = Psaní ve složce
 Jumps to the name = Přejde na název
 Filters the folder = Filtruje složku
+Built-in = Vestavěný
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Který se otevře přes Ctrl+Shift+Esc i odkudkoli jinud
+Volume of each app = Hlasitost jednotlivých aplikací
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = Kolečko nad aplikací na liště mění její hlasitost, Ctrl + kliknutí ji ztlumí

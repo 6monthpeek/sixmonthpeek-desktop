@@ -175,6 +175,8 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    /// Another task manager.
+    ChooseTasks,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
@@ -400,6 +402,10 @@ pub struct State {
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub mixer: bool,
+    /// The app whose own volume was just changed from its button, how loud it is, and whether it is muted.
+    pub louder: Option<(String, f32, bool)>,
+    /// The player that was just paused, or told to play, in the search. Its line stays and offers the opposite.
+    pub pressed: Option<u64>,
     /// Seconds the timer of the home panel would run.
     pub timer_pick: i64,
     pub timer_exact: bool,
@@ -550,6 +556,8 @@ impl State {
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
+            louder: None,
+            pressed: None,
             timer_pick: 600,
             timer_exact: false,
             focus_set: false,

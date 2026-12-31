@@ -686,3 +686,7 @@ From its button = Aus seiner Schaltfläche
 Typing in a folder = Tippen in einem Ordner
 Jumps to the name = Springt zum Namen
 Filters the folder = Filtert den Ordner
+Built-in = Eingebaut
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Welcher sich mit Strg+Umschalt+Esc und von überall sonst öffnet
+Volume of each app = Lautstärke einzelner Apps
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = Mausrad über einer App in der Leiste ändert ihre Lautstärke, Strg + Klick schaltet sie stumm

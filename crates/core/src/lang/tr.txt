@@ -688,3 +688,7 @@ From its button = Kendi düğmesinden
 Typing in a folder = Klasörde yazınca
 Jumps to the name = Ada gider
 Filters the folder = Klasörü süzer
+Built-in = Yerleşik
+Which one opens with Ctrl+Shift+Esc and from everywhere else = Ctrl+Shift+Esc ile ve diğer her yerden hangisi açılsın
+Volume of each app = Her uygulamanın ses düzeyi
+Scroll over an app on the bar for its own volume, Ctrl + click mutes it = Çubuktaki bir uygulamanın üzerinde kaydırmak onun sesini değiştirir, Ctrl + tıklama sessize alır
