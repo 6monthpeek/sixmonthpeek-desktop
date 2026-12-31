@@ -2016,7 +2016,7 @@ impl App {
                 revealed: !full && self.revealed == Some(id),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
                 middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
-                news: !guarded && (pointed || shot || self.news(full)),
+                news: !guarded && (shot || self.st.pill_visible() && (pointed || self.news(full))),
             });
             if s.side != side {
                 let from = self.along(&self.screens[n]);

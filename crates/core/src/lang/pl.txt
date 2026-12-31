@@ -645,6 +645,7 @@ Install = Zainstaluj
 Smooth Desktop is installed = Smooth Desktop jest zainstalowany
 Middle = Środek
 An island can stand with the others in the middle, or at either end of the screen. = Wyspa może stać z innymi na środku albo przy dowolnym końcu ekranu.
+Show the pill only during media playback = Pokazuj pigułkę tylko podczas odtwarzania multimediów
 Same height for all islands = Ta sama wysokość wszystkich wysp
 Otherwise the pill is a little taller = Bez tego pigułka jest trochę wyższa
 Different islands on each screen = Inne wyspy na każdym ekranie

@@ -86,6 +86,9 @@ Use up to 64 characters on one line. A backslash makes the next character litera
 microphone or camera in use, a login code to copy. Click it and it becomes the home panel: a player, timer and focus mode, the last things you copied, files you
 dropped there, to-dos, notifications and a calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
+In *Settings → Bar*, turn on *Show the pill only during media playback* to hide it when playback pauses or stops.
+The other islands close the gap. When playback resumes, the pill returns to its saved position.
+
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning of their own (`timer 10`, `yt lo-fi`,
 `gh rust`), and the web. Drop one pinned app on another and they become a folder, which you can name.
 

@@ -51,6 +51,13 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
+        if let Some(playback) = val("playback") {
+            st.cfg.bar.pill_only_playing = true;
+            st.code = None;
+            if let Some(track) = &mut st.track {
+                track.playing = playback == "playing";
+            }
+        }
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }

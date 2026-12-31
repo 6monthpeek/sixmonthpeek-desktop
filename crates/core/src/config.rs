@@ -281,6 +281,8 @@ pub struct Bar {
     pub locked_at: BTreeMap<String, f32>,
     /// The pill is no taller than the other islands.
     pub same_height: bool,
+    /// Keep the pill's place in the saved order, but only show it during media playback.
+    pub pill_only_playing: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -547,6 +549,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
+            pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
@@ -767,6 +770,14 @@ mod tests {
         c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert_eq!(saved.general, c.general);
+    }
+    #[test]
+    fn pill_visibility_defaults_to_always_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\nlocked = true");
+        assert!(!c.bar.pill_only_playing);
+        c.bar.pill_only_playing = true;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.bar, c.bar);
     }
     #[test]
     fn music_in_the_pill_keeps_the_old_default_and_remembers_the_choice() {
