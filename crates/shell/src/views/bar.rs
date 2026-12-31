@@ -44,25 +44,25 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn text(&mut self, s: &str, size: f32, weight: u16, col: Color) {
         self.sized(s, s, size, weight, col);
     }
-    /// Smaller words next to text of the size `to`, on the same line as that: each centred by itself, they stood a pixel higher.
-    fn beside(&mut self, s: &str, size: f32, col: Color, to: f32) {
-        let w = self.sh.measure(s, size, 400, None).0.ceil() + 1.0;
-        self.add(w, |ui, r| ui.text(s, r.offset(0.0, lower(size, to)), size, 400, col));
-    }
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
     fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
         let w = self.sh.measure(s, size, weight, None).0.max(self.sh.measure(like, size, weight, None).0).ceil() + 1.0;
-        self.add(w, |ui, r| ui.text(s, r, size, weight, col));
+        self.add(w, |ui, r| ui.text(s, on_line(r, size), size, weight, col));
     }
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
         self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));
     }
 }
 
-/// How much lower text of this size has to be to stand on one line with text of the size `to`, when both are centred.
-fn lower(size: f32, to: f32) -> f32 {
-    // The line under the letters of Segoe UI lies so far below the middle.
-    0.414 * (to - size)
+/// The size of what matters most on the bar. Words of all sizes stand on the line of this one.
+const TEXT: f32 = 13.5;
+/// The place for text of this size, so that figures of the size `TEXT` have as much room above as below them. Centred by
+/// its line, text sits too low, for that leaves room for the tails of letters, and every size sits differently.
+fn on_line(r: Rect, size: f32) -> Rect {
+    // Of the size of Segoe UI: how far the foot of the letters lies below the middle of the line, and half of their height.
+    const FOOT: f32 = 0.414;
+    const HALF: f32 = 0.35;
+    r.offset(0.0, HALF * size.max(TEXT) - FOOT * size)
 }
 
 /// Measure and draw the same styled sections on the bar and in the live settings preview.
@@ -74,14 +74,14 @@ pub(super) fn custom_clock(st: &State, sh: &Shared, ui: Option<&Ui>, format: &st
             break;
         }
         let (size, weight, color) = match kind {
-            Section::Date => (13.0, 400, st.pal.dim),
-            Section::Time => (13.5, 600, st.pal.text),
+            Section::Date => (TEXT, 400, st.pal.dim),
+            Section::Time => (TEXT, 600, st.pal.text),
         };
         // Reserve two digits even for unpadded seconds. Measure trailing separators too.
         let sample = display(st.now - st.now.rem_euclid(60) + 58, st.h24(), false, pattern);
         let r = area.cut_left(sh.measure(&sample, size, weight, None).0.ceil() + 1.0);
         if let Some(ui) = ui {
-            ui.text(&st.bar_clock(pattern), r.offset(0.0, lower(size, 13.5)), size, weight, color);
+            ui.text(&st.bar_clock(pattern), on_line(r, size), size, weight, color);
         }
     }
     area.x - start
@@ -345,7 +345,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
                     f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
                     f.gap(5.0);
-                    f.text(&degrees(st, w.temp), 13.0, 600, c.text);
+                    f.text(&degrees(st, w.temp), TEXT, 600, c.text);
                 });
             }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
@@ -366,7 +366,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let round = st.cfg.bar.round_battery;
                     f.add(if round { 18.0 } else { 17.0 }, |ui, r| battery(ui, r, b));
                     f.gap(if round { 5.0 } else { 3.0 });
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
+                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", TEXT, 400, c.dim);
                 }
             });
             let g = &st.cfg.general;
@@ -375,10 +375,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let detail = if custom { time.clone() } else { smooth_core::i18n::long_date(day) + ", " + &time };
             chunk(f, tr("Home"), detail, Act::Toggle(What::Home), &mut |f| {
                 if !custom {
-                    f.beside(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, c.dim, 13.5);
+                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), TEXT, 400, c.dim);
                     f.gap(7.0);
                     let sample = smooth_core::bar_clock::display(22 * 3600 + 58 * 60 + 58, st.h24(), g.show_seconds, "");
-                    f.sized(&time, &sample, 13.5, 600, c.text);
+                    f.sized(&time, &sample, TEXT, 600, c.text);
                 } else {
                     // Leave room for the other islands, even with a very long pattern.
                     let area = rect(f.x, 0.0, ctx.w * 0.4, f.h);
@@ -397,15 +397,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             gauge(f, v, g::MEMORY);
             f.gap(8.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            f.sized(&percent(v), "88%", TEXT, 600, c.text);
             f.gap(6.0);
-            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), 12.5, 400, c.dim);
+            f.sized(&bytes(s.mem_used), &bytes(s.mem_total), TEXT, 400, c.dim);
         }
         Island::Cpu => {
             let v = st.stats.cpu;
             f.icon(g::CPU, 15.0, c.dim);
             f.gap(7.0);
-            f.sized(&percent(v), "88%", 13.0, 600, c.text);
+            f.sized(&percent(v), "88%", TEXT, 600, c.text);
             f.gap(8.0);
             f.add(52.0, |ui, r| {
                 let mut h: Vec<f32> = st.cpu.iter().copied().collect();
@@ -422,22 +422,22 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
-                    f.text(&bytes(d.free), 13.0, 600, c.text);
+                    f.text(&bytes(d.free), TEXT, 600, c.text);
                     f.gap(5.0);
-                    f.beside(tr("free"), 12.5, c.dim, 13.0);
+                    f.text(tr("free"), TEXT, 400, c.dim);
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
                     f.gap(8.0);
-                    f.sized(&percent(d.busy), "88%", 13.0, 600, c.text);
+                    f.sized(&percent(d.busy), "88%", TEXT, 600, c.text);
                 }
             }
         }
         Island::Network => {
             for (glyph, v) in [('↓', st.stats.down), ('↑', st.stats.up)] {
-                f.text(&glyph.to_string(), 13.0, 600, c.accent);
+                f.text(&glyph.to_string(), TEXT, 600, c.accent);
                 f.gap(4.0);
-                f.sized(&speed(v), "88.8 MB/s", 12.5, 400, c.text);
+                f.sized(&speed(v), "88.8 MB/s", TEXT, 400, c.text);
                 f.gap(if glyph == '↓' { 8.0 } else { 0.0 });
             }
         }
@@ -445,9 +445,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
-            f.text(&today.to_string(), 13.0, 600, c.text);
+            f.text(&today.to_string(), TEXT, 600, c.text);
             f.gap(5.0);
-            f.beside(tr("today"), 12.5, c.dim, 13.0);
+            f.text(tr("today"), TEXT, 400, c.dim);
             f.gap(9.0);
             for i in (0..7).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
@@ -461,7 +461,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.gap(3.0);
             }
             f.gap(5.0);
-            f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+            f.text(&span(st.screen.total(day)), TEXT, 600, c.text);
         }
         Island::Wallpaper => {
             f.x = 5.0;
@@ -600,7 +600,7 @@ fn idle(f: &mut Flow, st: &State) {
     f.gap(18.0);
     f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy() + 1.0, 3.5, c.accent));
     f.gap(9.0);
-    f.text(&greeting(st), 13.5, 600, c.text);
+    f.text(&greeting(st), TEXT, 600, c.text);
     f.gap(20.0);
 }
 fn pill(f: &mut Flow, st: &State) {
@@ -626,7 +626,7 @@ fn pill(f: &mut Flow, st: &State) {
             let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
             f.add(w.clamp(60.0, 230.0), |ui, r| {
                 if n > 1 {
-                    return ui.text(&title, r, 13.0, 600, if waits { c.warn } else { c.text });
+                    return ui.text(&title, on_line(r, 13.0), 13.0, 600, if waits { c.warn } else { c.text });
                 }
                 ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
                 ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
@@ -769,7 +769,7 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.p.fill(rect(b.x, b.y, (b.w * long).max(if long > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
             });
             f.gap(12.0);
-            f.sized(&percent(v), "100%", 13.0, 600, c.text);
+            f.sized(&percent(v), "100%", TEXT, 600, c.text);
             f.gap(16.0);
         }
         Pill::Next(start, title) => {
@@ -778,9 +778,9 @@ fn pill(f: &mut Flow, st: &State) {
             f.icon(g::CALENDAR, 15.0, c.accent);
             f.gap(10.0);
             let w = f.sh.measure(&title, 13.0, 600, None).0.min(210.0).ceil() + 1.0;
-            f.add(w, |ui, r| ui.text(&title, r, 13.0, 600, c.text));
+            f.add(w, |ui, r| ui.text(&title, on_line(r, 13.0), 13.0, 600, c.text));
             f.gap(8.0);
-            f.beside(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.5, c.dim, 13.5);
+            f.beside(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 13.0, 400, c.dim);
             f.gap(18.0);
         }
     }
