@@ -1987,6 +1987,8 @@ impl App {
             _ if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) => self.before,
             _ => foreground,
         };
+        // What is full screen stays so while a panel of ours has the keyboard, also with a small window of another app above it.
+        let below = Some(self.before).filter(|w| *w != 0 && self.panel().is_some() && self.screens.iter().any(|s| s.input == foreground));
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
@@ -1996,7 +1998,7 @@ impl App {
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
-            if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
+            if [Some(front), top, below].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
             }
         }
