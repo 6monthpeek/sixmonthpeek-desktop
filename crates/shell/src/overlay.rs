@@ -802,7 +802,7 @@ impl Overlay {
             self.thumbs.leave(time, size);
         } else {
             let on = [&self.sheet, &self.pop].into_iter().flatten().find(|s| !s.page.out.thumbs.is_empty());
-            let path = on.map(|s| s.glass.path(Instant::now())).unwrap_or_default();
+            let path = on.map(|s| s.path(Instant::now())).unwrap_or_default();
             // Like a page: see `Surface::update`.
             let (out, into) = (motion.content_out(), motion.content_in());
             let page = Coming { wait: out / 2, time: into, zoom: Some((path.to, 0.95, into * 3)), out };
