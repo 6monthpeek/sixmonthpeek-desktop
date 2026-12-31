@@ -56,6 +56,10 @@ choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(
+    /// Where the line of the quick search stands.
+    FindAt { Top, Middle }
+);
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -406,6 +410,9 @@ pub struct WeatherCfg {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchCfg {
+    /// Of the quick search.
+    pub place: FindAt,
+    pub size: Size,
     pub engine: Engine,
     pub files: bool,
     /// Ask Everything for them, where it runs.
@@ -622,7 +629,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { place: FindAt::Top, size: Size::Normal, engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {

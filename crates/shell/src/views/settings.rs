@@ -599,6 +599,10 @@ fn rows(l: &mut List, p: Page) {
         Page::Search => {
             l.section(tr("Search"));
             l.toggle(&format!("{} ({})", tr("Quick search"), st.chord(0)), "", cfg.general.find_key, |c| c.general.find_key ^= true);
+            if cfg.general.find_key {
+                l.pick(tr("Place on the screen"), tr("Quick search"), picks!(cfg.search.place, search.place; tr("Top") => FindAt::Top, tr("Middle") => FindAt::Middle));
+                l.pick(tr("Size"), tr("Quick search"), picks!(cfg.search.size, search.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
+            }
             l.pick(
                 tr("Search the web with"),
                 "",

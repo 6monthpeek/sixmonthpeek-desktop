@@ -20,9 +20,9 @@ const EDGE: f32 = 20.0;
 /// The font leaves more room above its letters than below them: how far up they go, by their size, to be in the middle.
 const LIFT: f32 = 0.053;
 
-/// It takes the same share of every screen, whatever its resolution and scaling.
-pub fn zoom(ctx: Ctx) -> f32 {
-    (ctx.w.min(ctx.h) / 1080.0).max(0.6)
+/// It takes the same share of every screen, whatever its resolution and scaling, and as large a one as is wanted.
+pub fn zoom(st: &State, ctx: Ctx) -> f32 {
+    (ctx.w.min(ctx.h) / 1080.0).max(0.6) * st.cfg.search.size.factor()
 }
 /// The ends of the line are round, and stay so when the list opens.
 pub fn radius(w: f32) -> f32 {
@@ -69,8 +69,15 @@ fn heading(st: &State, order: &[usize], n: usize) -> Option<&'static str> {
     }
 }
 
+/// How high the line is alone, and with the longest list there is room to keep for.
+pub fn heights(st: &State, ctx: Ctx) -> (f32, f32) {
+    // More than six headings hardly ever come together in so few rows.
+    let list = TOP + (ROWS - 1) as f32 * ROW + 6.0 * HEAD + ROW / 2.0;
+    let k = zoom(st, ctx);
+    (FIELD * k, (FIELD + 1.0 + list + PAD) * k)
+}
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let k = zoom(ctx);
+    let k = zoom(st, ctx);
     let w = (W * k).min(ctx.w - 24.0);
     if !searching(st) {
         return (w, FIELD * k);
@@ -91,7 +98,7 @@ fn height(st: &State, order: &[usize], n: usize) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui) {
-    let (st, c, k) = (ui.st, ui.c, zoom(ui.ctx));
+    let (st, c, k) = (ui.st, ui.c, zoom(ui.st, ui.ctx));
     let mut a = ui.p.area();
     let top = a.cut_top(FIELD * k);
     // The glass itself is the field.
@@ -116,7 +123,7 @@ pub fn draw(ui: &mut Ui) {
     ui.out.body = Some((a.inset(PAD * k, 0.0), (height(st, &order, order.len()) + if more { PAD } else { 0.0 }) * k));
 }
 pub fn body(ui: &mut Ui) {
-    let (st, c, k) = (ui.st, ui.c, zoom(ui.ctx));
+    let (st, c, k) = (ui.st, ui.c, zoom(ui.st, ui.ctx));
     let order = order(&st.results);
     let mut a = ui.p.area();
     for (n, i) in order.iter().enumerate() {
@@ -205,6 +212,25 @@ mod tests {
         let part = |w: f32, h: f32| (size(&st, Ctx { w, h, ..ctx }).0 / w.max(h) * 1000.0).round();
         for (w, h) in [(2560.0, 1440.0), (3840.0, 2160.0), (1536.0, 864.0), (1920.0 / 1.5, 1080.0 / 1.5), (1080.0, 1920.0)] {
             assert_eq!(part(w, h), part(1920.0, 1080.0), "{w}x{h}");
+        }
+    }
+    #[test]
+    fn it_can_be_larger() {
+        use smooth_core::config::Size;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        // The best one and five kinds in seven rows, and more below them.
+        let kinds = ["App", "App", "Settings", "File", "Web", "Command", "Command", "Command", "Command"];
+        st.results = kinds.map(|k| hit("a", k)).to_vec();
+        for (size, w) in [(Size::Small, 528.0), (Size::Normal, 600.0), (Size::Large, 684.0), (Size::Larger, 780.0)] {
+            st.cfg.search.size = size;
+            st.drafts.remove(&Field::Search);
+            let (line, all) = heights(&st, ctx);
+            assert_eq!(super::size(&st, ctx), (w, line));
+            assert!((radius(w) - line / 2.0).abs() < 0.01, "the ends stay round");
+            st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("a"));
+            assert_eq!(super::size(&st, ctx), (w, all), "{size:?}");
         }
     }
 }

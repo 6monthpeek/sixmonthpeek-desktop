@@ -1002,7 +1002,7 @@ impl Surface {
         if over {
             glass.over()?;
         }
-        let (cast, size) = views::shadow(what, cx.ctx);
+        let (cast, size) = views::shadow(cx.st, what, cx.ctx);
         glass.cast(cast, size);
         glass.style(style, &cx.st.pal, Duration::ZERO)?;
         // Hide the overlapping shadow before the first composition commit.
@@ -1083,7 +1083,7 @@ impl Surface {
             change = views::Change::Page;
         }
         self.what = what.clone();
-        let (cast, size) = views::shadow(what, cx.ctx);
+        let (cast, size) = views::shadow(cx.st, what, cx.ctx);
         self.glass.recast(cast, size)?;
         let figures = if let What::Island(i) = what { views::bar::figures(cx.st, *i) } else { None };
         let same = figures.is_some() && figures == self.figures;
@@ -1149,7 +1149,7 @@ impl Surface {
     }
 
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        let (cast, size) = views::shadow(&self.what, cx.ctx);
+        let (cast, size) = views::shadow(cx.st, &self.what, cx.ctx);
         self.glass.cast(cast, size);
         let time = if self.glass.recolours(&cx.st.pal) { cx.motion.content_in() * 2 } else { Duration::ZERO };
         self.glass.style(style, &cx.st.pal, time)?;

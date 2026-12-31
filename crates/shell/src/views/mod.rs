@@ -192,9 +192,9 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 }
 
 /// The shadow that goes with those corners, and how much larger than usual it is.
-pub fn shadow(w: &What, ctx: Ctx) -> (Cast, f32) {
+pub fn shadow(st: &State, w: &What, ctx: Ctx) -> (Cast, f32) {
     match w {
-        What::Find => (Cast::Find, find::zoom(ctx)),
+        What::Find => (Cast::Find, find::zoom(st, ctx)),
         What::Menu(_) | What::Carried(_) => (Cast::Menu, 1.0),
         What::Tip(_) => (Cast::Tip, 1.0),
         What::Island(_) => (Cast::Island, 1.0),

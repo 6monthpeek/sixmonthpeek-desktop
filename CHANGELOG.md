@@ -13,6 +13,7 @@
 - What File Pilot cannot show, like the Recycle Bin, This PC and phones, opens in File Explorer.
 - [Hermes Agent](https://hermes-agent.nousresearch.com/docs), Claude Code and Codex tell the bar how they stand, as T3 Code did before: at work, waiting for an answer or a permission, done, or stopped by an error. A click opens the session in Hermes, and brings the terminal of the others to the front. Settings, Notifications, Agents connects each of them with a click and disconnects it again.
 - Only the state of a session is told, never a question, an answer or a command. It stays on this computer and is not written down.
+- Quick search opens in the upper part of the screen, as before, or in the middle, and can be smaller or larger (Settings, Start and search).
 - Pointing at the quick settings on the bar says which network it is, what the sound comes out of and how long the battery lasts.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.
 

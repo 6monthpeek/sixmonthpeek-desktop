@@ -534,7 +534,7 @@ impl Overlay {
                     });
                     layout::above(st, ctx, anchor, s, 10.0)
                 }
-                What::Find => layout::upper(ctx, s),
+                What::Find => layout::quick(st, ctx, s),
                 What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Settings(_) => {
                     let mut r = layout::middle(ctx, s);

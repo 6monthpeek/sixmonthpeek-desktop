@@ -1,9 +1,9 @@
 //! Where the islands of one screen go.
 use crate::state::State;
 use crate::ui::Ctx;
-use crate::views::bar;
+use crate::views::{bar, find};
 use smooth_compose::painter::Shared;
-use smooth_core::config::{Island, Stand};
+use smooth_core::config::{Edge, FindAt, Island, Stand};
 use smooth_core::layout::{fit_apps, grow, row, row_around, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -158,17 +158,21 @@ pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
 
-/// The quick search: its line stays where it is while the list under it grows.
-pub fn upper(ctx: Ctx, s: (f32, f32)) -> Rect {
-    let y = (ctx.h * 0.2).min(ctx.h - s.1 - MARGIN).max(MARGIN);
-    rect(((ctx.w - s.0) / 2.0).round(), y.round(), s.0, s.1)
+/// The quick search: its line stays where it is while the list under it grows. So it stands no lower than the longest list allows.
+pub fn quick(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let (line, all) = find::heights(st, ctx);
+    let (y, end) = match st.cfg.search.place {
+        FindAt::Top => (ctx.h * 0.2, ctx.h),
+        FindAt::Middle => ((ctx.h - line) / 2.0, if st.cfg.bar.edge == Edge::Bottom { ctx.h - bar_depth(st) } else { ctx.h }),
+    };
+    let lowest = (end - all).min(ctx.h - s.1) - MARGIN;
+    rect(((ctx.w - s.0) / 2.0).round(), y.round().min(lowest.floor()).max(MARGIN), s.0, s.1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use smooth_compose::Gfx;
-    use smooth_core::config::Edge;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
@@ -479,11 +483,38 @@ mod tests {
     }
     #[test]
     fn the_quick_search_keeps_its_line_in_place() {
-        let ctx = screen(1920.0, 1080.0).0;
-        let (line, list) = (upper(ctx, (680.0, 60.0)), upper(ctx, (680.0, 520.0)));
-        assert_eq!((line.x, line.y), (list.x, list.y));
-        let r = upper(screen(1024.0, 560.0).0, (680.0, 520.0));
-        assert!(r.y >= MARGIN && r.bottom() <= 560.0);
+        use smooth_core::config::Size;
+        let (ctx, mut st) = screen(1920.0, 1080.0);
+        // Who has chosen nothing finds it where it was.
+        assert_eq!(quick(&st, ctx, (600.0, 52.0)), rect(660.0, 216.0, 600.0, 52.0));
+        for (w, h) in [(1536.0, 864.0), (2048.0, 1152.0), (1366.0, 768.0), (1080.0, 1920.0), (1024.0, 560.0)] {
+            assert_eq!(quick(&st, screen(w, h).0, (300.0, 52.0)).y, (h * 0.2_f32).round(), "{w}x{h}");
+        }
+        // The line is in the middle, not the line with its list.
+        st.cfg.search.place = FindAt::Middle;
+        assert_eq!(quick(&st, ctx, (600.0, 52.0)), rect(660.0, 514.0, 600.0, 52.0));
+        for (w, h) in [(1920.0, 1080.0), (3840.0, 2160.0), (2048.0, 1152.0), (1366.0, 768.0), (1080.0, 1920.0), (1024.0, 560.0), (900.0, 420.0)] {
+            for edge in Edge::ALL.iter().copied() {
+                for size in [Size::Small, Size::Normal, Size::Large, Size::Larger] {
+                    for place in [FindAt::Top, FindAt::Middle] {
+                        let (ctx, mut st) = screen(w, h);
+                        (st.cfg.bar.edge, st.cfg.search.size, st.cfg.search.place) = (edge, size, place);
+                        let (line, all) = find::heights(&st, ctx);
+                        let (first, last) = (quick(&st, ctx, (300.0, line)), quick(&st, ctx, (300.0, all)));
+                        let on = format!("{w}x{h} {edge:?} {size:?} {place:?}: {first:?} {last:?}");
+                        assert_eq!((first.x, first.y), (last.x, last.y), "{on}");
+                        assert!(last.y >= MARGIN && last.bottom() <= h - MARGIN, "{on}");
+                        assert!(first.cy() <= h / 2.0 + 0.5, "{on}");
+                        if place == FindAt::Middle && edge == Edge::Bottom && all + bar_depth(&st) + 2.0 * MARGIN <= h {
+                            assert!(last.bottom() <= h - bar_depth(&st), "its list ends above the bar: {on}");
+                        }
+                        // More than was reckoned with still stays on the screen.
+                        let more = quick(&st, ctx, (300.0, all + 60.0));
+                        assert!(more.y >= MARGIN && (more.bottom() <= h - MARGIN || more.y == MARGIN), "{on} {more:?}");
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn panels_and_menus_stay_on_the_screen() {
