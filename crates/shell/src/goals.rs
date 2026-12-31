@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::*;
-use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
@@ -33,12 +33,12 @@ const BACK: Duration = Duration::from_millis(300);
 /// So long Windows may take from telling that a window is minimised to asking for its place.
 const ASKS: Duration = Duration::from_millis(30);
 /// What was on the screen so long ago is still what is there, and it is not looked at more often than this.
-const FRESH: Duration = Duration::from_millis(1500);
-const AGAIN: Duration = Duration::from_millis(100);
+const FRESH: Duration = Duration::from_millis(2300);
+const AGAIN: Duration = Duration::from_millis(200);
 /// Some programs make their window long before they show it. Meanwhile what is there is looked at again after this time.
-const STALE: Duration = Duration::from_millis(1200);
+const STALE: Duration = Duration::from_millis(2000);
 /// So long after a window was shown it may go anywhere on its screen without being seen.
-const WIDE: Duration = Duration::from_millis(300);
+const WIDE: Duration = Duration::from_millis(160);
 /// How far such a shadow reaches, at the usual scale.
 const REACH: i32 = 64;
 
@@ -64,8 +64,10 @@ struct Flight {
     window: isize,
     show: isize,
     genie: Genie,
-    /// What it is made of, when the window itself is closed; or what hides one that is there already.
-    picture: Option<Picture>,
+    /// What it is made of, when the window itself is closed.
+    _picture: Option<Picture>,
+    /// What hides a window that is there already.
+    hides: Option<Cover>,
     /// What lay on its place when it went, until this has set out.
     cover: Option<Still>,
     /// The animation of Windows would be seen behind ours.
@@ -84,7 +86,7 @@ struct Flight {
     /// Its button, the window of that bar, and if it is an upright one.
     goal: (RECT, isize, bool),
     /// What hides the window lies on all of this screen, and only a part of it is seen after a while.
-    wide: Option<RECT>,
+    wide: bool,
 }
 impl Flight {
     fn at(&self) -> f32 {
@@ -104,7 +106,7 @@ impl Flight {
     }
     fn turn(&mut self, comes: bool) -> bool {
         self.turned = true;
-        if let Some(p) = &self.picture {
+        if let Some(p) = &self.hides {
             p.fade(1.0);
         }
         self.go(comes)
@@ -114,9 +116,9 @@ impl Flight {
         let Some(now) = seen(self.window).filter(|n| n.right > n.left && n.bottom > n.top) else { return };
         let old = self.frame;
         let moved = [now.left - old.left, now.top - old.top, now.right - old.right, now.bottom - old.bottom].iter().any(|d| d.abs() > 2);
-        if let (Some(screen), Some(p)) = (self.wide, &self.picture) {
+        if let (true, Some(p)) = (self.wide, &mut self.hides) {
             if self.since.elapsed() > WIDE || moved {
-                p.only(&screen, &around(self.window, now));
+                let _ = p.only(around(self.window, now));
             }
         }
         if !moved {
@@ -138,18 +140,17 @@ impl Flight {
     }
     /// Before a window comes back, what is there now is laid over its place. The flight itself must not be in that picture.
     fn hide(&mut self) -> bool {
-        if self.picture.is_some() {
+        if self.hides.is_some() {
             return true;
         }
         let me = hwnd(self.show);
         unsafe {
             let (area, mut bars) = with_shadow(self.window, self.frame);
             bars.push(self.show);
-            let p = without(&bars, || Picture::of(&area, true));
-            let Ok(p) = p else { return false };
-            let under = SetWindowPos(hwnd(p.0), Some(me), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            let Ok(p) = without(&bars, || Shot::of(area)).and_then(|s| Cover::new(s, area)) else { return false };
+            let under = SetWindowPos(hwnd(p.window), Some(me), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
             let _ = DwmFlush();
-            self.picture = Some(p);
+            self.hides = Some(p);
             under.is_ok()
         }
     }
@@ -161,7 +162,7 @@ fn way(from: f32, comes: bool, part: f32) -> f32 {
 impl Drop for Flight {
     fn drop(&mut self) {
         // What hides the window goes first, or for a moment there would be nothing where it is.
-        self.picture = None;
+        self.hides = None;
         win::destroy(self.show);
     }
 }
@@ -325,7 +326,7 @@ pub fn answer(l: LPARAM) -> bool {
             }
         } else {
             // One that was sent away and called back several times catches up with that behind what hides it.
-            FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes || f.picture.is_some()));
+            FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes || f.hides.is_some()));
         }
         q.place = [place.left, place.top, place.right, place.bottom].map(|v| v as i16);
         WriteProcessMemory(GetCurrentProcess(), l.0 as _, &q as *const _ as _, size_of::<Question>(), None).is_ok()
@@ -442,10 +443,8 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
     if FLIGHTS.with_borrow(|f| f.len() >= 2) {
         return;
     }
+    // What hides the window is on the screen by then: its picture was waited for after that.
     let Ok(mut f) = lay(h, How::Coming, place, upright, bar) else { return };
-    unsafe {
-        let _ = DwmFlush();
-    }
     if f.go(true) {
         FLIGHTS.with_borrow_mut(|all| all.push(f));
         unsafe { SetTimer(None, 0, USER_TIMER_MINIMUM, Some(step)) };
@@ -469,11 +468,11 @@ pub fn advance() {
                 if f.comes && small && t.elapsed() > BACK && !f.turn(false) {
                     return false;
                 }
-                if f.comes && !small && f.wide.is_some() && f.left.is_some_and(|t| t.elapsed() < f.time) {
+                if f.comes && !small && f.wide && f.left.is_some_and(|t| t.elapsed() < f.time) {
                     f.follow();
                 }
                 let over = f.left.unwrap_or(t).elapsed().saturating_sub(f.time);
-                if let Some(p) = f.picture.as_ref().filter(|_| f.comes) {
+                if let Some(p) = f.hides.as_ref().filter(|_| f.comes) {
                     p.fade(1.0 - over.as_secs_f32() / SHADE.as_secs_f32());
                     return over < SHADE + Duration::from_millis(30);
                 }
@@ -531,37 +530,33 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     // One that has just been opened comes into sight at any moment: what hides it has to be there first, everything else can wait.
     let size = if how == How::Coming && !unsafe { IsIconic(hwnd(h)) }.as_bool() { None } else { Some(Genie::size(bar, h).ok_or_else(none)?) };
     let f = size.map_or_else(|| seen(h), |s| frame_of(h, s)).filter(|f| f.right > f.left && f.bottom > f.top).ok_or_else(none)?;
-    let mut wide = None;
-    let picture = match how {
-        How::Going => None,
-        How::Closing => Some(Picture::of(&f, false)?),
+    let mut wide = false;
+    let picture = if how == How::Closing { Some(Picture::of(&f)?) } else { None };
+    let hides = match how {
+        How::Going | How::Closing => None,
         How::Coming => {
             let (area, bars) = with_shadow(h, f);
             // Nobody knows where it goes in the first moments, so all of its screen stays as it was for so long.
-            let known = Some(before()).and_then(|b| b.as_ref().filter(|b| b.at.elapsed() < FRESH).and_then(|b| {
-                let screen = screen_of(&f).filter(|s| b.holds(s));
-                let area = screen.or(Some(area).filter(|a| b.holds(a)))?;
-                let p = Picture::from(b.dc, (b.x, b.y), &area, true);
-                wide = screen.filter(|_| p.is_ok());
-                Some(p)
-            }));
-            let p = known.unwrap_or_else(|| without(&bars, || Picture::of(&area, true)))?;
-            unsafe {
-                SetWindowPos(hwnd(p.0), Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)?;
-                // Now, and not when we are done with everything else.
-                let _ = UpdateWindow(hwnd(p.0));
-                let _ = GdiFlush();
-            }
+            let known = before().take_if(|b| b.at.elapsed() < FRESH && b.holds(&area));
+            let p = match known {
+                Some(b) => {
+                    let screen = screen_of(&f).filter(|s| b.holds(s));
+                    wide = screen.is_some();
+                    Cover::new(b, screen.unwrap_or(area))?
+                }
+                None => Cover::new(without(&bars, || Shot::of(area))?, area)?,
+            };
+            unsafe { SetWindowPos(hwnd(p.window), Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)? };
             Some(p)
         }
     };
-    let from = picture.as_ref().filter(|_| how == How::Closing).map_or(h, |p| p.0);
+    let from = picture.as_ref().map_or(h, |p| p.0);
     let (show, genie) = stage(from, how == How::Coming, f, (place, bar, upright))?;
-    if let Some(p) = picture.as_ref().filter(|_| how == How::Coming) {
-        let _ = unsafe { SetWindowPos(hwnd(p.0), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
+    if let Some(p) = &hides {
+        let _ = unsafe { SetWindowPos(hwnd(p.window), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
     }
     let quiet = QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1);
-    Ok(Flight { window: h, show, genie, picture, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), wide })
+    Ok(Flight { window: h, show, genie, _picture: picture, hides, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), wide })
 }
 fn screen_of(r: &RECT) -> Option<RECT> {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
@@ -645,8 +640,8 @@ fn around(h: isize, f: RECT) -> RECT {
     }
 }
 
-/// What was on the screens before a window that is about to open was there.
-struct Before {
+/// A picture of a part of the screens.
+struct Shot {
     dc: HDC,
     bitmap: HBITMAP,
     old: HGDIOBJ,
@@ -656,24 +651,24 @@ struct Before {
     h: i32,
     at: Instant,
 }
-impl Before {
-    fn new(bars: &[isize]) -> Option<Before> {
+impl Shot {
+    fn of(r: RECT) -> Result<Shot> {
+        let (x, y, w, h) = (r.left, r.top, r.right - r.left, r.bottom - r.top);
         unsafe {
-            let [x, y, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| GetSystemMetrics(m));
             let screen = GetDC(None);
             let (dc, bitmap) = (CreateCompatibleDC(Some(screen)), CreateCompatibleBitmap(screen, w, h));
             let old = SelectObject(dc, bitmap.into());
-            let taken = without(bars, || BitBlt(dc, 0, 0, w, h, Some(screen), x, y, SRCCOPY));
+            let taken = BitBlt(dc, 0, 0, w, h, Some(screen), x, y, SRCCOPY);
             ReleaseDC(None, screen);
-            let me = Before { dc, bitmap, old, x, y, w, h, at: Instant::now() };
-            taken.is_ok().then_some(me)
+            let me = Shot { dc, bitmap, old, x, y, w, h, at: Instant::now() };
+            taken.map(|_| me)
         }
     }
     fn holds(&self, r: &RECT) -> bool {
         r.left >= self.x && r.top >= self.y && r.right <= self.x + self.w && r.bottom <= self.y + self.h
     }
 }
-impl Drop for Before {
+impl Drop for Shot {
     fn drop(&mut self) {
         unsafe {
             SelectObject(self.dc, self.old);
@@ -683,9 +678,10 @@ impl Drop for Before {
     }
 }
 // It is a picture in memory, and only one thread at a time has it.
-unsafe impl Send for Before {}
-static BEFORE: Mutex<Option<Before>> = Mutex::new(None);
-fn before() -> std::sync::MutexGuard<'static, Option<Before>> {
+unsafe impl Send for Shot {}
+/// What was on the screens before a window that is about to open was there.
+static BEFORE: Mutex<Option<Shot>> = Mutex::new(None);
+fn before() -> std::sync::MutexGuard<'static, Option<Shot>> {
     BEFORE.lock().unwrap_or_else(|e| e.into_inner())
 }
 /// The thread that waits for a window; 0: none does.
@@ -693,7 +689,7 @@ static WAITS: AtomicU32 = AtomicU32::new(0);
 
 /// A program makes its window some time before it shows it. That is the moment to look at what is there without it.
 unsafe extern "system" fn made(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
-    if object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() || before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
+    if WAITS.load(Relaxed) != unsafe { GetCurrentThreadId() } || object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() || before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
         return;
     }
     let mut cloaked = 0u32;
@@ -709,7 +705,8 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, c
 }
 fn look() {
     let _first = Hurry::new();
-    let now = BARS.with_borrow(|b| Before::new(b));
+    let [x, y, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| unsafe { GetSystemMetrics(m) });
+    let now = BARS.with_borrow(|b| without(b, || Shot::of(RECT { left: x, top: y, right: x + w, bottom: y + h }))).ok();
     let mut all = before();
     if now.is_some() && WAITS.load(Relaxed) == unsafe { GetCurrentThreadId() } {
         *all = now;
@@ -722,7 +719,8 @@ pub fn expect(time: Duration) {
         return;
     }
     expected();
-    let _ = Picture::of(&RECT { left: 0, top: 0, right: 1, bottom: 1 }, true);
+    let one = RECT { left: 0, top: 0, right: 1, bottom: 1 };
+    let _ = Shot::of(one).and_then(|s| Cover::new(s, one));
     let bars: Vec<isize> = GOALS.with_borrow(|g| g.bars.iter().flat_map(|b| win::blurs(b.1).into_iter().chain([b.1])).collect());
     smooth_platform::util::thread("before", move || unsafe {
         BARS.set(bars);
@@ -736,6 +734,9 @@ pub fn expect(time: Duration) {
         // Some are there before they could be heard of.
         look();
         while GetMessageW(&mut m, None, 0, 0).as_bool() && since.elapsed() < time {
+            if WAITS.load(Relaxed) != GetCurrentThreadId() {
+                break;
+            }
             if m.message == WM_TIMER && before().as_ref().is_none_or(|b| b.at.elapsed() > STALE) {
                 look();
             }
@@ -748,76 +749,94 @@ pub fn expect(time: Duration) {
 }
 /// It is there, or something else was started.
 pub fn expected() {
-    let thread = WAITS.swap(0, Relaxed);
+    seen_enough();
     *before() = None;
+}
+/// Nothing is looked at any more: that would only be in the way of the window.
+pub fn seen_enough() {
+    let thread = WAITS.swap(0, Relaxed);
     if thread != 0 {
         let _ = unsafe { PostThreadMessageW(thread, WM_QUIT, WPARAM(0), LPARAM(0)) };
     }
 }
 
-/// A window of ours with a picture of a part of the screen. It lies there, or where nobody sees it.
-struct Picture(isize, HBITMAP);
-impl Picture {
-    fn of(r: &RECT, there: bool) -> Result<Picture> {
+/// What lies over a place on the screen, so that nothing of what happens there is seen. It has its colours from the first moment on:
+/// a window that had to be painted would be white until then, and again whenever another part of it is to be seen.
+struct Cover {
+    window: isize,
+    shot: Shot,
+    part: RECT,
+}
+impl Cover {
+    /// Not shown yet.
+    fn new(shot: Shot, part: RECT) -> Result<Cover> {
         unsafe {
-            let screen = GetDC(None);
-            let p = Picture::from(screen, (0, 0), r, there);
-            ReleaseDC(None, screen);
-            p
+            let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED;
+            let o = CreateWindowExW(more, w!("STATIC"), w!(""), WS_POPUP, part.left, part.top, 1, 1, None, None, None, None)?;
+            let mut me = Cover { window: id(o), shot, part: RECT::default() };
+            let still = BOOL(1);
+            let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
+            me.only(part)?;
+            Ok(me)
         }
     }
-    /// The same from something else than the screen, which begins at `at`.
-    fn from(screen: HDC, at: (i32, i32), r: &RECT, there: bool) -> Result<Picture> {
+    /// Only this part of the picture is seen from now on.
+    fn only(&mut self, part: RECT) -> Result<()> {
+        if self.part == part {
+            return Ok(());
+        }
+        self.part = part;
+        let s = &self.shot;
+        let (x, y) = (part.left.max(s.x), part.top.max(s.y));
+        let size = SIZE { cx: part.right.min(s.x + s.w) - x, cy: part.bottom.min(s.y + s.h) - y };
+        unsafe { UpdateLayeredWindow(hwnd(self.window), None, Some(&POINT { x, y }), Some(&size), Some(s.dc), Some(&POINT { x: x - s.x, y: y - s.y }), Default::default(), Some(&seen_by(1.0)), ULW_ALPHA) }
+    }
+    /// How much of it is seen.
+    fn fade(&self, part: f32) {
+        let _ = unsafe { UpdateLayeredWindow(hwnd(self.window), None, None, None, None, None, Default::default(), Some(&seen_by(part)), ULW_ALPHA) };
+    }
+}
+fn seen_by(part: f32) -> BLENDFUNCTION {
+    BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (part.clamp(0.0, 1.0) * 255.0).round() as u8, ..Default::default() }
+}
+impl Drop for Cover {
+    fn drop(&mut self) {
+        win::destroy(self.window);
+    }
+}
+
+/// A window of ours with a picture of a part of the screen, where nobody sees it.
+struct Picture(isize, HBITMAP);
+impl Picture {
+    fn of(r: &RECT) -> Result<Picture> {
         let (w, h) = (r.right - r.left, r.bottom - r.top);
         unsafe {
+            let screen = GetDC(None);
             let (dc, b) = (CreateCompatibleDC(Some(screen)), CreateCompatibleBitmap(screen, w, h));
             let old = SelectObject(dc, b.into());
-            let taken = BitBlt(dc, 0, 0, w, h, Some(screen), r.left - at.0, r.top - at.1, SRCCOPY);
+            let taken = BitBlt(dc, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY);
             SelectObject(dc, old);
             let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
             // `SS_BITMAP`
             let style = WS_POPUP | WINDOW_STYLE(0xE);
-            let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | if there { WS_EX_TOPMOST | WS_EX_LAYERED } else { Default::default() };
-            let made = taken.and_then(|_| CreateWindowExW(more, w!("STATIC"), w!(""), style, r.left, r.top, w, h, None, None, None, None));
+            let made = taken.and_then(|_| CreateWindowExW(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), style, r.left, r.top, w, h, None, None, None, None));
             let o = made.inspect_err(|_| {
                 let _ = DeleteObject(b.into());
             })?;
             let me = Picture(id(o), b);
-            if there {
-                me.fade(1.0);
-            }
             let still = BOOL(1);
             let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
             SendMessageW(o, STM_SETIMAGE, Some(WPARAM(IMAGE_BITMAP.0 as usize)), Some(LPARAM(b.0 as isize)));
-            if !there {
-                SetWindowPos(o, Some(HWND_BOTTOM), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
-            }
+            SetWindowPos(o, Some(HWND_BOTTOM), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
             let _ = UpdateWindow(o);
+            // It is painted where the window is that hides it. Its content stays when it goes off the screen.
             let _ = GdiFlush();
-            if !there {
-                // It is painted where the window is that hides it. Its content stays when it goes off the screen.
-                let _ = DwmFlush();
-                let x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64;
-                SetWindowPos(o, None, x, r.top, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE)?;
-            }
+            let _ = DwmFlush();
+            let x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64;
+            SetWindowPos(o, None, x, r.top, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE)?;
             Ok(me)
         }
-    }
-}
-impl Picture {
-    /// Of a picture of `all`, only `part` is seen from now on.
-    fn only(&self, all: &RECT, part: &RECT) {
-        unsafe {
-            let r = CreateRectRgn(part.left - all.left, part.top - all.top, part.right - all.left, part.bottom - all.top);
-            // It belongs to the window then.
-            if SetWindowRgn(hwnd(self.0), Some(r), true) == 0 {
-                let _ = DeleteObject(r.into());
-            }
-        }
-    }
-    /// How much of it is seen, if it lies there.
-    fn fade(&self, part: f32) {
-        let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.0), Default::default(), (part.clamp(0.0, 1.0) * 255.0).round() as u8, LWA_ALPHA) };
     }
 }
 impl Drop for Picture {

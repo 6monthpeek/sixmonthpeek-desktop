@@ -611,6 +611,7 @@ impl App {
         let Some(s) = self.opening_out.take() else { return };
         wins::STARTING.store(false, std::sync::atomic::Ordering::Relaxed);
         if s.until > Instant::now() && !self.st.wins.iter().any(|w| w.hwnd == h) {
+            crate::goals::seen_enough();
             crate::goals::arrive(h, Some(s.place));
         }
         crate::goals::expected();
