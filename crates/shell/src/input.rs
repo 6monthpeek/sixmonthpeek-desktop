@@ -143,7 +143,7 @@ impl App {
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, x);
                     }
-                    (Slot::Bar(i), _) if far > ISLAND_DRAG && self.shown.panel.is_none() => {
+                    (Slot::Bar(i), _) if far > ISLAND_DRAG && self.shown.panel.is_none() && !self.st.cfg.bar.locked => {
                         let i = *i;
                         let place = *place;
                         self.hide_tip();
@@ -377,7 +377,7 @@ impl App {
             }
         }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
-            if slot == Slot::Bar(Island::Apps) && button == Button::Left && self.is_island(n, slot) && self.shown.panel.is_none() {
+            if slot == Slot::Bar(Island::Apps) && button == Button::Left && self.is_island(n, slot) && self.shown.panel.is_none() && !self.st.cfg.bar.locked {
                 win::capture(Some(h));
                 self.grab = Grab::Island(Island::Apps);
                 return;
@@ -722,6 +722,7 @@ impl App {
             What::Start if self.st.folder_edit.is_some() => Some(Field::Folder),
             What::Start | What::Find => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Settings(_) => Some(Field::Find),
             _ => None,
         }
     }
@@ -892,7 +893,7 @@ impl App {
             }
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
@@ -907,6 +908,12 @@ impl App {
                 return;
             }
             _ if self.clips_key(k, ctrl) => return,
+            VK_F if ctrl && !menu && matches!(self.panel(), Some(What::Settings(_))) => {
+                self.set_field(Some(Field::Find));
+                self.show_focus(None);
+                self.dirty |= topic::EDIT;
+                return;
+            }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
@@ -1142,13 +1149,21 @@ impl App {
         };
         match k {
             Key::Settings => toggle(self, What::Settings(Page::General), false),
-            Key::Win => toggle(self, What::Start, true),
+            // Win again right after Win+E is no wish of its own, but what a slow keyboard or its program made of it.
+            Key::Win if self.filed.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) => {}
+            Key::Win => {
+                toggle(self, What::Start, true);
+                self.tapped = (self.panel() == Some(&What::Start)).then(Instant::now);
+            }
             Key::Search => toggle(self, What::Start, false),
             Key::Find => toggle(self, What::Find, false),
             Key::Clips => toggle(self, What::Clips, false),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
-            Key::Files => self.act(Act::Files, self.keyboard()),
+            Key::Files => {
+                self.filed = Some(Instant::now());
+                self.act(Act::Files, self.keyboard())
+            }
             Key::Tasks => self.act(Act::Tasks, self.keyboard()),
             Key::DeskMenu(x, y) => crate::parts::on_desktop(1, x, y),
             Key::DeskNear => crate::parts::on_desktop(0, 0, 0),

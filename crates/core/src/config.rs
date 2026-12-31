@@ -138,6 +138,8 @@ pub struct General {
     pub win_key: bool,
     pub alt_tab: bool,
     pub media_keys: bool,
+    /// The pill shows the brightness when it changes.
+    pub brightness: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
     /// Folders and Win+E open the file manager in here.
@@ -189,6 +191,8 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
+    /// The islands stay where they are: the pill in the middle, one that grows moves only those outside of it.
+    pub locked: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -199,6 +203,8 @@ pub struct Bar {
     pub magnify: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
+    /// The battery is a ring, like the memory and the disk.
+    pub round_battery: bool,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -217,6 +223,10 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// Do panels open beside the bar? On one that is locked they would push the islands around.
+    pub fn floats(&self) -> bool {
+        self.floating_panels || self.locked
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -317,6 +327,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             media_keys: true,
+            brightness: true,
             clips_key: true,
             own_files: true,
             smooth_snip: None,
@@ -359,6 +370,7 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
+            locked: false,
             hide: Hide::Never,
             reserve_space: true,
             work_area_gap: 8,
@@ -367,6 +379,7 @@ impl Default for Bar {
             magnify: true,
             middle_click_closes: false,
             labels: true,
+            round_battery: false,
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],

@@ -1,5 +1,21 @@
 # Changes
 
+## 1.0.7
+
+- Fixed: taking a screenshot could end the whole program, and in Permanent mode bring Windows Explorer back. Should the bar ever crash there, it now simply starts again.
+- A click on a notification of Discord, and of many other programs made with Electron, leads to the chat it is about. Until now it only brought their window to the front (from Smooth 0.7.1).
+- Settings have a search. Type anywhere in them or press Ctrl+F; English names are found in every language.
+- Your own clock format knows the year (`yyyy`), understands `HH:mm` and `DD.MM.YYYY` as well, and shows what it will look like. The date on the bar is level with the time.
+- Lock the islands (Settings, Bar): the pill stays in the middle, an island that changes no longer pushes the others, and none can be dragged by accident (#45).
+- The battery on the bar can be a ring (Settings, Bar; off at first). The brightness glides in the pill at once instead of after a moment, and can be switched off there (#45).
+- Start can show buttons for your folders at its foot. Off until you choose them (thanks to @thexjacob, #25).
+- The music can be left out of the pill (thanks to @lukasz26671, #42).
+- Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.
+- The arrow stays an arrow over the buttons of the screenshot tool.
+- Start closes when a folder opens right after the Windows key alone, for those whose keyboard keeps the E of Win+E to itself (#26).
+- Libraries of Windows are only ever loaded from Windows. Files such as `version.dll` that tools for games leave next to a program no longer get into this one (#20).
+- The program no longer needs the Visual C++ runtime.
+
 ## 1.0.6
 
 - The clock can show seconds or your own date and time format (thanks to @AugustoOM, #40).
