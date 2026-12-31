@@ -35,6 +35,10 @@ const ASKS: Duration = Duration::from_millis(30);
 /// What was on the screen so long ago is still what is there, and it is not looked at more often than this.
 const FRESH: Duration = Duration::from_millis(1500);
 const AGAIN: Duration = Duration::from_millis(100);
+/// Some programs make their window long before they show it. Meanwhile what is there is looked at again after this time.
+const STALE: Duration = Duration::from_millis(1200);
+/// So long after a window was shown it may go anywhere on its screen without being seen.
+const WIDE: Duration = Duration::from_millis(300);
 /// How far such a shadow reaches, at the usual scale.
 const REACH: i32 = 64;
 
@@ -77,6 +81,10 @@ struct Flight {
     turned: bool,
     /// The place of the window.
     frame: RECT,
+    /// Its button, the window of that bar, and if it is an upright one.
+    goal: (RECT, isize, bool),
+    /// What hides the window lies on all of this screen, and only a part of it is seen after a while.
+    wide: Option<RECT>,
 }
 impl Flight {
     fn at(&self) -> f32 {
@@ -100,6 +108,33 @@ impl Flight {
             p.fade(1.0);
         }
         self.go(comes)
+    }
+    /// Many windows go to another place or fill the screen right after they were shown. Then its picture goes there instead.
+    fn follow(&mut self) {
+        let Some(now) = seen(self.window).filter(|n| n.right > n.left && n.bottom > n.top) else { return };
+        let old = self.frame;
+        let moved = [now.left - old.left, now.top - old.top, now.right - old.right, now.bottom - old.bottom].iter().any(|d| d.abs() > 2);
+        if let (Some(screen), Some(p)) = (self.wide, &self.picture) {
+            if self.since.elapsed() > WIDE || moved {
+                p.only(&screen, &around(self.window, now));
+            }
+        }
+        if !moved {
+            return;
+        }
+        self.frame = now;
+        let Ok((show, genie)) = stage(self.window, true, now, self.goal) else { return };
+        let _first = Hurry::new();
+        let from = self.at();
+        let time = WAY.mul_f32(from.max(0.05));
+        if genie.go(from, 0.0, time).is_err() {
+            drop(genie);
+            win::destroy(show);
+            return;
+        }
+        (self.from, self.time, self.left) = (from, time, Some(Instant::now()));
+        drop(std::mem::replace(&mut self.genie, genie));
+        win::destroy(std::mem::replace(&mut self.show, show));
     }
     /// Before a window comes back, what is there now is laid over its place. The flight itself must not be in that picture.
     fn hide(&mut self) -> bool {
@@ -434,6 +469,9 @@ pub fn advance() {
                 if f.comes && small && t.elapsed() > BACK && !f.turn(false) {
                     return false;
                 }
+                if f.comes && !small && f.wide.is_some() && f.left.is_some_and(|t| t.elapsed() < f.time) {
+                    f.follow();
+                }
                 let over = f.left.unwrap_or(t).elapsed().saturating_sub(f.time);
                 if let Some(p) = f.picture.as_ref().filter(|_| f.comes) {
                     p.fade(1.0 - over.as_secs_f32() / SHADE.as_secs_f32());
@@ -493,12 +531,20 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     // One that has just been opened comes into sight at any moment: what hides it has to be there first, everything else can wait.
     let size = if how == How::Coming && !unsafe { IsIconic(hwnd(h)) }.as_bool() { None } else { Some(Genie::size(bar, h).ok_or_else(none)?) };
     let f = size.map_or_else(|| seen(h), |s| frame_of(h, s)).filter(|f| f.right > f.left && f.bottom > f.top).ok_or_else(none)?;
+    let mut wide = None;
     let picture = match how {
         How::Going => None,
         How::Closing => Some(Picture::of(&f, false)?),
         How::Coming => {
             let (area, bars) = with_shadow(h, f);
-            let known = Some(before()).and_then(|b| b.as_ref().filter(|b| b.at.elapsed() < FRESH && b.holds(&area)).map(|b| Picture::from(b.dc, (b.x, b.y), &area, true)));
+            // Nobody knows where it goes in the first moments, so all of its screen stays as it was for so long.
+            let known = Some(before()).and_then(|b| b.as_ref().filter(|b| b.at.elapsed() < FRESH).and_then(|b| {
+                let screen = screen_of(&f).filter(|s| b.holds(s));
+                let area = screen.or(Some(area).filter(|a| b.holds(a)))?;
+                let p = Picture::from(b.dc, (b.x, b.y), &area, true);
+                wide = screen.filter(|_| p.is_ok());
+                Some(p)
+            }));
             let p = known.unwrap_or_else(|| without(&bars, || Picture::of(&area, true)))?;
             unsafe {
                 SetWindowPos(hwnd(p.0), Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)?;
@@ -509,6 +555,20 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
             Some(p)
         }
     };
+    let from = picture.as_ref().filter(|_| how == How::Closing).map_or(h, |p| p.0);
+    let (show, genie) = stage(from, how == How::Coming, f, (place, bar, upright))?;
+    if let Some(p) = picture.as_ref().filter(|_| how == How::Coming) {
+        let _ = unsafe { SetWindowPos(hwnd(p.0), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
+    }
+    let quiet = QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1);
+    Ok(Flight { window: h, show, genie, picture, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), wide })
+}
+fn screen_of(r: &RECT) -> Option<RECT> {
+    let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut m) }.as_bool().then_some(m.rcMonitor)
+}
+/// The picture of a window at its place `f`, ready to set out. `source`: what it is a picture of.
+fn stage(source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isize, bool)) -> Result<(isize, Genie)> {
     let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
     let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
@@ -518,17 +578,13 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
         let show = id(CreateWindowExW(SHOW, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
         let made = (|| {
             SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
-            let from = picture.as_ref().filter(|_| how == How::Closing).map_or(h, |p| p.0);
-            let genie = Genie::new(show, from, how == How::Coming, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), goal, upright)?;
+            let genie = Genie::new(show, source, comes, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), goal, upright)?;
             // Under the bar, into which it goes, and under its blur.
             SetWindowPos(hwnd(show), Some(hwnd(win::lowest(bar))), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
-            if let Some(p) = picture.as_ref().filter(|_| how == How::Coming) {
-                SetWindowPos(hwnd(p.0), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)?;
-            }
             Ok(genie)
         })();
         let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
-        Ok(Flight { window: h, show, genie, picture, cover: None, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f })
+        Ok((show, genie))
     }
 }
 
@@ -675,10 +731,15 @@ pub fn expect(time: Duration) {
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
         WAITS.store(GetCurrentThreadId(), Relaxed);
         let hooks = [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].map(|e| SetWinEventHook(e, e, None, Some(made), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
-        SetTimer(None, 0, time.as_millis() as u32, None);
+        let since = Instant::now();
+        SetTimer(None, 0, 300, None);
         // Some are there before they could be heard of.
         look();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() && m.message != WM_TIMER {}
+        while GetMessageW(&mut m, None, 0, 0).as_bool() && since.elapsed() < time {
+            if m.message == WM_TIMER && before().as_ref().is_none_or(|b| b.at.elapsed() > STALE) {
+                look();
+            }
+        }
         hooks.into_iter().for_each(|h| { let _ = UnhookWinEvent(h); });
         if WAITS.compare_exchange(GetCurrentThreadId(), 0, Relaxed, Relaxed).is_ok() {
             *before() = None;
@@ -744,6 +805,16 @@ impl Picture {
     }
 }
 impl Picture {
+    /// Of a picture of `all`, only `part` is seen from now on.
+    fn only(&self, all: &RECT, part: &RECT) {
+        unsafe {
+            let r = CreateRectRgn(part.left - all.left, part.top - all.top, part.right - all.left, part.bottom - all.top);
+            // It belongs to the window then.
+            if SetWindowRgn(hwnd(self.0), Some(r), true) == 0 {
+                let _ = DeleteObject(r.into());
+            }
+        }
+    }
     /// How much of it is seen, if it lies there.
     fn fade(&self, part: f32) {
         let _ = unsafe { SetLayeredWindowAttributes(hwnd(self.0), Default::default(), (part.clamp(0.0, 1.0) * 255.0).round() as u8, LWA_ALPHA) };
