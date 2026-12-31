@@ -429,6 +429,9 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
+            if cfg.bar.all_screens && st.places.len() > 1 {
+                l.toggle(tr("Different islands on each screen"), tr("Choose them for each screen further down"), cfg.bar.per_screen, |c| c.bar.per_screen ^= true);
+            }
             l.toggle(tr("Lock the islands"), tr("They keep their places and cannot be dragged"), cfg.bar.locked, |c| c.bar.locked ^= true);
             l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
             if cfg.bar.edge.upright() {
@@ -477,6 +480,20 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
+            if cfg.bar.all_screens && cfg.bar.per_screen && st.places.len() > 1 {
+                let screens: Vec<String> = st.places.iter().map(|p| p.1.clone()).collect();
+                for (n, (id, place)) in st.places.iter().enumerate() {
+                    let name = tr("Screen {}").replace("{}", &(n + 1).to_string());
+                    l.section(&if *id == st.main { format!("{name} · {}", tr("Main screen")) } else { name });
+                    for i in cfg.bar.in_line() {
+                        let on = st.shows_on(*id, i);
+                        let (place, screens) = (place.clone(), screens.clone());
+                        l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| c.bar.show_on(&place, i, !on, &screens))));
+                    }
+                }
+                l.note(tr("The pill, the apps and the clock have to be on one of them."));
+                l.section(tr("Islands"));
+            }
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
             l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));
@@ -514,6 +531,10 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
+            l.toggle(tr("Window previews"), tr("Point at an app to see its windows"), cfg.bar.previews, |c| c.bar.previews ^= true);
+            if cfg.bar.previews {
+                l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
+            }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
@@ -531,12 +552,13 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
             l.section(tr("Music"));
             l.toggle(tr("Show in the pill"), "", cfg.home.media_pill, |c| c.home.media_pill ^= true);
+            l.toggle(tr("Switch between players"), tr("Scroll over the pill for the next one, and pin the one that comes first"), cfg.home.players, |c| c.home.players ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
         }
         Page::Search => {
             l.section(tr("Search"));
-            l.toggle(&format!("{} (Alt+Space)", tr("Quick search")), "", cfg.general.find_key, |c| c.general.find_key ^= true);
+            l.toggle(&format!("{} ({})", tr("Quick search"), st.chord(0)), "", cfg.general.find_key, |c| c.general.find_key ^= true);
             l.pick(
                 tr("Search the web with"),
                 "",
@@ -580,6 +602,12 @@ fn rows(l: &mut List, p: Page) {
             l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
         }
         Page::Keys => {
+            l.section(tr("Your own shortcuts"));
+            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied")].into_iter().enumerate() {
+                let keys = if st.recording == Some(i) { tr("Press the new keys…").to_string() } else { st.chord(i) };
+                l.button(name, "", &keys, Act::Record(i));
+            }
+            l.note(tr("Click one and press the new keys. Backspace brings back the usual ones, Esc keeps what is there."));
             l.pick(tr("Settings"), "", picks!(cfg.general.settings_key, general.settings_key; tr("Off") => 0, "Win+I" => 1, "Win+Shift+I" => 2));
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
@@ -592,11 +620,11 @@ fn rows(l: &mut List, p: Page) {
                 if gestures { |c| c.general.touchpad_gestures = Some(false) } else { |c| c.general.touchpad_gestures = Some(true) },
             );
             l.button(tr("Touchpad window switching"), tr("Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S"), tr("Open touchpad settings"), Act::Url("ms-settings:devices-touchpad".into()));
-            l.toggle("Alt+Space", tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
+            l.toggle(&st.chord(0), tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(tr("Brightness"), tr("The pill shows it when it changes"), cfg.general.brightness, |c| c.general.brightness ^= true);
             l.toggle(
-                "Win+V",
+                &st.chord(2),
                 if cfg.feeds.clipboard { tr("What you copied, with pictures and a search") } else { tr("Needs “Remember what I copy”, under Privacy") },
                 cfg.general.clips_key,
                 |c| c.general.clips_key ^= true,
@@ -604,13 +632,13 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("All shortcuts"));
             for (k, t) in [
                 ("Win", tr("Start and search")),
-                ("Alt + Space", tr("Quick search")),
+                (st.chord(0).replace('+', " + ").as_str(), tr("Quick search")),
                 ("Win + 1…9", tr("Open or switch to an app on the bar")),
                 ("Win + Shift + 1…9", tr("New window of that app")),
                 ("Win + A", tr("Quick settings")),
                 ("Win + N", tr("Notifications")),
                 ("Win + B", tr("Apps in the background")),
-                ("Win + V", tr("What you copied")),
+                (st.chord(2).replace('+', " + ").as_str(), tr("What you copied")),
                 ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),

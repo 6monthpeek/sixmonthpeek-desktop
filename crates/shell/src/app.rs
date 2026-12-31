@@ -83,6 +83,10 @@ pub enum Tick {
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
+    /// The pointer has rested on the preview of a window.
+    Peek,
+    /// Nobody pressed the new keys of a shortcut.
+    Record,
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
@@ -261,6 +265,8 @@ pub struct App {
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     /// The window of what was started comes out of there.
+    /// The window that is shown as it is, with all others out of sight.
+    pub peeking: Option<isize>,
     pub opening_out: Option<crate::goals::Start>,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
@@ -330,6 +336,7 @@ impl App {
         st.permanent = Permanent { on: crate::permanent::chosen(), active: shell::active(), ..Default::default() };
         stages::done("settings");
         let loader = Loader::new(&link);
+        *media::FIRST.lock().unwrap() = st.cfg.home.players.then(|| st.cfg.home.player.clone()).unwrap_or_default();
         let to = util::after_go(|| Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -396,6 +403,7 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
+            peeking: None,
             opening_out: None,
             switch_all: vec![],
             pasting: None,
@@ -771,6 +779,8 @@ impl App {
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
+            Tick::Peek => self.peek(self.pointed()),
+            Tick::Record => self.recorded(None),
             Tick::StartGroup => self.arm_start_group(),
             Tick::Snip => crate::snip::start(self),
             Tick::DragStrip => {
@@ -1593,6 +1603,7 @@ impl App {
     }
     /// Where the pill of each screen stands on a locked bar.
     fn hold(&mut self) {
+        self.st.places = self.screens.iter().map(|s| (s.m.id, s.m.place())).collect();
         let at = &self.st.cfg.bar.locked_at;
         self.st.held = self.screens.iter().filter_map(|s| Some((s.m.id, *at.get(&s.m.place())?))).collect();
     }
@@ -1663,14 +1674,18 @@ impl App {
             self.volume_shown();
         }
     }
-    fn take_keys(&self) {
+    pub fn take_keys(&self) {
         let g = &self.st.general();
         let on = !self.run.trial && !self.game;
         // Start can stay enabled while Explorer owns the taskbar.
         let win = g.win_key;
         let win_only = !self.run.trial && self.game && win;
         let snip = on && g.smooth_snip.unwrap_or(self.st.permanent.active);
-        keys::SETTINGS_KEY.store(if on { g.settings_key as u32 } else { 0 }, Relaxed);
+        let own = [g.find_chord * g.find_key as u16, g.settings_chord, g.clips_chord * (g.clips_key && self.st.cfg.feeds.clipboard) as u16];
+        for (now, new) in keys::CHORDS.iter().zip(own) {
+            now.store(if on { new as u32 } else { 0 }, Relaxed);
+        }
+        keys::SETTINGS_KEY.store(if on && g.settings_chord == 0 { g.settings_key as u32 } else { 0 }, Relaxed);
         keys::SMOOTH_SNIP.store(snip, Relaxed);
         keys::WIN_ONLY.store(win_only, Relaxed);
         keys::WIN.store(on && win, Relaxed);
@@ -1679,11 +1694,11 @@ impl App {
         keys::VOLUME.store(on && g.media_keys, Relaxed);
         // The list of Windows does the job when ours has nothing to show.
         let clips = g.clips_key && self.st.cfg.feeds.clipboard;
-        keys::CLIPS.store(on && clips, Relaxed);
+        keys::CLIPS.store(on && clips && g.clips_chord == 0, Relaxed);
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         keys::FILES.store(on && g.own_files, Relaxed);
         keys::TASKS.store(on && g.own_tasks, Relaxed);
-        keys::FIND.store(on && g.find_key, Relaxed);
+        keys::FIND.store(on && g.find_key && g.find_chord == 0, Relaxed);
         // The permanent list handles WM_CONTEXTMENU and Space itself.
         let explorer_desk = on && g.own_desktop && !self.st.permanent.active;
         keys::DESK.store(explorer_desk && !self.game, Relaxed);
@@ -1692,7 +1707,7 @@ impl App {
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
             util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
         }
-        if snip || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0) {
+        if snip || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0 || g.settings_chord != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2070,11 +2085,11 @@ impl App {
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill));
+                return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.bar.first().map(|b| b.1.rect));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill)))?;
+            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill))).or_else(|| s.bar.first().map(|b| &b.1))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
@@ -2226,6 +2241,8 @@ impl App {
     pub fn close(&mut self, back: bool) {
         self.clear_tray_menu();
         self.close_menu();
+        self.peek(None);
+        self.recorded(None);
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };
         if p.what == What::Switcher {
@@ -2622,7 +2639,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, g.settings_key, g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2666,6 +2683,10 @@ impl App {
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
+        }
+        if (was.home.players, &was.home.player) != (now.home.players, &now.home.player) {
+            *media::FIRST.lock().unwrap() = now.home.players.then(|| now.home.player.clone()).unwrap_or_default();
+            let _ = self.to.media.send(media::Cmd::First);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);

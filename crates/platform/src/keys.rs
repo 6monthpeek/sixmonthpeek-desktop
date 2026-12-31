@@ -54,6 +54,8 @@ pub enum Key {
     /// The space bar there: a look into the selected file. When it is let go: for how many milliseconds it was held.
     DeskLook(Option<i32>),
     DeskDismiss,
+    /// The keys that were pressed while `RECORD`: the last one, with those of `CTRL`, `ALT`, `SHIFT` and `WIN` that were held.
+    Chord(u16),
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
 }
@@ -70,6 +72,36 @@ pub fn snip_over() { SNIP_OVER.store(unsafe { GetTickCount64() }, Relaxed); }
 /// Keys for a screenshot were pressed a moment ago, and what takes it may still have to come.
 pub fn snip_coming() -> bool {
     SNIP_OVER.load(Relaxed) < SNIP.load(Relaxed) && since_snip_ms().is_some_and(|ms| ms < 3000)
+}
+pub const CTRL: u16 = 0x100;
+pub const ALT: u16 = 0x200;
+pub const SHIFT: u16 = 0x400;
+pub const WIN_KEY: u16 = 0x800;
+/// Keys of the user's own for the quick search, the settings and what was copied, as in `Key::Chord`; 0 for none.
+pub static CHORDS: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
+const OF_CHORDS: [Key; 3] = [Key::Find, Key::Settings, Key::Clips];
+/// The next keys are not a wish but a new shortcut.
+pub static RECORD: AtomicBool = AtomicBool::new(false);
+/// Whether these keys can be one: a letter alone could not be typed any more.
+pub fn fits(chord: u16) -> bool {
+    chord & (CTRL | ALT | WIN_KEY) != 0 || (VK_F1.0..=VK_F24.0).contains(&(chord & 0xff))
+}
+/// As it is written on the keys.
+pub fn chord_name(chord: u16) -> String {
+    let held = [(WIN_KEY, "Win"), (CTRL, "Ctrl"), (ALT, "Alt"), (SHIFT, "Shift")].into_iter().filter(|k| chord & k.0 != 0).map(|k| k.1.to_string());
+    let vk = chord & 0xff;
+    let key = match VIRTUAL_KEY(vk) {
+        VIRTUAL_KEY(0x30..=0x39 | 0x41..=0x5A) => char::from(vk as u8).to_string(),
+        k if (VK_F1.0..=VK_F24.0).contains(&k.0) => format!("F{}", k.0 - VK_F1.0 + 1),
+        VK_SPACE => "Space".into(),
+        _ => unsafe {
+            let mut b = [0u16; 32];
+            let more = matches!(VIRTUAL_KEY(vk), VK_INSERT | VK_DELETE | VK_HOME | VK_END | VK_PRIOR | VK_NEXT | VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) as i32;
+            let n = GetKeyNameTextW((MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) as i32) << 16 | more << 24, &mut b).max(0);
+            String::from_utf16_lossy(&b[..n as usize])
+        },
+    };
+    held.chain([key]).collect::<Vec<_>>().join("+")
 }
 pub static SETTINGS_KEY: AtomicU32 = AtomicU32::new(0);
 pub static WIN_ONLY: AtomicBool = AtomicBool::new(false);
@@ -313,6 +345,16 @@ impl Machine {
             }
             _ => {}
         }
+        let held = [(self.ctrl_down(), CTRL), (self.alt, ALT), (self.shift, SHIFT), (self.win, WIN_KEY)].iter().filter(|h| h.0).fold(vk & 0xff, |a, h| a | h.1);
+        let own = if RECORD.load(Relaxed) {
+            Some(Key::Chord(held))
+        } else {
+            CHORDS.iter().zip(OF_CHORDS).find(|(c, _)| !on.switching && c.load(Relaxed) == held as u32).map(|c| c.1)
+        };
+        if let Some(k) = own {
+            (self.kept, self.alt_kept) = (self.kept || self.win, self.alt_kept || self.alt);
+            return Verdict { swallow: true, mask: self.win && down && !was, key: (down && !was).then_some(k) };
+        }
         if on.volume && !self.win {
             let k = match v {
                 VK_VOLUME_UP => Some(Key::VolumeUp),
@@ -514,7 +556,7 @@ fn window(h: isize) -> HWND {
 fn share(on: bool) {
     let h = HOST.load(Relaxed);
     if h != 0 {
-        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() } else { 0usize };
+        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS.iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() } else { 0usize };
         unsafe {
             let _ = SetPropW(window(h), NOTE, Some(HANDLE(bits as _)));
         }
@@ -542,6 +584,7 @@ fn ours_to_answer() -> bool {
         if high {
             let bits = GetPropW(window(host), NOTE).0 as usize;
             SETTINGS_KEY.store(((bits >> 10) & 3) as u32, Relaxed);
+            CHORDS.iter().enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
             for (i, b) in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate() {
                 b.store(bits >> i & 1 != 0, Relaxed);
             }
@@ -591,6 +634,7 @@ impl Key {
             Key::Notifications => (13, 0),
             Key::Sound => (14, 0),
             Key::DeskNear | Key::DeskMenu(..) | Key::DeskKey | Key::DeskPaste | Key::DeskLook(_) | Key::DeskDismiss => (0, 0), // the desktop is no program with more rights
+            Key::Chord(_) => (0, 0), // asked for in our own window
             Key::Files => (16, 0),
             Key::Tasks => (17, 0),
             Key::Find => (18, 0),

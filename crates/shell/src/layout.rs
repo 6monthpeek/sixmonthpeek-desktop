@@ -23,7 +23,9 @@ pub fn reserved_depth(st: &State) -> f32 {
 /// `grown`: an island that has turned into a panel of that size; the others make room for it. On an upright bar they go
 /// from top to bottom.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.in_line();
+    let mut order = st.cfg.bar.in_line();
+    order.retain(|i| st.shows_on(ctx.monitor, *i));
+    let order = &order;
     let edge = st.cfg.bar.edge;
     let (width, grown) = (edge.turn((ctx.w, ctx.h)).0, grown.filter(|_| !edge.upright()));
     let long = |ctx: Ctx, i: Island| match i {

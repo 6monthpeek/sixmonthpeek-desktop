@@ -323,13 +323,40 @@ impl App {
     }
 
     /// Tooltips, and pictures of an app's windows when pointing at it.
+    /// The window whose preview the pointer is on.
+    pub fn pointed(&self) -> Option<isize> {
+        let (win, slot, place) = self.hover.filter(|h| h.1 == Slot::Pop)?;
+        let on = self.st.cfg.bar.peek && matches!(self.panel(), Some(What::Windows(_)));
+        match self.screens[self.index(win)?].spot(slot, place?).filter(|_| on)?.0.act {
+            Act::Window(h) => Some(h),
+            _ => None,
+        }
+    }
+    /// Show a window as it is, without the others, or all as they were.
+    pub fn peek(&mut self, h: Option<isize>) {
+        self.cancel(Tick::Peek);
+        if self.peeking == h {
+            return;
+        }
+        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map_or(0, |s| s.show);
+        self.peeking = h.filter(|h| wins::peek(Some(*h), over));
+        if self.peeking.is_none() {
+            wins::peek(None, 0);
+        }
+    }
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
         self.hide_tip();
+        match self.pointed() {
+            // From one to the next without waiting.
+            Some(h) if self.peeking.is_some() => self.peek(Some(h)),
+            Some(_) => self.after(Tick::Peek, 350),
+            None => self.peek(None),
+        }
         // Whoever has just called the bar is still looking for something, not pointing at it.
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let rest = if calling { 1000 } else { 450 };
         let windows = match &spot {
-            Some((Act::App(id), _)) if matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
+            Some((Act::App(id), _)) if self.st.cfg.bar.previews && matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
             _ => None,
         };
         if self.soft {
@@ -370,7 +397,7 @@ impl App {
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
         if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
-            if self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) {
+            if self.st.cfg.bar.previews && self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) {
                 if self.soft || self.shown.panel.is_none() {
                     self.open_soft(What::Windows(id.clone()), mon, r);
                 }
@@ -827,6 +854,16 @@ impl App {
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;
+            // From one player to the next, where that is wanted and there is one.
+            let pill = matches!(slot, Slot::Bar(Island::Pill)) && self.st.cfg.home.players && self.st.track.as_ref().is_some_and(|t| t.sources > 1);
+            if pill {
+                let steps = self.turned / 120;
+                if steps != 0 {
+                    self.turned -= steps * 120;
+                    let _ = self.to.media.send(smooth_platform::media::Cmd::Step(-steps.signum()));
+                }
+                return;
+            }
             let steps = self.turned / 60;
             if steps != 0 {
                 self.turned -= steps * 60;
@@ -1330,6 +1367,33 @@ impl App {
         }
     }
 
+    /// The new keys of the shortcut that waits for them, or nobody pressed any.
+    pub fn recorded(&mut self, chord: Option<u16>) {
+        let Some(i) = self.st.recording else { return };
+        let new = match chord {
+            None => None,
+            Some(c) if c == VK_ESCAPE.0 => None,
+            Some(c) if c == VK_BACK.0 => Some(0),
+            Some(c) if keys::fits(c) => Some(c),
+            // Not a shortcut: keep waiting.
+            Some(_) => return,
+        };
+        self.st.recording = None;
+        keys::RECORD.store(false, Relaxed);
+        self.cancel(Tick::Record);
+        self.dirty |= topic::VIEW | topic::EDIT;
+        if let Some(c) = new {
+            self.set(|cfg| {
+                let g = &mut cfg.general;
+                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord];
+                // The same keys cannot mean two things.
+                for (n, k) in all.into_iter().enumerate() {
+                    if n == i { *k = c } else if *k == c { *k = 0 }
+                }
+            });
+        }
+        self.take_keys();
+    }
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
         let toggle = |a: &mut App, w: What, any: bool| {
@@ -1348,6 +1412,7 @@ impl App {
             }
         };
         match k {
+            Key::Chord(c) => self.recorded(Some(c)),
             Key::Settings => toggle(self, What::Settings(Page::General), false),
             // Win again right after Win+E is no wish of its own, but what a slow keyboard or its program made of it.
             Key::Win if self.filed.is_some_and(|t| t.elapsed() < Duration::from_millis(400)) => {}

@@ -182,6 +182,10 @@ pub enum Act {
     CloseWindow(isize),
     OpenPlayer,
     Media(os::media::Cmd),
+    /// This player comes before all others, or none does.
+    FirstPlayer(String),
+    /// Wait for the new keys of a shortcut, see `State::recording`.
+    Record(usize),
     Timer(i64),
     /// So many seconds more or less on the timer about to be started.
     TimerPick(i64),
@@ -456,6 +460,10 @@ pub struct State {
     pub main: isize,
     /// How far from the middle of its screen the pill of a locked bar stands.
     pub held: Vec<(isize, f32)>,
+    /// The screens with a bar, and what they are known by in the settings.
+    pub places: Vec<(isize, String)>,
+    /// The next keys are the new ones for this shortcut: 0 the quick search, 1 the settings, 2 what was copied.
+    pub recording: Option<usize>,
     pub autostart: bool,
     /// This is the copy that `--install` made.
     pub installed: bool,
@@ -580,6 +588,8 @@ impl State {
             monitor: 0,
             main: 0,
             held: vec![],
+            places: vec![],
+            recording: None,
             autostart: false,
             installed: false,
             permanent: Permanent::default(),
@@ -673,6 +683,34 @@ impl State {
         smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
+    /// Whether an island is shown on a screen, where each has its own.
+    pub fn shows_on(&self, monitor: isize, i: smooth_core::config::Island) -> bool {
+        let b = &self.cfg.bar;
+        if !b.per_screen || !b.all_screens || self.places.len() < 2 {
+            return true;
+        }
+        self.places.iter().find(|p| p.0 == monitor).and_then(|p| b.without.get(&p.1)).is_none_or(|w| !w.contains(&i))
+    }
+    /// The keys of a shortcut, see `recording`.
+    pub fn chord(&self, i: usize) -> String {
+        let g = &self.cfg.general;
+        match ([g.find_chord, g.settings_chord, g.clips_chord][i], i, g.settings_key) {
+            (0, 0, _) => "Alt+Space".into(),
+            (0, 1, 0) => smooth_core::i18n::tr("Off").into(),
+            (0, 1, k) => (if k == 1 { "Win+I" } else { "Win+Shift+I" }).into(),
+            (0, ..) => "Win+V".into(),
+            (c, ..) => os::keys::chord_name(c),
+        }
+    }
+    /// The app of a player, or what it calls itself.
+    pub fn player_name(&self, app: &str) -> String {
+        let file = |p: &str| p.rsplit('\\').next().unwrap_or(p).to_lowercase();
+        let its = |w: &&os::wins::Win| w.aumid.eq_ignore_ascii_case(app) || !w.exe.is_empty() && file(&w.exe) == file(app);
+        match self.wins.iter().find(its).and_then(|w| self.owner.get(&w.hwnd)) {
+            Some(id) => self.app_name(id),
+            None => self.program(app).map_or_else(|| self.app_name(app), |id| self.app_name(&id)),
+        }
+    }
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
         let all: Vec<_> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect();
         let own: Vec<_> = all.iter().copied().filter(|w| w.monitor == monitor).collect();

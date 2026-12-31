@@ -14,7 +14,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{quickadd, Rect};
-use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, keys, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::RECT;
 
@@ -202,6 +202,16 @@ impl App {
                     }
                 }
                 let _ = self.to.media.send(c);
+            }
+            Act::FirstPlayer(app) => {
+                self.set(|c| c.home.player = app);
+            }
+            Act::Record(i) => {
+                self.st.recording = Some(i);
+                keys::RECORD.store(true, std::sync::atomic::Ordering::Relaxed);
+                keys::start(self.link.post(jobs::Msg::Key));
+                self.after(Tick::Record, 10_000);
+                self.dirty |= topic::VIEW | topic::EDIT;
             }
             Act::Timer(s) => self.timer(s, false),
             Act::TimerPick(by) if self.st.focus_set => {

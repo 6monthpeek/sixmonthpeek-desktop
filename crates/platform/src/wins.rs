@@ -346,6 +346,19 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }
+/// Show one window as it is and only the outlines of all others, as Windows does over its own previews, or end that. What lies
+/// over `over` stays. `false`: it did not work.
+pub fn peek(h: Option<isize>, over: isize) -> bool {
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    type Peek = unsafe extern "system" fn(BOOL, HWND, HWND, u32, *const std::ffi::c_void) -> HRESULT;
+    // Not in the documentation, and only for that: without it there is just the preview.
+    const OVER_A_PREVIEW: u32 = 3;
+    unsafe {
+        let Some(f) = GetModuleHandleW(w!("dwmapi.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::PCSTR(113 as _))) else { return false };
+        let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, Peek>(f);
+        f(h.is_some().into(), hwnd(h.unwrap_or(0)), hwnd(over), OVER_A_PREVIEW, std::ptr::null()).is_ok()
+    }
+}
 pub fn minimized(h: isize) -> bool {
     unsafe { IsIconic(hwnd(h)).as_bool() }
 }

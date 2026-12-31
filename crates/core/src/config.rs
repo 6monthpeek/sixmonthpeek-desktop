@@ -162,6 +162,10 @@ pub struct General {
     /// Alt+Space opens the quick search.
     pub find_key: bool,
     pub settings_key: u8,
+    /// Keys chosen instead of the usual ones, as `keys::Key::Chord` has them; 0 for those.
+    pub find_chord: u16,
+    pub settings_chord: u16,
+    pub clips_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
     pub clock_format: String,
@@ -207,6 +211,12 @@ pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
     pub all_screens: bool,
+    /// Each screen has islands of its own: all but those in `without`, by the place of the screen.
+    pub per_screen: bool,
+    pub without: BTreeMap<String, std::collections::BTreeSet<Island>>,
+    /// Pointing at an app shows its windows, and pointing at one of those shows it as it is.
+    pub previews: bool,
+    pub peek: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands. See `floats`.
@@ -281,6 +291,10 @@ impl Bar {
 pub struct Home {
     pub media: bool,
     pub media_pill: bool,
+    /// The wheel over the pill goes from one player to the next, and one of them can be the first.
+    pub players: bool,
+    /// That one, by the name Windows has for its app.
+    pub player: String,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -360,6 +374,9 @@ impl Default for General {
             own_desktop: true,
             find_key: true,
             settings_key: 0,
+            find_chord: 0,
+            settings_chord: 0,
+            clips_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
             clock_format: String::new(),
@@ -418,6 +435,18 @@ impl Bar {
         });
         v
     }
+    /// Show an island on a screen, or not. `screens`: the places of all there are. The pill, the apps and the clock have to be
+    /// on one of them.
+    pub fn show_on(&mut self, screen: &str, i: Island, on: bool, screens: &[String]) {
+        if on {
+            self.without.get_mut(screen).map(|w| w.remove(&i));
+            return;
+        }
+        let elsewhere = screens.iter().any(|s| s != screen && self.without.get(s).is_none_or(|w| !w.contains(&i)));
+        if elsewhere || !i.fixed() {
+            self.without.entry(screen.into()).or_default().insert(i);
+        }
+    }
     /// One of them changes places with the next in its group.
     pub fn swap(&mut self, a: Island, b: Island) {
         // Said now, as the last place says something about the button for the desktop.
@@ -438,6 +467,10 @@ impl Default for Bar {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps],
             all_screens: true,
+            per_screen: false,
+            without: BTreeMap::new(),
+            previews: true,
+            peek: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
@@ -468,7 +501,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, media_pill: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
