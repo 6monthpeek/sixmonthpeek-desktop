@@ -759,6 +759,10 @@ impl State {
     pub fn pill_lies(&self) -> bool {
         self.cfg.bar.edge.upright() && self.pill().has_words()
     }
+    /// Visibility follows playback, independently of what a timer or a notification puts in the pill.
+    pub fn pill_visible(&self) -> bool {
+        !self.cfg.bar.pill_only_playing || self.track.as_ref().is_some_and(|t| t.playing)
+    }
     pub fn pill(&self) -> Pill {
         self.pill_of(true)
     }

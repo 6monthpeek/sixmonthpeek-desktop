@@ -65,6 +65,7 @@ It appears on every screen, at any of its four edges, and can hide by itself. Ea
 screen.
 
 **The clock** can show seconds. In *Settings → General*, turn on *Show seconds* for Automatic, 24 h or 12 h.
+Turn on *Use the same style for date and time* to give the date the same weight and colour as the time, including in custom formats.
 To replace the date and time together, enter a *Custom format*. The preview changes as you type. Press Enter to apply it, or clear
 the field to return to the built-in clock.
 
@@ -84,6 +85,9 @@ Use up to 64 characters on one line. A backslash makes the next character litera
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a notification, a volume change, a
 microphone or camera in use, a login code to copy. Click it and it becomes the home panel: a player, timer and focus mode, the last things you copied, files you
 dropped there, to-dos, notifications and a calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+
+In *Settings → Bar*, turn on *Show the pill only during media playback* to hide it when playback pauses or stops.
+The other islands close the gap. When playback resumes, the pill returns to its saved position.
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning of their own (`timer 10`, `yt lo-fi`,
 `gh rust`), and the web. Drop one pinned app on another and they become a folder, which you can name.

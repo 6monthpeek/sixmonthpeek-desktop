@@ -4,6 +4,7 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
+use smooth_core::bar_clock::Section;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{BatteryLook, DiskShows, Edge, Island};
 use smooth_core::date::{countdown, minutes, Date};
@@ -130,23 +131,27 @@ fn on_line(r: Rect, size: f32) -> Rect {
     r.offset(0.0, HALF * size.max(TEXT) - FOOT * size)
 }
 
+fn clock_style(st: &State, section: Section) -> (u16, Color) {
+    match section {
+        Section::Date if !st.cfg.general.uniform_clock_style => (400, st.pal.dim),
+        _ => (600, st.pal.text),
+    }
+}
+
 /// Measure and draw the same styled sections on the bar and in the live settings preview.
 pub(super) fn custom_clock(st: &State, sh: &Shared, ui: Option<&Ui>, format: &str, mut area: Rect) -> f32 {
-    use smooth_core::bar_clock::{display, sections, Section};
+    use smooth_core::bar_clock::{display, sections};
     let start = area.x;
     for (kind, pattern) in sections(format) {
         if area.w <= 0.0 {
             break;
         }
-        let (size, weight, color) = match kind {
-            Section::Date => (TEXT, 400, st.pal.dim),
-            Section::Time => (TEXT, 600, st.pal.text),
-        };
+        let (weight, color) = clock_style(st, kind);
         // Reserve two digits even for unpadded seconds. Measure trailing separators too.
         let sample = display(st.now - st.now.rem_euclid(60) + 58, st.h24(), false, pattern);
-        let r = area.cut_left(sh.measure(&sample, size, weight, None).0.ceil() + 1.0);
+        let r = area.cut_left(sh.measure(&sample, TEXT, weight, None).0.ceil() + 1.0);
         if let Some(ui) = ui {
-            ui.text(&st.bar_clock(pattern), on_line(r, size), size, weight, color);
+            ui.text(&st.bar_clock(pattern), on_line(r, TEXT), TEXT, weight, color);
         }
     }
     area.x - start
@@ -503,10 +508,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let detail = if custom { time.clone() } else { smooth_core::i18n::long_date(day) + ", " + &time };
             chunk(f, tr("Home"), detail, Act::Toggle(What::Home), &mut |f| {
                 if f.down {
-                    return lines(f, &st.bar_clock(""), &[weekday_short(day.weekday()), &day.d.to_string()]);
+                    return lines(f, st, &st.bar_clock(""), &[weekday_short(day.weekday()), &day.d.to_string()]);
                 }
                 if !custom {
-                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), TEXT, 400, c.dim);
+                    let (weight, color) = clock_style(st, Section::Date);
+                    f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), TEXT, weight, color);
                     f.gap(7.0);
                     // All figures are equally wide, so it only ever moves with the hour. Room for a second figure
                     // of the hour would be a hole on the right for most of the day.
@@ -1134,7 +1140,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
     }
 }
 /// The clock of an upright bar: the hours close above the minutes, large and always with two figures, and then the rest.
-fn lines(f: &mut Flow, time: &str, date: &[&str]) {
+fn lines(f: &mut Flow, st: &State, time: &str, date: &[&str]) {
     let c = f.c;
     let (figures, rest) = clock_lines(time);
     for n in &figures {
@@ -1144,8 +1150,9 @@ fn lines(f: &mut Flow, time: &str, date: &[&str]) {
         f.text(part, 11.0, 400, c.dim);
     }
     f.gap(4.0);
+    let (weight, color) = clock_style(st, Section::Date);
     for part in date {
-        f.text(part, 11.5, 400, c.dim);
+        f.text(part, 11.5, weight, color);
     }
 }
 
@@ -1202,6 +1209,22 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let st = State::new(Default::default(), look);
         assert!(matches!(whole(&st, Island::ShowDesktop), Some((_, Act::ShowDesktop))));
+    }
+
+    #[test]
+    fn date_can_match_the_time_in_either_theme() {
+        use super::*;
+        for dark in [true, false] {
+            let look = smooth_platform::util::SystemLook { dark, transparency: true, animations: true, h24: true, language: "en", accent: None };
+            let mut st = State::new(Default::default(), look);
+            st.pal = Palette::new(dark, st.accent, st.cfg.look.tint);
+            let time = clock_style(&st, Section::Time);
+            assert_eq!(time, (600, st.pal.text));
+            assert_eq!(clock_style(&st, Section::Date), (400, st.pal.dim));
+            st.cfg.general.uniform_clock_style = true;
+            assert_eq!(clock_style(&st, Section::Date), time);
+            assert_eq!(clock_style(&st, Section::Time), time);
+        }
     }
 
     #[test]

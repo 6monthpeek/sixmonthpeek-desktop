@@ -172,6 +172,7 @@ pub struct General {
     pub snip_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
+    pub uniform_clock_style: bool,
     pub clock_format: String,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
@@ -280,6 +281,8 @@ pub struct Bar {
     pub locked_at: BTreeMap<String, f32>,
     /// The pill is no taller than the other islands.
     pub same_height: bool,
+    /// Keep the pill's place in the saved order, but only show it during media playback.
+    pub pill_only_playing: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -453,6 +456,7 @@ impl Default for General {
             snip_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
+            uniform_clock_style: false,
             clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
@@ -549,6 +553,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
+            pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
@@ -764,10 +769,20 @@ mod tests {
     fn taskbar_clock_defaults_and_round_trip() {
         let mut c = Config::parse("[general]\nclock = 'h12'");
         assert!(!c.general.show_seconds && c.general.clock_format.is_empty());
+        assert!(!c.general.uniform_clock_style);
+        c.general.uniform_clock_style = true;
         c.general.show_seconds = true;
         c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert_eq!(saved.general, c.general);
+    }
+    #[test]
+    fn pill_visibility_defaults_to_always_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\nlocked = true");
+        assert!(!c.bar.pill_only_playing);
+        c.bar.pill_only_playing = true;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.bar, c.bar);
     }
     #[test]
     fn music_in_the_pill_keeps_the_old_default_and_remembers_the_choice() {

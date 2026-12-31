@@ -38,6 +38,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         st.cfg.general.show_seconds = has("seconds");
+        st.cfg.general.uniform_clock_style = has("uniform-clock");
         if let Some(format) = val("clock") {
             st.cfg.general.clock_format = smooth_core::bar_clock::pattern(format).into();
             st.drafts.insert(Field::ClockFormat, TextBox::new(&st.cfg.general.clock_format));
@@ -54,6 +55,13 @@ pub fn run(args: &[String]) -> Result<()> {
         }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
+        if let Some(playback) = val("playback") {
+            st.cfg.bar.pill_only_playing = true;
+            st.code = None;
+            if let Some(track) = &mut st.track {
+                track.playing = playback == "playing";
+            }
+        }
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }
