@@ -66,6 +66,8 @@ pub enum Tick {
     Windows,
     /// Is anything covering a screen?
     Look,
+    /// Another keyboard layout, or another window that has one of its own.
+    Layout,
     Cover,
     Tip,
     /// The pointer left a preview.
@@ -778,8 +780,10 @@ impl App {
             Tick::Look => {
                 self.look_around();
                 crate::goals::front(self.st.active);
+                self.layout();
                 self.after(Tick::Look, 2000);
             }
+            Tick::Layout => self.layout(),
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek(self.pointed()),
@@ -850,7 +854,7 @@ impl App {
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
-                    jobs::files(&self.link, q);
+                    jobs::files(&self.link, q, self.st.cfg.search.everything);
                 }
             }
             Tick::Towns => {
@@ -1108,6 +1112,10 @@ impl App {
             }
             return;
         }
+        // `HSHELL_LANGUAGE` is 8.
+        if self.st.cfg.bar.layout && (code == 8 || ACTIVATED.contains(&code)) {
+            self.after(Tick::Layout, 30);
+        }
         if ACTIVATED.contains(&code) {
             self.activated();
             for s in &self.screens {
@@ -1191,6 +1199,30 @@ impl App {
             self.after(Tick::Front, (SETTLES - since).as_millis() as u64 + 1);
         }
         since >= SETTLES
+    }
+    /// What is typed with now. Windows tells nobody when that changes, so this is asked whenever it may have.
+    pub(crate) fn layout(&mut self) {
+        let now = if self.st.cfg.bar.layout { os::layout::of(self.typed_into()).or(self.st.layout.take()) } else { None };
+        if self.st.layout != now {
+            self.dirty |= topic::PRIVACY;
+        }
+        self.st.layout = now;
+    }
+    /// The window that has the keyboard, or had it before one of ours.
+    fn typed_into(&self) -> isize {
+        let h = wins::foreground();
+        if self.screens.iter().any(|s| s.input == h) || h == 0 { self.st.active } else { h }
+    }
+    /// The next keyboard layout. `say`: by its keys, and nothing else shows which one it is.
+    pub(crate) fn next_layout(&mut self, back: bool, say: bool) {
+        let Some(l) = os::layout::next(self.typed_into(), back) else { return };
+        if say && !self.st.cfg.bar.layout {
+            self.say(&l.code, &l.name);
+            if let Some(t) = &mut self.st.toast {
+                t.until = Instant::now() + Duration::from_millis(1500);
+            }
+        }
+        self.after(Tick::Layout, 80);
     }
     fn activated(&mut self) {
         let h = wins::root_owner(wins::foreground());
@@ -1724,6 +1756,9 @@ impl App {
         }
         keys::SETTINGS_KEY.store(if on && g.settings_chord == 0 { g.settings_key as u32 } else { 0 }, Relaxed);
         keys::SMOOTH_SNIP.store(snip, Relaxed);
+        let layouts = on && self.st.permanent.active;
+        keys::LAYOUTS.store(layouts, Relaxed);
+        keys::LAYOUT_SHOWN.store(self.st.cfg.bar.layout, Relaxed);
         keys::WIN_ONLY.store(win_only, Relaxed);
         keys::WIN.store(on && win, Relaxed);
         let alt_tab = !self.run.trial && g.alt_tab;
@@ -1744,7 +1779,7 @@ impl App {
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
             util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
         }
-        if snip || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
+        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2696,6 +2731,10 @@ impl App {
             self.look_around();
         } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.edge_gap != now.bar.edge_gap {
             self.reserve();
+        }
+        if was.bar.layout != now.bar.layout {
+            self.take_keys();
+            self.layout();
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();

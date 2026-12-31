@@ -182,6 +182,7 @@ impl App {
                 self.raise(h);
             }
             Act::ShowDesktop => self.show_desktop(),
+            Act::NextLayout => self.next_layout(false, false),
             Act::CloseWindow(h) => {
                 self.close_window(h);
                 self.st.wins.retain(|x| x.hwnd != h);

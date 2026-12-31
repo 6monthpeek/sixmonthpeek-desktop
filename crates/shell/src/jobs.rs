@@ -350,7 +350,8 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+/// `everything`: ask that program first, and the index of Windows only if it does not run.
+pub fn files(link: &Link, query: String, everything: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -359,6 +360,12 @@ pub fn files(link: &Link, query: String) {
         let current = || QUERY.load(SeqCst) == turn;
         if let Some(path) = os::files::typed_path(&query) {
             let hits = os::files::at(&path, MAX);
+            if current() {
+                link.send(Msg::Files(query, hits));
+            }
+            return;
+        }
+        if let Some(hits) = everything.then(|| os::everything::search(&query, MAX)).flatten() {
             if current() {
                 link.send(Msg::Files(query, hits));
             }

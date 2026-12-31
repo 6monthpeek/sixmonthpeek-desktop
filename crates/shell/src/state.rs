@@ -181,6 +181,8 @@ pub enum Act {
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
+    /// Type with the next keyboard layout.
+    NextLayout,
     Folder(os::util::Folder),
     CloseWindow(isize),
     OpenPlayer,
@@ -409,6 +411,8 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    /// What is typed with now, if the bar shows it.
+    pub layout: Option<os::layout::Layout>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -555,6 +559,7 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            layout: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),

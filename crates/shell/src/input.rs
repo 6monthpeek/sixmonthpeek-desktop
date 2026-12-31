@@ -34,8 +34,9 @@ pub enum Grab {
         x: f32,
         y: f32,
         drag: Option<String>,
-        /// The pin of Start that it is.
+        /// The pin of Start that it is, or an app from its list or from what was found. Then it is no pin.
         pin: Option<Tile>,
+        app: bool,
         take: Option<u64>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
@@ -48,6 +49,7 @@ pub enum Grab {
         win: isize,
         slot: Slot,
         icon: Option<DragIcon>,
+        tile: Tile,
     },
     /// An app being moved along the bar.
     App(String, isize),
@@ -149,15 +151,15 @@ impl App {
                     self.take_out(id, scale);
                 }
             }
-            Grab::Press { win, slot, place, x: px, y: py, pin: Some(pin), button: Button::Left, .. } => {
+            Grab::Press { win, slot, place, x: px, y: py, pin: Some(pin), app, button: Button::Left, .. } => {
                 if *win == h && (x - px).hypot(y - py) > APP_DRAG {
-                    let (slot, place, pin) = (*slot, *place, pin.clone());
+                    let (slot, place, pin, app) = (*slot, *place, pin.clone(), *app);
                     self.hide_tip();
                     self.feel(n, slot, place, None);
                     let icon = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.drag_icon(cx, &pin)).and_then(Result::ok);
                     self.point(n, None);
-                    self.st.pin_drag = Drag::new(&self.st.start_pins(), self.st.start_folder, &pin);
-                    self.grab = Grab::Start { win: h, slot, icon };
+                    self.st.pin_drag = if app { None } else { Drag::new(&self.st.start_pins(), self.st.start_folder, &pin) };
+                    self.grab = Grab::Start { win: h, slot, icon, tile: pin };
                     self.dirty |= topic::SEARCH;
                     self.drag_pin(n, x, y);
                 }
@@ -546,7 +548,7 @@ impl App {
                     from.0.min(to.0) <= rim.0 || from.1.min(to.1) <= rim.1
                 } || win::held(VK_SHIFT)) {
                     None
-                } else { spot.drag.clone() }, pin: if let Act::StartTile(tile) = &spot.act { Some(tile.clone()) } else { None }, take: spot.take }
+                } else { spot.drag.clone() }, pin: self.tile_of(&spot.act), app: !matches!(spot.act, Act::StartTile(_)), take: spot.take }
             }
         };
     }
@@ -757,10 +759,35 @@ impl App {
         }
     }
 
+    /// What of Start can be dragged: its pins and folders, and every app in its list or among what was found.
+    fn tile_of(&self, act: &Act) -> Option<Tile> {
+        match act {
+            Act::StartTile(t) => return Some(t.clone()),
+            _ if !matches!(self.panel(), Some(What::Start | What::Find)) => None,
+            Act::Launch(id) => Some(id),
+            Act::Result(i) => match &self.st.results.get(*i)?.act {
+                Act::Launch(id) => Some(id),
+                _ => None,
+            },
+            _ => None,
+        }
+        .map(|id| Tile::App(id.clone()))
+    }
     /// A pin of Start is at that point: the others make room, or become a folder with it.
     fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
-        let Grab::Start { win, slot, icon } = &self.grab else { return };
+        let Grab::Start { win, slot, icon, tile } = &self.grab else { return };
         let screen = &self.screens[n];
+        // An app goes on to the desktop or into a folder, as a shortcut.
+        if let Tile::App(id) = tile {
+            if screen.input == *win && screen.hit(x, y).is_none() && !screen.surface(*slot).is_some_and(|s| s.rect.contains(x, y)) {
+                let (id, scale) = (id.clone(), screen.scale);
+                self.grab = Grab::None;
+                self.cancel(Tick::StartGroup);
+                self.st.pin_drag = None;
+                self.dirty |= topic::SEARCH;
+                return self.take_app(&id, scale);
+            }
+        }
         let Some(s) = screen.surface(*slot).filter(|_| screen.input == *win) else { return };
         if let Some(icon) = icon {
             icon.move_to(x - s.rect.x, y - s.rect.y, screen.scale);
@@ -1591,6 +1618,7 @@ impl App {
                 self.open(What::Switcher, Some(self.here()), None);
             }
             Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
+            Key::Layout => self.after(Tick::Layout, 60),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();
@@ -1605,6 +1633,7 @@ impl App {
     fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
         let program = match k {
             VK_L => return util::session::lock(),
+            VK_SPACE => return self.next_layout(shift, true),
             VK_UP | VK_DOWN | VK_LEFT | VK_RIGHT => {
                 let dir = if k == VK_LEFT { -1 } else { (k == VK_RIGHT) as i32 };
                 return wins::snap(wins::foreground(), dir, k == VK_UP);

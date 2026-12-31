@@ -473,6 +473,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.text(&if f.down && !says.starts_with('-') { format!("\u{2009}{says}") } else { says }, TEXT, 600, c.text);
                 });
             }
+            if let Some(l) = &st.layout {
+                chunk(f, tr("Keyboard layout"), l.name.clone(), Act::NextLayout, &mut |f| f.text(&l.code, if f.down { 11.0 } else { TEXT }, 600, c.text));
+            }
             let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if !st.in_use.microphone.is_empty() {

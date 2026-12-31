@@ -293,6 +293,8 @@ pub struct Bar {
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
+    /// The keyboard layout stands beside the clock.
+    pub layout: bool,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -383,6 +385,8 @@ pub struct WeatherCfg {
 pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
+    /// Ask Everything for them, where it runs.
+    pub everything: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
@@ -557,6 +561,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
+            layout: false,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             pins: None,
@@ -585,7 +590,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
