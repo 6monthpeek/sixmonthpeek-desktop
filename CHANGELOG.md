@@ -4,6 +4,7 @@
 
 - Esc closes quick search and nothing else: the window below no longer hears it, so a video there stays in full screen. The same goes for panels, for a screenshot and for picking a colour (#67).
 - The panels of memory, processor, disk, network and weather open right above what you clicked and no longer lie over the bar on their way. They are faster, too; with the calm animations they keep the pace they had.
+- Clicked while Start or the controls are open, they open in their right place. They used to stand beside it, because the islands were still pushed apart.
 
 ## 1.0.11
 

@@ -2206,7 +2206,20 @@ impl App {
             Some(p) => p.monitor,
             None => self.here(),
         });
-        let from = from.or_else(|| self.place_for(&what, monitor));
+        let mut from = from.or_else(|| self.place_for(&what, monitor));
+        // Start or another panel of the bar closes for it, and what it belongs to goes back to its place.
+        if crate::overlay::grows_from(&self.st, &what).is_none() && self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && crate::overlay::grows_from(&self.st, &p.what).is_some()) {
+            let island = match &what {
+                What::Widget(i) => Some(*i),
+                What::Weather => Some(Island::Status),
+                What::Windows(_) => Some(Island::Apps),
+                _ => None,
+            };
+            if let (Some(r), Some(i), Some(s)) = (from.as_mut(), island, self.screen(monitor)) {
+                let (dx, dy) = s.way_back(&self.st, i);
+                (r.x, r.y) = (r.x + dx, r.y + dy);
+            }
+        }
         if self.game && matches!(what, What::Start | What::Switcher) {
             if let Some(screen) = self.screen(monitor) {
                 screen.vanish(false);

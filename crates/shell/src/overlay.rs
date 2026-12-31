@@ -72,9 +72,13 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         _ => None,
     }
 }
+/// The panel of one thing in the bar, such as the memory or the weather.
+pub fn tile(w: &What) -> bool {
+    matches!(w, What::Weather | What::Widget(_))
+}
 /// The panel of one thing in the bar comes out of that, as others do out of their island. Beside an upright bar all of them do.
 fn springs(st: &State, w: &What) -> bool {
-    matches!(w, What::Weather | What::Widget(_)) || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
+    tile(w) || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
@@ -436,6 +440,16 @@ impl Overlay {
         self.strip_at = None;
     }
 
+    /// How far `island` still has to go once the panel that grew out of the bar is gone: Start pushes the others apart.
+    pub fn way_back(&self, st: &State, island: Island) -> (f32, f32) {
+        let mut ctx = self.ctx;
+        let home = layout::islands(st, &self.gfx.shared, &mut ctx, None).into_iter().find(|p| p.0 == island).map(|p| p.1);
+        match (self.bar.iter().find(|b| b.0 == island), home) {
+            (Some((_, s)), Some(r)) if matches!(s.what, What::Island(_)) => (r.cx() - s.rect.cx(), r.cy() - s.rect.cy()),
+            _ => (0.0, 0.0),
+        }
+    }
+
     /// Bring everything on this screen in line with the state.
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
         let sh = self.gfx.shared.clone();
@@ -629,8 +643,11 @@ impl Overlay {
         let mut opened = None;
         let lower: Vec<Rect> = self.bar.iter().map(|b| b.1.rect).chain(under).collect();
         // One that changes into another goes back to where that belongs.
-        // It begins right above that and as wide, and never lies on the bar.
+        // That of a tile begins right above it and as wide, and never lies on the bar.
         let origin = panel.as_ref().filter(|p| grown.is_none() && springs(st, &p.what)).map(|p| {
+            if !tile(&p.what) {
+                return Shape { rect: px(p.from, self.scale), radius: p.from.w.min(p.from.h) / 2.0 * self.scale };
+            }
             let (own, all) = (side.seat(screen, p.from), side.seat(screen, rect_of(p)));
             let len = own.len.min(all.len);
             let r = side.place(screen, Seat { at: (own.middle() - len / 2.0).clamp(all.at, all.end() - len), len, off: all.off, deep: SPROUT.min(all.deep) });
@@ -685,7 +702,7 @@ impl Overlay {
                     });
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
-                    if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin)?; }
+                    if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin, time)?; }
                     else if self.style.limited_host { s.glass.live_in(from, time)?; }
                     else if matches!(p.what, What::StartFolder(_)) { s.unfold(&cx, folder_icon, motion.popover())?; }
                     else if springs(st, &p.what) { s.unfold(&cx, origin, motion.popover())?; }
