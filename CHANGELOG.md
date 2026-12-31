@@ -9,6 +9,7 @@
 - Files can be found with Everything, if that program runs: it knows every disk (Settings, Search). Off until you choose it (#54).
 - Win+Space switches the keyboard layout in Permanent mode too.
 - Text in panels is sharp and stands still from the moment it appears. It used to be a little blurred, and to tremble, until the panel had stopped growing.
+- Panels have their colour from the first moment on. In Permanent mode it used to change shortly after they had opened.
 - With the genie effect, programs that move or enlarge their window right after it opens are no longer seen before they fly out of the bar.
 
 ## 1.0.9

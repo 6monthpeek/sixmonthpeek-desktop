@@ -441,7 +441,9 @@ impl Overlay {
             self.panel_frame = None;
         } else if self.panel_frame.is_none() {
             if let Some(layer) = &self.frame_layer {
-                if let Some(frame) = win::panel_background(self.m.x, self.m.y, self.m.w, self.m.h) {
+                if let Some(mut frame) = win::panel_background(self.m.x, self.m.y, self.m.w, self.m.h) {
+                    // The blur of Windows takes its place once the panel stands, and is not to be seen coming.
+                    win::as_acrylic(&mut frame.bgra);
                     let b = Bitmap::new(frame.w, frame.h, frame.bgra);
                     layer.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
                     b.release_upload();
@@ -505,7 +507,7 @@ impl Overlay {
                         _ => motion.panel(),
                     };
                     s.update(&cx, &what, *r, dirty, spring)?;
-                    // Opening, it is live at once: the pill looks the same either way. Closing, it waits
+                    // Opening, it has the colours of the panel at once. Closing, it waits
                     // until it is small again, or the wallpaper would flash up in all of the panel.
                     let on = calm(&what, *r);
                     let (time, delay) = match on {

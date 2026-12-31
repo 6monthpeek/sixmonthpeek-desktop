@@ -807,6 +807,43 @@ mod tests {
 }
 
 
+/// What the acrylic of Windows makes of the colours behind it: it draws them a part of the way to one lightness, the others
+/// less than those that are far from it. Measured with plain colours, and right to a step or two.
+pub fn as_acrylic(bgra: &mut [u8]) {
+    const PART: f32 = 0.172;
+    const TO: f32 = 36.0;
+    let light = |c: [f32; 3]| 0.11 * c[0] + 0.59 * c[1] + 0.3 * c[2];
+    for p in bgra.chunks_exact_mut(4) {
+        let c = [p[0] as f32, p[1] as f32, p[2] as f32];
+        let by = TO - light(c);
+        let mut to = c.map(|v| v + by);
+        // Back into what a screen can show, without another lightness.
+        let (low, high) = (to[0].min(to[1]).min(to[2]), to[0].max(to[1]).max(to[2]));
+        if low < 0.0 {
+            to = to.map(|v| TO + (v - TO) * TO / (TO - low));
+        }
+        if high > 255.0 {
+            to = to.map(|v| TO + (v - TO) * (255.0 - TO) / (high - TO));
+        }
+        for i in 0..3 {
+            p[i] = (c[i] + (to[i] - c[i]) * PART).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+#[cfg(test)]
+#[test]
+fn acrylic_has_the_colours_it_was_seen_with() {
+    // What is behind it, and what was seen under a panel whose own colour covers a part of it.
+    for (rgb, seen) in [([255, 255, 255], [147, 148, 149]), ([128, 128, 128], [79, 80, 81]), ([32, 32, 32], [26, 28, 29]), ([255, 0, 0], [154, 8, 9]), ([0, 255, 0], [7, 150, 10]), ([0, 0, 255], [7, 9, 170]), ([255, 255, 0], [148, 149, 10]), ([48, 96, 192], [32, 63, 122]), ([192, 96, 48], [116, 62, 35])] {
+        let mut p = [rgb[2], rgb[1], rgb[0], 255];
+        as_acrylic(&mut p);
+        for (i, (got, want)) in [p[2], p[1], p[0]].into_iter().zip(seen).enumerate() {
+            let under = [5.0, 6.0, 7.0][i] + 0.652 * got as f32;
+            assert!((under - want as f32).abs() < 4.0, "{rgb:?}: {under} {want}");
+        }
+    }
+}
+
 /// Downsample before reading any pixels back. Only the blurred frame leaves this function.
 pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smooth_platform::image::Pixels> {
     // Match the opening blur to the slightly wider native acrylic kernel.
@@ -842,7 +879,7 @@ pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smoot
     };
     for pixel in bgra.chunks_exact_mut(4) { pixel[3] = 255; }
     let mut frame = smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra };
-    // Three box passes approximate a 21 px Gaussian.
-    frame.blur(2);
+    // Three box passes approximate a 29 px Gaussian, which is the closest to that of Windows.
+    frame.blur(3);
     Some(frame)
 }
