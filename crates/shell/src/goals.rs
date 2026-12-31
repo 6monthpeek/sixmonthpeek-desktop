@@ -282,8 +282,7 @@ impl Picture {
             // `SS_BITMAP`
             let style = WS_POPUP | WINDOW_STYLE(0xE);
             let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | if there { WS_EX_TOPMOST } else { Default::default() };
-            let x = if there { r.left } else { GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64 };
-            let made = taken.and_then(|_| CreateWindowExW(more, w!("STATIC"), w!(""), style, x, r.top, w, h, None, None, None, None));
+            let made = taken.and_then(|_| CreateWindowExW(more, w!("STATIC"), w!(""), style, r.left, r.top, w, h, None, None, None, None));
             let o = made.inspect_err(|_| {
                 let _ = DeleteObject(b.into());
             })?;
@@ -292,10 +291,16 @@ impl Picture {
             let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
             SendMessageW(o, STM_SETIMAGE, Some(WPARAM(IMAGE_BITMAP.0 as usize)), Some(LPARAM(b.0 as isize)));
             if !there {
-                SetWindowPos(o, Some(HWND_BOTTOM), x, r.top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+                SetWindowPos(o, Some(HWND_BOTTOM), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
             }
             let _ = UpdateWindow(o);
             let _ = GdiFlush();
+            if !there {
+                // It is painted where the window is that hides it. Its content stays when it goes off the screen.
+                let _ = DwmFlush();
+                let x = GetSystemMetrics(SM_XVIRTUALSCREEN) + GetSystemMetrics(SM_CXVIRTUALSCREEN) + 64;
+                SetWindowPos(o, None, x, r.top, 0, 0, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE)?;
+            }
             Ok(me)
         }
     }
