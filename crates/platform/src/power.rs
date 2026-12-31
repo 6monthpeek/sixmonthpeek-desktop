@@ -390,6 +390,9 @@ fn told(tx: &Sender<Cmd>) {
     let _ = unsafe { PowerSettingRegisterNotification(&CURRENT, DEVICE_NOTIFY_CALLBACK, HANDLE(&p as *const _ as _), &mut handle) };
 }
 
+/// Does anything show that a screen was turned up or down with its own buttons? If not, nobody asks for it.
+pub static WATCHED: AtomicBool = AtomicBool::new(true);
+
 pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
     let (tx, rx) = channel::<Cmd>();
     let own_tx = tx.clone();
@@ -400,6 +403,7 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
         let mut internal = None;
         // When somebody last turned a knob of the screen itself.
         let mut turned: Option<std::time::Instant> = None;
+        let mut asked = std::time::Instant::now();
         loop {
             let first = if screens.is_empty() {
                 let Ok(c) = rx.recv() else { break };
@@ -412,6 +416,11 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
                     Ok(c) => c,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                     Err(_) => {
+                        // Less often while nobody is at the computer.
+                        if !WATCHED.load(Ordering::Relaxed) || turned.is_none_or(|t| t.elapsed().as_secs() >= 8) && crate::util::idle_seconds() > 45 && asked.elapsed().as_secs() < 15 {
+                            continue;
+                        }
+                        asked = std::time::Instant::now();
                         let mut changed = false;
                         for s in &mut screens {
                             if let Some(v) = level(s.monitor, internal, None) {

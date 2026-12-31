@@ -17,6 +17,8 @@
 - The signs of the weather have smooth edges and stand as high as the temperature beside them.
 - "Open volume mixer" in the sound panel leads to the one of Windows, where each app can have an output of its own.
 - Less work while music plays: the dancing bars look the same and need about a quarter less of a processor. Screens on a cable are asked for their brightness less often, and closely only while somebody changes it.
+- Lighter at rest and at the start: the bar wakes up a third as often while nothing happens, and an open processor or memory panel needs about a third of what it did.
+- A program that was updated shows its new icon at once. The old one could stay for a week.
 - A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
 - The light under the pointer stays inside its button in the settings, also while you hold it.
 

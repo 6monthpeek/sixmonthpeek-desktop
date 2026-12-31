@@ -84,7 +84,6 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             desk_alpha::attach(list);
             winrust_common::wallpaper::bmp(false); // made once, then only looked at
             reload_wall();
-            winrust_common::stages::done("wallpaper");
             // like explorer's desktop: wallpaper apps look for a SHELLDLL_DefView under Progman
             CreateWindowExW(WS_EX_LAYERED, w("SHELLDLL_DefView").as_ptr(), ptr::null(), WS_CHILD, 0, 0, 0, 0, h, 0 as _, inst, ptr::null());
             watch_desktop(h as isize);
@@ -140,9 +139,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         // and walks up from there to the desktop window: it must accept the drop too
         if desk() { preview::attach(list); let _ = sh::register_drop(h as _, h as isize); }
         if desk() {
-            winrust_common::stages::done("window");
             load(h, sh::desktop_dirs().into_iter().next().unwrap_or_default());
-            winrust_common::stages::done("icons");
             // The desktop is to be seen and painted first.
             windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(h, STAND_INS, 700, None);
             if !winrust_common::permanent::active() { classic::start(h); } // no window of Explorer comes up then

@@ -29,7 +29,6 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use winrust_common::stages;
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -314,16 +313,13 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 
 impl App {
     pub fn new(run: Run) -> Result<App> {
-        stages::done("begun");
         let _ = std::fs::create_dir_all(util::data_dir());
         let cfg = Config::load(&file("config.toml"));
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
         let (link, rx) = Link::new(host);
-        stages::done("host");
         let gfx = Gfx::new()?;
-        stages::done("graphics");
         gfx.shared.set_family(&cfg.look.font);
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
@@ -343,7 +339,6 @@ impl App {
         st.autostart = crate::install::autostart();
         st.installed = crate::install::installed();
         st.permanent = Permanent { on: crate::permanent::chosen(), active: shell::active(), ..Default::default() };
-        stages::done("settings");
         let loader = Loader::new(&link);
         *media::FIRST.lock().unwrap() = st.cfg.home.players.then(|| st.cfg.home.player.clone()).unwrap_or_default();
         let to = util::after_go(|| Services {
@@ -357,7 +352,6 @@ impl App {
             clips: jobs::clips(&link),
             loader,
         });
-        stages::done("services");
         let mut a = App {
             gfx,
             st,
@@ -440,14 +434,11 @@ impl App {
         }
         a.look();
         a.windows();
-        stages::done("windows");
         a.build()?;
-        stages::done("bar");
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
         a.take_over();
         win::ready(host);
-        stages::done("ready");
         util::go();
         if shell::active() {
             shell::hotkeys(a.link.post(Msg::Key));
@@ -463,7 +454,7 @@ impl App {
         let now = Instant::now();
         // Starting takes more memory than running.
         a.after(Tick::Trim, 30_000);
-        a.after(Tick::DragStrip, 200);
+        jobs::held(&a.link);
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Agents, Tick::Look] {
             a.at(t, now);
         }
@@ -472,10 +463,6 @@ impl App {
                 a.open(What::Welcome(0), None, None);
             }
             a.remember_version();
-        }
-        stages::done("all");
-        if shell::active() {
-            util::thread("log", || crate::wrapper::note(&format!("bar: {}", stages::line())));
         }
         Ok(a)
     }
@@ -651,6 +638,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
+        power::WATCHED.store(bar && self.st.cfg.general.brightness, Relaxed);
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
         let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
@@ -806,8 +794,11 @@ impl App {
                     let (l,t,r,b) = screen.area(&self.st);
                     screen.drag_strip(&self.st, held && !self.game && (l..r).contains(&pt.0) && (t..b).contains(&pt.1));
                 }
-                let idle = !self.visible || self.game || util::idle_seconds() > 15;
-                self.after(Tick::DragStrip, if held { 75 } else if idle { 480 } else { 230 });
+                if held {
+                    self.after(Tick::DragStrip, 75);
+                } else {
+                    jobs::FOLLOWED.store(false, std::sync::atomic::Ordering::SeqCst);
+                }
             }
             Tick::DragActivate => {
                 match self.drag_target {
@@ -1331,14 +1322,20 @@ impl App {
             }
             Msg::Top(t) => {
                 st.top = t;
-                // Their pictures too.
-                for p in &st.top {
-                    st.icon(&p.exe);
+                // Their pictures too, for when the panel opens. An open one asks for those it shows.
+                if self.shown.panel.is_none() {
+                    for p in &st.top {
+                        st.icon(&p.exe);
+                    }
                 }
                 self.sort_top();
                 self.dirty |= topic::STATS;
             }
-            Msg::Stats(s) => {
+            Msg::Stats(s, top) => {
+                if let Some(t) = top {
+                    self.message(Msg::Top(t));
+                }
+                let st = &mut self.st;
                 st.cpu.push_back(s.cpu);
                 st.traffic.push_back((s.down as f32, s.up as f32));
                 while st.cpu.len() > 60 {
@@ -1352,6 +1349,7 @@ impl App {
             }
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
+            Msg::Held => self.tick(Tick::DragStrip),
             Msg::Taken(yes) => self.taken(yes),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
@@ -2778,7 +2776,6 @@ pub fn start(run: Run) -> Result<()> {
     // Animations need it for as long as the thread runs.
     let _queue =
         unsafe { CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })? };
-    stages::done("queue");
     // For dragging things onto the bar.
     unsafe { windows::Win32::System::Ole::OleInitialize(None)? };
     App::new(run)?.main_loop();

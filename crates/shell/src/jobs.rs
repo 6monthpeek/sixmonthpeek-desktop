@@ -37,7 +37,7 @@ pub enum Msg {
     Autostart(bool),
     Tray(os::tray::Event),
     Windows(os::wins::Change),
-    Stats(os::stats::Stats),
+    Stats(os::stats::Stats, Option<Vec<os::stats::Process>>),
     Top(Vec<os::stats::Process>),
     Release(crate::update::Answer),
     /// The new version is here and works, or what went wrong.
@@ -51,6 +51,8 @@ pub enum Msg {
     Copied(Copied),
     /// The pointer moves with something dragged out of the stash.
     Dragged,
+    /// A button of the mouse is held down.
+    Held,
     /// It has been let go; `true` when somebody took it.
     Taken(bool),
     Icon(String, Option<Pixels>),
@@ -215,6 +217,21 @@ pub struct StatsAsk {
     pub top: bool,
 }
 
+/// Whether the main thread follows a held button, until it is let go.
+pub static FOLLOWED: AtomicBool = AtomicBool::new(false);
+/// Tells when a button of the mouse is held: something may be on its way to the bar. A thread of its own, because one look
+/// costs next to nothing here, and waking the main thread four times a second for it was most of what it did at rest.
+pub fn held(link: &Link) {
+    let link = link.clone();
+    thread("held", move || loop {
+        std::thread::sleep(Duration::from_millis(if os::util::idle_seconds() > 15 { 480 } else { 230 }));
+        let down = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) < 0 };
+        if down && !FOLLOWED.swap(true, SeqCst) {
+            link.send(Msg::Held);
+        }
+    });
+}
+
 /// Measures the computer when asked.
 pub fn stats(link: &Link) -> Sender<StatsAsk> {
     let (tx, rx) = channel::<StatsAsk>();
@@ -226,10 +243,12 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
                 ask = StatsAsk { top: ask.top || next.top, ..next };
             }
             // The list first: a disk that has to wake up can hold up the rest for seconds.
-            if ask.top {
-                link.send(Msg::Top(s.top(6)));
+            let mut top = ask.top.then(|| s.top(6));
+            if let Some(t) = top.take_if(|_| ask.disks) {
+                link.send(Msg::Top(t));
             }
-            link.send(Msg::Stats(s.sample_requested(ask.disks, ask.disk_activity, ask.network)));
+            // Otherwise both at once, or the panel would be painted twice.
+            link.send(Msg::Stats(s.sample_requested(ask.disks, ask.disk_activity, ask.network), top));
         }
     });
     tx
@@ -273,7 +292,7 @@ pub fn keep_icons(ids: Vec<String>) {
                 return;
             }
             if crate::icons::keep(&id) {
-                std::thread::sleep(Duration::from_millis(10));
+                std::thread::sleep(Duration::from_millis(40));
             }
         }
         crate::icons::sweep();

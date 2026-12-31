@@ -522,47 +522,60 @@ fn is_fullscreen_window(class: &str, style: WINDOW_STYLE, zoomed: bool, r: RECT,
     r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Takes {
+    Yes,
+    No,
+    /// A plain window, which is ours if it has the right title: see `snip` in the shell.
+    Ours,
+    /// The frame of an app from the store. Which one it is only its title says.
+    Framed,
+}
+/// Does this window belong to a tool for screenshots? Asked again and again of the same few windows, and a window keeps its
+/// class and its process, so only the first time costs something.
+fn takes_screenshots(h: isize) -> Takes {
+    const TOOLS: [&str; 9] = ["screenclippinghost.exe", "snippingtool.exe", "capturepicker.exe", "sharex.exe", "greenshot.exe", "lightshot.exe", "flameshot.exe", "pixpin.exe", "snipaste.exe"];
+    const KEPT: usize = 16;
+    thread_local!(static KNOWN: std::cell::RefCell<std::collections::VecDeque<(isize, u32, Takes)>> = const { std::cell::RefCell::new(std::collections::VecDeque::new()) });
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd(h), Some(&mut pid)) };
+    if pid == 0 {
+        return Takes::No;
+    }
+    if let Some(is) = KNOWN.with_borrow(|k| k.iter().find(|x| (x.0, x.1) == (h, pid)).map(|x| x.2)) {
+        return is;
+    }
+    let cls = class(hwnd(h)).to_lowercase();
+    let is = if cls.contains("screenclipping") || cls.contains("snipper") || cls.contains("screensketch") {
+        Takes::Yes
+    } else {
+        let path = crate::util::process_path(pid).unwrap_or_default().to_lowercase();
+        match TOOLS.contains(&path.rsplit('\\').next().unwrap_or(&path)) {
+            true => Takes::Yes,
+            false if cls == "static" => Takes::Ours,
+            false if cls == "applicationframewindow" => Takes::Framed,
+            false => Takes::No,
+        }
+    };
+    KNOWN.with_borrow_mut(|k| {
+        k.truncate(KEPT - 1);
+        k.push_front((h, pid, is));
+    });
+    is
+}
+
 /// Is this window part of a screenshot or snipping overlay (which should not dismiss Start/Settings)?
 pub fn is_screenshot_tool(h: isize) -> bool {
-    if h == 0 {
-        return false;
-    }
-    let w = hwnd(h);
-    let cls = class(w).to_lowercase();
-    if cls.contains("screenclipping") || cls.contains("snipper") || cls.contains("screensketch") {
-        return true;
-    }
-    let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(w, Some(&mut pid)) };
-    if pid != 0 {
-        let path = crate::util::process_path(pid).unwrap_or_default().to_lowercase();
-        let name = path.rsplit('\\').next().unwrap_or(&path);
-        if matches!(
-            name,
-            "screenclippinghost.exe"
-                | "snippingtool.exe"
-                | "capturepicker.exe"
-                | "sharex.exe"
-                | "greenshot.exe"
-                | "lightshot.exe"
-                | "flameshot.exe"
-                | "pixpin.exe"
-                | "snipaste.exe"
-        ) {
-            return true;
+    h != 0
+        && match takes_screenshots(h) {
+            Takes::Yes => true,
+            Takes::No => false,
+            Takes::Ours => title(h) == "Smooth Screenshot",
+            Takes::Framed => {
+                let t = title(h).to_lowercase();
+                ["snipping", "wycinanie", "wycinek"].iter().any(|w| t.contains(w))
+            }
         }
-    }
-    // Ours: see `snip` in the shell.
-    if cls == "static" && title(h) == "Smooth Screenshot" {
-        return true;
-    }
-    if cls == "applicationframewindow" {
-        let t = title(h).to_lowercase();
-        if t.contains("snipping") || t.contains("wycinanie") || t.contains("wycinek") {
-            return true;
-        }
-    }
-    false
 }
 
 /// True when a screenshot hotkey (PrintScreen or Win+Shift+S) was just triggered or a snipping overlay is foreground.
