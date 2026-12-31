@@ -66,6 +66,8 @@ pub enum Ev {
     Ending,
     /// Another instance was started with this request.
     Call(Call),
+    /// An agent says how it stands (`told.rs`).
+    Said(String),
     /// A key the helper heard over a program that runs as administrator.
     Above(smooth_platform::keys::Key),
     /// Files or text dragged over a window; `None` when it leaves.
@@ -290,6 +292,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 WTS_SESSION_UNLOCK => push(Ev::Visible(true)),
                 _ => {}
             },
+            WM_COPYDATA => {
+                // Whoever says it waits for the answer, so it is only put away here.
+                let said = smooth_platform::told::read(l, smooth_core::told::LARGEST).map(|s| push(Ev::Said(s)));
+                return LRESULT(said.is_some() as isize);
+            }
             WM_QUERYENDSESSION => {
                 push(Ev::Ending);
                 return LRESULT(1);
@@ -321,7 +328,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
 }
 
 pub const CLASS: PCWSTR = w!("SixmonthpeekShell");
-const HOST: PCWSTR = w!("SixmonthpeekShellHost");
+pub const HOST: PCWSTR = w!("SixmonthpeekShellHost");
 
 const FROST: PCWSTR = w!("SmoothPanelFrost");
 /// `x, y, w, h`

@@ -3,7 +3,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
-use smooth_core::agents::Phase;
+use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{BatteryLook, DiskShows, Edge, Island};
 use smooth_core::date::{countdown, minutes, Date};
@@ -238,8 +238,10 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Pill => Some(match st.pill() {
             Pill::Toast => {
                 let t = st.toast.as_ref()?;
+                // Some have nothing but their name for a title.
+                let who = if t.note.app == t.note.title { String::new() } else { format!("{}: ", t.note.app) };
                 (
-                    format!("{}: {}. {}", t.note.app, t.note.title, t.note.body),
+                    format!("{who}{}. {}", t.note.title, t.note.body),
                     match &t.to {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
@@ -249,7 +251,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
-                _ => ("T3 Code".into(), st.t3().map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
+                ref all => (several(all), st.app_of(all).map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
@@ -767,6 +769,11 @@ fn mark(r: Rect, edge: Edge, len: f32) -> Rect {
 }
 
 /// What an agent is up to.
+/// They all wait, or none of them does.
+fn several(agents: &[&Agent]) -> String {
+    let n = agents.len() as u64;
+    if agents.first().is_some_and(|a| a.phase.waits()) { plural(n, "agent waits for you", "agents wait for you") } else { plural(n, "agent at work", "agents at work") }
+}
 pub fn doing(p: Phase) -> &'static str {
     match p {
         Phase::Question => tr("Waiting for your answer"),
@@ -830,17 +837,13 @@ fn pill(f: &mut Flow, st: &State) {
             let Some(a) = list.first() else { return };
             let waits = a.phase.waits();
             f.gap(11.0);
-            f.add(26.0, |ui, r| match st.t3() {
+            f.add(26.0, |ui, r| match st.app_of(&list) {
                 Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
                 None => ui.p.icon_mid(g::CODE, r, 16.0, c.dim),
             });
             f.gap(10.0);
-            let n = list.len() as u64;
-            let title = match n {
-                1 => a.title.clone(),
-                _ if waits => plural(n, "agent waits for you", "agents wait for you"),
-                _ => plural(n, "agent at work", "agents at work"),
-            };
+            let n = list.len();
+            let title = if n == 1 { a.title.clone() } else { several(&list) };
             let w = f.sh.measure(&title, 13.0, 600, None).0.ceil() + 2.0;
             f.add(w.clamp(60.0, 230.0), |ui, r| {
                 if n > 1 {
@@ -913,13 +916,14 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(8.0);
         }
         Pill::Toast => {
-            let Some(Toast { note: n, .. }) = &st.toast else { return };
+            let Some(Toast { note: n, to, .. }) = &st.toast else { return };
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
                 None if n.app == smooth_core::APP => super::welcome::drops(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon_mid(g::BELL, r, 20.0, c.dim),
+                // One in a terminal has no picture.
+                None => ui.p.icon_mid(if matches!(to, To::Thread(_)) { g::CODE } else { g::BELL }, r, 20.0, c.dim),
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
@@ -1012,7 +1016,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             let list = st.busy_agents();
             let waits = list.first().is_some_and(|a| a.phase.waits());
             f.gap(10.0);
-            f.add(26.0, |ui, r| match st.t3() {
+            f.add(26.0, |ui, r| match st.app_of(&list) {
                 Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
                 None => ui.p.icon_mid(g::CODE, r, 16.0, c.dim),
             });
@@ -1171,6 +1175,52 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let st = State::new(Default::default(), look);
         assert!(matches!(whole(&st, Island::ShowDesktop), Some((_, Act::ShowDesktop))));
+    }
+
+    #[test]
+    fn agents_in_the_pill_are_called_by_their_name() {
+        use super::*;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let app = |name: &str| smooth_platform::apps::App { id: name.to_lowercase(), name: name.into(), ..Default::default() };
+        st.apps = vec![app("T3 Code"), app("Hermes")];
+        st.cfg.alerts.agents = smooth_core::config::Agents::All;
+        st.cfg.alerts.in_pill = true;
+        let agent = |id: &str, title: &str, phase| smooth_core::agents::Agent { id: id.into(), title: title.into(), project: String::new(), run: String::new(), phase };
+        let mut says = |all: Vec<smooth_core::agents::Agent>| {
+            st.agents = Some(all);
+            let Some((name, act)) = whole(&st, Island::Pill) else { panic!() };
+            let to = match act {
+                Act::App(id) | Act::Agent(id) => id,
+                _ => "home".into(),
+            };
+            (name, to)
+        };
+        let (thread, hermes, claude) = (|p| agent("0b1c", "Dark theme", p), |p| agent("hermes:1", "Hermes Agent", p), |p| agent("claude-code:1", "Claude Code", p));
+        assert_eq!(says(vec![hermes(Phase::Approval)]), (format!("Hermes Agent: {}", super::doing(Phase::Approval)), "hermes:1".into()));
+        // Several are counted, and a click leads to the app of the first one that has any.
+        assert_eq!(says(vec![thread(Phase::Working), hermes(Phase::Working)]), ("2 agents at work".into(), "t3 code".into()));
+        assert_eq!(says(vec![claude(Phase::Question), hermes(Phase::Approval), thread(Phase::Working)]), ("2 agents wait for you".into(), "hermes".into()));
+        assert_eq!(says(vec![claude(Phase::Working), claude(Phase::Working)]), ("2 agents at work".into(), "home".into()));
+        // Music plays on without anybody. An agent that waits does nothing before it has an answer.
+        st.track = Some(smooth_platform::media::Track {
+            app: String::new(),
+            title: "Song".into(),
+            artist: String::new(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 60.0,
+            at: std::time::Instant::now(),
+            can_next: false,
+            can_prev: false,
+            can_seek: false,
+            sources: 1,
+        });
+        for (agents, pill) in [(vec![claude(Phase::Working)], Pill::Media), (vec![claude(Phase::Working), hermes(Phase::Question)], Pill::Agents), (vec![], Pill::Media)] {
+            st.agents = Some(agents);
+            assert!(st.pill() == pill && st.pill_rest() == pill, "{:?}", st.agents);
+        }
     }
 
     #[test]

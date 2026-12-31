@@ -18,11 +18,15 @@ one place for the tools you already like and the AI agents that work for you.
 - [File Pilot](https://filepilot.tech) as the file manager and [RustWTM](https://github.com/RustWTM/RustWTM) as the task manager. They are found when you have them
   and offered when you do not. Neither is bundled, so each keeps getting its own updates from its own makers. The built-in ones step in when one is missing.
 
+- Your agents on the bar: [Hermes Agent](https://hermes-agent.nousresearch.com/docs), Claude Code and Codex, beside T3 Code. The pill says who is at work, who waits for you and who is done,
+  and a click leads to the session or its window. *Settings, Notifications, Agents* connects them, with one click each. That adds a small plugin, which tells only how a session stands and
+  never what it is about, and nothing of it leaves the computer.
+
 ## Planned
 
 In this order:
 
-1. [Hermes Agent](https://hermes-agent.nousresearch.com/docs) on the bar: which agent is working, which one is waiting for you, which one is done.
+1. A panel with all agents: since when, with how many helpers, and what stopped them.
 2. A dock at the bottom while the bar stays at the top.
 3. A page where you arrange all of it by dragging, on a picture of your screen.
 
@@ -42,8 +46,8 @@ taskbar, and `--quit` gives everything back at once. If the taskbar should ever 
 
 ## Türkçe
 
-Windows 11 için masaüstü kabuğu. Smooth Desktop'ın üzerine kuruludur. Hedef: File Pilot, RustWTM ve Hermes Agent'ı tek bir masaüstünde buluşturmak, üst bar
-kalırken alta ayrı bir dock eklemek. Henüz yayınlanmış sürüm yok, kaynaktan derlenir.
+Windows 11 için masaüstü kabuğu. Smooth Desktop'ın üzerine kuruludur. Klasörler File Pilot'ta, görevler RustWTM'de açılır; Hermes Agent, Claude Code ve Codex'in
+durumu barda görünür. Sırada ajan paneli ve üst bar kalırken alta ayrı bir dock var. Henüz yayınlanmış sürüm yok, kaynaktan derlenir.
 
 ## Licence and thanks
 

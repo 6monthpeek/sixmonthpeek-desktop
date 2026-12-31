@@ -1,0 +1,16 @@
+name: sixmonthpeek-desktop
+version: 1.0.0
+description: Tells Sixmonthpeek Desktop which sessions are at work, wait for you or are done. Never what they are about.
+author: 6monthpeek
+homepage: https://github.com/6monthpeek/sixmonthpeek-desktop
+license: GPL-3.0-only
+requires_hermes: ">=1.1.0"
+provides_hooks:
+  - on_human_input_request
+  - on_human_input_resolved
+  - on_session_end
+  - on_session_finalize
+  - on_stream_start
+  - post_compaction
+  - subagent_start
+  - subagent_stop

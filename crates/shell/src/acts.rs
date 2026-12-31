@@ -288,7 +288,14 @@ impl App {
                     self.st.toast = None;
                     self.dirty |= topic::NOTES;
                 }
-                if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
+                if crate::told::source(&id).is_some() {
+                    if let Some(w) = self.st.known.window(&id).filter(|w| wins::exists(*w)) {
+                        self.close(false);
+                        self.raise(w);
+                    } else if let Some(link) = self.st.known.link(&id).filter(|_| crate::told::home(&id, &self.st.apps).1.is_some()) {
+                        self.act(Act::Url(link), at);
+                    }
+                } else if let Some(link) = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::link(&r, &id)) {
                     self.act(Act::Url(link), at);
                 }
             }
@@ -548,6 +555,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::Guest(what) => self.guest(what, at),
+            Act::Agents(what) => self.connect(what),
             Act::OwnZip(on) => {
                 crate::parts::set_own_zip(on);
                 self.st.own_zip = crate::parts::own_zip();

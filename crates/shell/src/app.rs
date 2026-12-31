@@ -62,6 +62,8 @@ pub enum Tick {
     Stats,
     /// Something the pill shows has run out.
     Pill,
+    /// An agent has not been heard of for long.
+    Told,
     Windows,
     /// Is anything covering a screen?
     Look,
@@ -335,6 +337,7 @@ impl App {
             }
             keys::HOST.store(host, Relaxed);
             crate::gentle::start();
+            crate::connect::refresh();
             util::after_go(crate::install::keys_run);
         }
         st.autostart = crate::install::autostart();
@@ -766,6 +769,7 @@ impl App {
             Tick::Front => self.activated(),
             Tick::Windows => {
                 self.windows();
+                self.agents_closed();
                 self.look_around();
             }
             Tick::Passing => {
@@ -890,10 +894,13 @@ impl App {
                     self.agents_at = now;
                     jobs::agents(&self.link);
                 }
-                self.after(Tick::Agents, 2000);
+                // Those that speak for themselves may have done so while nobody wanted to know.
+                self.tell_agents();
+                // Where there is no T3 Code, it does not come from one moment to the next.
+                self.after(Tick::Agents, if self.agents_at.is_some() { 2000 } else { 60_000 });
             }
             Tick::Agents => {
-                (self.agents_at, self.st.agents) = (None, None);
+                (self.agents_at, self.st.agents, self.st.known.t3) = (None, None, None);
                 self.dirty |= topic::APPS | topic::PILL;
             }
             Tick::Update => {
@@ -903,6 +910,7 @@ impl App {
                     self.after(Tick::Update, LOOK);
                 }
             }
+            Tick::Told => self.tell_agents(),
             Tick::Swap => self.swap_when_away(),
             Tick::Clean => {
                 let failed = !self.memory.failed.is_empty();
@@ -1071,6 +1079,7 @@ impl App {
                 self.screen_time();
                 self.save();
             }
+            Ev::Said(s) => self.heard(&s),
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Drive(letter) => self.say(tr("A drive is ready"), &format!("{letter}:\\")),
             Ev::Above(k) => {
@@ -1200,6 +1209,7 @@ impl App {
             self.st.active = h;
             self.st.attention.remove(&h);
             self.dirty |= topic::APPS;
+            self.agents_seen(h);
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
     }
@@ -1402,6 +1412,7 @@ impl App {
                 }
             }
             Msg::Guests(n) => self.guest_news(n),
+            Msg::Connect(n) => self.connect_news(n),
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
@@ -1470,10 +1481,10 @@ impl App {
                 self.dirty |= topic::GITHUB;
             }
             Msg::Agents(now) => {
-                if now != st.agents {
-                    self.agents(now);
-                }
+                st.known.t3 = now;
+                self.tell_agents();
             }
+            Msg::AgentsLeft(pid) => self.agents_left(pid),
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
@@ -2262,6 +2273,7 @@ impl App {
                 self.st.autostart = crate::install::autostart();
                 self.st.own_zip = crate::parts::own_zip();
                 self.find_guests();
+                crate::connect::look_again(&self.link);
             }
             _ => {}
         }
@@ -2392,6 +2404,10 @@ impl App {
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
         }
+        // Others have messages of their own as well, and about more than we know.
+        if self.st.known.just_told(&self.st.sender(&n)) {
+            return;
+        }
         let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
@@ -2514,23 +2530,25 @@ impl App {
             }
         }
     }
-    /// Agents have moved on. What matters most is told, unless the user is looking at T3 Code anyway.
-    fn agents(&mut self, now: Option<Vec<Agent>>) {
+    /// Agents have moved on. What matters most is told, unless the user is looking at their app anyway.
+    pub(crate) fn agents(&mut self, now: Option<Vec<Agent>>) {
         let was = std::mem::replace(&mut self.st.agents, now);
         self.dirty |= topic::APPS | topic::PILL;
         let (Some(was), Some(now)) = (was, &self.st.agents) else { return };
         let mut news = smooth_core::agents::news(&was, now);
         news.retain(|a| a.phase.wanted(self.st.cfg.alerts.agents));
         let Some(a) = news.into_iter().max_by_key(|a| (a.phase.waits(), a.phase == Phase::Failed)).cloned() else { return };
-        let app = self.st.t3().map_or(String::new(), |a| a.id.clone());
-        let looking = !app.is_empty() && self.st.owner.get(&self.st.active) == Some(&app);
+        let (name, app) = crate::told::home(&a.id, &self.st.apps);
+        let app = app.map_or(String::new(), |a| a.id.clone());
+        let looking = !app.is_empty() && self.st.owner.get(&self.st.active) == Some(&app) || self.st.known.window(&a.id) == Some(self.st.active);
         if looking || self.quiet() {
             return;
         }
         let body = [crate::views::bar::doing(a.phase), a.project.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ");
         self.say(&a.title, &body);
+        self.st.known.said = Some((app.clone(), Instant::now()));
         if let Some(t) = &mut self.st.toast {
-            (t.note.app, t.note.aumid, t.to) = ("T3 Code".into(), app, To::Thread(a.id));
+            (t.note.app, t.note.aumid, t.to) = (name.into(), app, To::Thread(a.id));
         }
     }
     fn timer_done(&mut self) {

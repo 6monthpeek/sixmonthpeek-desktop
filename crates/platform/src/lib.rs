@@ -23,6 +23,7 @@ pub mod stats;
 pub mod task;
 pub mod taskbar;
 pub mod touchpad;
+pub mod told;
 pub mod tray;
 pub mod util;
 pub mod wallpaper;

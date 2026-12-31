@@ -219,6 +219,34 @@ is shown instead.
 The same text can say where a click leads. An address that anybody can open is opened; what only the sender understands is not guessed at, and the app
 comes forward instead. A message never puts a window away, as a click on the icon does.
 
+## Agents that tell
+
+T3 Code has a database to look into. Hermes Agent, Claude Code and Codex are asked to tell, each through its own system of plugins, and all of them say the same few things: who, which session,
+how it stands (`idle`, `working`, `question`, `approval`, `done`, `failed`, `over`), the turn, the model, the class of an error, the process, the window and the file it writes into. What was
+asked, answered or run is in many of their events, and is dropped by whoever reads the event first. `core/told.rs` translates and keeps the list, `core/connect.rs` has the files for each
+program, `shell/connect.rs` hands them over. It is in memory and nowhere else.
+
+- **The way.** A `WM_COPYDATA` to the window of the bar. Hermes sends it from a thread of its own (`integrations/hermes`). The others start `--agent <who>`, which reads the event, sends one
+  message and ends, in about 20 ms. Where no bar runs, nothing happens. No agent ever waits for this, or hears that something went wrong.
+- **Connecting** is a click, and their own programs do it: `hermes plugins enable`, `claude plugin install`, `codex plugin add`. Nobody else writes into their settings. *Disconnect* takes it
+  back, and so does removing this program. What runs already may still have the plugin in memory: that of Hermes falls silent when its files are gone, and the bar listens to none of them any more.
+- **Hermes** has a home for every profile, so each gets the plugin. A profile that is new gets it at the next start, one where somebody has thrown it out does not. Only events that watch are
+  used, never one that decides: a fault there would stop the turn. Reviews that Hermes starts by itself, and helpers, go by the name of the session too and are left out.
+- **Claude Code** takes none of the hooks when there is one it does not know, so the list follows its version. The oldest that was tried is 2.1.220.
+- **Codex** hands a hook to `cmd` or to PowerShell, and only `cmd --% /d /c …` is read alike by both. PowerShell takes a second to start, so there is no hook after every tool. Codex asks once
+  whether the hooks may run. Its answer stays in its settings when the plugin is gone. The oldest that was tried is 0.172.0.
+
+Some things nobody tells:
+
+- *That a permission was given.* The command may then run for an hour. When the window comes to the front somebody has seen the question, and it is not said any longer that the agent waits.
+- *That a turn was stopped.* Claude Code tells it since 2.1.335, Codex does not tell of a limit. Who is at work writes into the file of the session, so every six minutes without a word the bar
+  looks how large that is, without opening it. The same size twice, and it is not at work any more. The time of the last change would not do: Codex keeps the file open, and Windows does not
+  move the time before it is closed.
+- *Which window.* For a process at a console Windows knows the window, or the terminal around it. One process of Codex works for all of its windows. When somebody has just typed into one of
+  several, it is that one, and otherwise the bar does not guess. In a terminal with several tabs it is the window, not the tab.
+
+A click leads to that window, for Hermes to the session (`hermes://open/<session>?profile=<name>`). An app that sends its own message about the same thing is not repeated for five seconds.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its

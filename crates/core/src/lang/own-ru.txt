@@ -19,3 +19,6 @@ File manager = Файловый менеджер
 Built-in = Встроенный
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Для Ctrl+Alt+Del включите то же самое в настройках {}.
 Not now = Не сейчас
+Update {} and try again = Обновите {} и повторите попытку
+Works with {}. Connecting adds a small plugin, which tells only how a session stands and never what it is about. = Работает с {}. При подключении добавляется небольшой плагин, который сообщает только состояние сеанса, но не его содержание.
+Choose “Trust all” when it asks = На запрос выберите «Trust all»

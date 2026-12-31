@@ -256,6 +256,7 @@ pub fn uninstall() -> Done {
     call(Call::Quit);
     std::thread::sleep(Duration::from_millis(1500));
     crate::parts::give_folders();
+    crate::connect::leave_all();
     taskbar::restore();
     set_autostart(false)?;
     if crate::permanent::taken() {

@@ -5,6 +5,7 @@ pub mod bubble;
 pub mod calc;
 pub mod codes;
 pub mod config;
+pub mod connect;
 pub mod date;
 pub mod edit;
 pub mod feeds;
@@ -24,6 +25,7 @@ pub mod stash;
 pub mod store;
 pub mod tasks;
 pub mod toast;
+pub mod told;
 pub mod tray_menu;
 
 pub use smooth_shapes::{color, geom, rect, Rect};

@@ -266,6 +266,7 @@ pub enum Act {
     PermanentLater,
     Space(crate::parts::Space),
     Guest(crate::guests::Do),
+    Agents(crate::connect::Do),
     /// Archives open in the built-in file manager, or in the program Windows has for them.
     OwnZip(bool),
     /// Ends what runs in the background for nothing.
@@ -421,6 +422,7 @@ pub struct State {
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
+    pub known: crate::told::Known,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub brightness_hint: Option<f32>,
@@ -480,6 +482,8 @@ pub struct State {
     pub permanent: Permanent,
     pub own_zip: bool,
     pub guests: [crate::guests::Seen; 2],
+    /// The agents of `connect::ALL`.
+    pub links: [crate::connect::Seen; 3],
     /// Cleaning up (`None`), or the memory that gave.
     pub freed: Option<Option<u64>>,
     pub update: crate::update::Stage,
@@ -534,6 +538,7 @@ impl State {
             active: 0,
             attention: Default::default(),
             agents: None,
+            known: Default::default(),
             tasks: vec![],
             order: vec![],
             taskbar_pins: vec![],
@@ -607,6 +612,7 @@ impl State {
             permanent: Permanent::default(),
             own_zip: true,
             guests: Default::default(),
+            links: Default::default(),
             freed: None,
             update: Default::default(),
         }
@@ -770,6 +776,9 @@ impl State {
     fn lasting(&self) -> Pill {
         if self.timer.is_some() {
             Pill::Timer
+        } else if self.busy_agents().first().is_some_and(|a| a.phase.waits()) {
+            // Music plays on by itself. This does not go on before somebody has answered.
+            Pill::Agents
         } else if self.cfg.home.media_pill && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
@@ -796,9 +805,13 @@ impl State {
             waiting
         }
     }
+    /// The app of the first of them that has one.
+    pub fn app_of(&self, agents: &[&Agent]) -> Option<&os::apps::App> {
+        agents.iter().find_map(|a| crate::told::home(&a.id, &self.apps).1)
+    }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.agents.iter().flatten().filter(|a| a.phase.waits()).any(|a| self.known.window(&a.id).is_some_and(|w| t.windows.contains(&w)) || crate::told::home(&a.id, &self.apps).1.is_some_and(|app| app.id == t.id))
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

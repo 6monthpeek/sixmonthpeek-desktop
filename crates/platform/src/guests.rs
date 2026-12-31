@@ -157,7 +157,7 @@ mod tests {
         let set = |sub: &str, name: &str, value: &str| util::reg_set_text(HKEY_CURRENT_USER, &format!(r"{key}\{sub}"), name, value).unwrap();
         let all = || file_pilot(&[HKEY_CURRENT_USER], &uninstall, &classes).into_iter().map(|(p, w)| (p.to_string_lossy().into_owned(), w)).collect::<Vec<_>>();
         let usual = (format!(r"{}\Voidstar\FilePilot\FPilot.exe", std::env::var("LOCALAPPDATA").unwrap()), false);
-        assert_eq!(all(), [usual.clone()], "nobody has said anything");
+        assert_eq!(all(), std::slice::from_ref(&usual), "nobody has said anything");
 
         set(r"Uninstall\Voidstar.FilePilot_Microsoft.Winget.Source_8wekyb3d8bbwe", "TargetFullPath", r"C:\W\FPilot.exe");
         set(r"Uninstall\Voidstar.FilePilotTools_x", "TargetFullPath", r"C:\Other\FPilot.exe");

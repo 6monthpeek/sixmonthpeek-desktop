@@ -3,6 +3,7 @@ mod acts;
 mod app;
 mod autostart;
 mod clips;
+mod connect;
 mod drop;
 mod gentle;
 mod goals;
@@ -28,6 +29,7 @@ mod snip;
 mod state;
 mod surface;
 mod take;
+mod told;
 mod tools;
 mod ui;
 mod uia;
@@ -48,6 +50,8 @@ const HELP: &str = "sixmonthpeek-desktop [option]
   --tasks       the task manager
   --open-files [path], --open-tasks
                 the same in File Pilot and RustWTM, if they are here and chosen in the settings
+  --agent <claude-code|codex> [json]
+                tells the bar how an agent stands: what its hook says, given here or as input
   --quit        end the running copy
   --restore     bring the Windows taskbar and Explorer's folders back
   --install     copy to your programs, with a shortcut
@@ -91,6 +95,7 @@ fn main() {
         return parts::be(part);
     }
     match first {
+        told::FLAG => return told::say(&args[1..]),
         parts::OPEN_FILES => return guests::asked(&args[1..]),
         parts::OPEN_TASKS => {
             guests::load();

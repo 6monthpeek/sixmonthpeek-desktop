@@ -53,6 +53,11 @@ pub fn run(args: &[String]) -> Result<()> {
             let here = |version, newer| crate::guests::Seen { here: true, version: Some(version), newer, ..Default::default() };
             st.guests = [here(Version(0, 7, 0), Some(Version(0, 8, 5))), here(Version(0, 47, 0), None)];
         }
+        if has("agents-here") {
+            use crate::connect::{Seen, Stage};
+            let seen = |on, asks| Seen { here: true, on, asks, stage: Stage::Idle };
+            st.links = [seen(true, false), seen(false, false), seen(true, true)];
+        }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
@@ -306,10 +311,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 if mode != "music" {
                     st.track = None;
                 }
+                if matches!(mode, "agent" | "agents" | "hermes") {
+                    // What comes next goes before them.
+                    st.events.clear();
+                }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
+                    "hermes" => {
+                        st.apps.push(smooth_platform::apps::App { id: "NousResearch.HermesBundled_e60prshbsznhj!HermesBundled".into(), name: "Hermes Agent".into(), ..Default::default() });
+                        st.agents = Some(vec![Agent { id: "hermes:1".into(), ..agent("Hermes Agent", Phase::Approval) }]);
+                    }
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
                     "code" => {}
                     "volume" => st.volume_until = Some(soon),

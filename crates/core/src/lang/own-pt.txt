@@ -19,3 +19,6 @@ File manager = Gerenciador de arquivos
 Built-in = Integrado
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Para Ctrl+Alt+Del, ative o mesmo nas configurações do {}.
 Not now = Agora não
+Update {} and try again = Atualize o {} e tente novamente
+Works with {}. Connecting adds a small plugin, which tells only how a session stands and never what it is about. = Funciona com {}. Ao conectar, é adicionado um pequeno plugin que só diz como está uma sessão, nunca sobre o que ela é.
+Choose “Trust all” when it asks = Escolha “Trust all” quando perguntar

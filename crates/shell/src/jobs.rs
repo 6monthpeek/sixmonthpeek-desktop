@@ -44,6 +44,10 @@ pub enum Msg {
     Fetched(Result<smooth_core::release::Version, String>),
     /// It has taken the place of this one, which can end.
     Swapped(Result<(), String>),
+    /// This process has ended, and the agents in it.
+    AgentsLeft(u32),
+    /// Of the agents that can be connected.
+    Connect(crate::connect::News),
     /// Of File Pilot and RustWTM.
     Guests(crate::guests::News),
     /// Permanent mode was switched, or not.
