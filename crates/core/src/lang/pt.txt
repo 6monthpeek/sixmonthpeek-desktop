@@ -676,3 +676,6 @@ Your pins, folders, name, places and accounts stay = Os itens fixados, pastas, n
 Restore = Restaurar
 Click again to restore = Clique novamente para restaurar
 Highlight icons while pointing = Destacar ícones ao apontar
+Start opens = Iniciar abre
+From the pill = A partir da pílula
+From its button = A partir do seu botão

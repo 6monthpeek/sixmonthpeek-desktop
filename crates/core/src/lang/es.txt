@@ -675,3 +675,6 @@ Your pins, folders, name, places and accounts stay = Se conservan los anclajes, 
 Restore = Restaurar
 Click again to restore = Haz clic otra vez para restaurar
 Highlight icons while pointing = Resaltar iconos al señalar
+Start opens = Inicio se abre
+From the pill = Desde la píldora
+From its button = Desde su botón

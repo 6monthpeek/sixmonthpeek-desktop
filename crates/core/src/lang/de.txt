@@ -673,3 +673,6 @@ Your pins, folders, name, places and accounts stay = Angeheftete Apps, Ordner, N
 Restore = Wiederherstellen
 Click again to restore = Zum Wiederherstellen erneut klicken
 Highlight icons while pointing = Symbole beim Zeigen hervorheben
+Start opens = Start öffnet sich
+From the pill = Aus der Pille
+From its button = Aus seiner Schaltfläche

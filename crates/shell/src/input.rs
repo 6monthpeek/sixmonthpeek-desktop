@@ -1747,7 +1747,7 @@ impl App {
 
     // Dragging from other programs.
 
-    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>) {
+    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>, app: bool) {
         let Some(n) = self.index(h) else { return };
         match at {
             Some((sx, sy)) => {
@@ -1763,6 +1763,9 @@ impl App {
                     if !matches!(slot, Slot::Bar(_)) { return None; }
                     let (spot, _) = screen.spot(slot, place?)?;
                     match &spot.act {
+                        // A program is to go beside it, and not to be opened with it.
+                        Act::App(_) if app => None,
+                        Act::Toggle(What::Start) if app => Some(DragTarget::Start(screen.m.id)),
                         Act::App(id) => self.windows_of(id, screen.m.id).first().copied().map(DragTarget::Window),
                         Act::ShowDesktop => Some(DragTarget::Desktop(screen.m.id)),
                         _ => None,
@@ -1794,12 +1797,77 @@ impl App {
         self.drag_target = None;
         self.cancel(Tick::DragActivate);
         if desktop { return; }
+        let to = self.pins_at();
+        let (apps, files): (Vec<String>, Vec<String>) = files.into_iter().partition(|f| to.is_some() && smooth_platform::apps::may_start(f));
+        if let Some(to) = to.filter(|_| !apps.is_empty()) {
+            // Reading a shortcut can take a moment, on a network.
+            let link = self.link.clone();
+            util::thread("pins", move || {
+                let (mut pins, mut others) = (vec![], vec![]);
+                for f in apps {
+                    match smooth_platform::apps::to_pin(&f) {
+                        Some(s) => pins.push(s),
+                        None => others.push(f),
+                    }
+                }
+                link.send(crate::jobs::Msg::Pinned(pins, to, others));
+            });
+        }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
             self.keep(StashKind::Text(t));
         }
         self.after(Tick::Unhover, 1200);
+    }
+    /// Where a program is pinned that is dropped at the pointer.
+    fn pins_at(&self) -> Option<crate::jobs::PinTo> {
+        use crate::jobs::PinTo;
+        let (sx, sy) = self.last;
+        let s = self.screens.iter().find(|s| s.m.id == util::monitor_at(sx, sy))?;
+        let (x, y) = s.desktop_point(sx, sy);
+        let (slot, place) = s.hit(x, y)?;
+        let on = s.surface(slot)?;
+        match &on.what {
+            What::Start | What::StartFolder(_) => Some(PinTo::Start),
+            What::Island(Island::Apps) => {
+                if place.and_then(|p| s.spot(slot, p)).is_some_and(|p| matches!(p.0.act, Act::Toggle(What::Start))) {
+                    return Some(PinTo::Start);
+                }
+                let (edge, along) = (s.edge, s.along(sx, sy));
+                let next = on.page.out.spots.iter().filter_map(|p| match &p.act {
+                    Act::App(id) => Some((edge.turn(p.r.offset(on.rect.x, on.rect.y).center_point()).0, id)),
+                    _ => None,
+                });
+                Some(PinTo::Bar(next.filter(|n| n.0 > along).min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| n.1.clone())))
+            }
+            _ => None,
+        }
+    }
+    /// Pin what was dropped.
+    pub fn pin_dropped(&mut self, ids: Vec<String>, to: crate::jobs::PinTo) {
+        use crate::jobs::PinTo;
+        use smooth_core::tasks::put_pin;
+        if ids.is_empty() {
+            return;
+        }
+        match to {
+            PinTo::Start => self.arrange(|p| ids.iter().for_each(|id| p.set_pin(id, true))),
+            PinTo::Bar(next) => {
+                let mut pins = self.st.pins().to_vec();
+                for id in &ids {
+                    put_pin(&mut self.st.order, id, next.as_deref());
+                    // The next one may only be running. Then it goes before the pin that follows.
+                    let after = next.as_ref().and_then(|n| self.st.order.iter().skip_while(|o| *o != n).find(|o| pins.contains(o)).cloned());
+                    put_pin(&mut pins, id, after.as_deref());
+                }
+                self.set(|c| {
+                    c.bar.pins = Some(pins);
+                    c.bar.hidden_apps.retain(|h| !ids.contains(h));
+                });
+                self.windows();
+            }
+        }
     }
     /// Asked for by a screen reader.
     pub fn asked(&mut self, h: isize, id: usize, what: Ask) {

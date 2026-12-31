@@ -409,10 +409,12 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
         }
         at += n;
     }
+    shortcut(&unsafe { SHCreateItemFromIDList::<IShellItem2>(list.as_ptr() as *const ITEMIDLIST) }.ok()?)
+}
+fn shortcut(i: &IShellItem2) -> Option<Shortcut> {
     unsafe {
-        let i: IShellItem2 = SHCreateItemFromIDList(list.as_ptr() as *const ITEMIDLIST).ok()?;
-        let target = prop(&i, &PKEY_Link_TargetParsingPath);
-        let mut id = prop(&i, &PKEY_AppUserModel_ID);
+        let target = prop(i, &PKEY_Link_TargetParsingPath);
+        let mut id = prop(i, &PKEY_AppUserModel_ID);
         if id.is_empty() {
             id = target.clone();
         }
@@ -420,9 +422,48 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
         if id.is_empty() {
             id = file.clone();
         }
-        let plain = prop(&i, &PKEY_Link_Arguments).is_empty();
+        let plain = prop(i, &PKEY_Link_Arguments).is_empty();
         (!id.is_empty()).then_some(Shortcut { id, program: if plain { target } else { String::new() }, file })
     }
+}
+
+/// The ending of a file, in small letters.
+fn ending(path: &str) -> String {
+    Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+/// May this file be a program or a shortcut to one? Tells by its name alone.
+pub fn may_start(path: &str) -> bool {
+    matches!(ending(path).as_str(), "exe" | "lnk" | "url" | "appref-ms")
+}
+/// What to pin for a file that somebody drops, if it is a program, a shortcut to one or a game. Shortcuts to folders,
+/// documents and web pages are not.
+pub fn to_pin(path: &str) -> Option<Shortcut> {
+    let itself = |program: &str| Some(Shortcut { id: path.into(), program: program.into(), file: path.into() });
+    match ending(path).as_str() {
+        "exe" => itself(path),
+        "appref-ms" => itself(""),
+        "url" => {
+            let text = std::fs::read(path).ok()?;
+            let to = address(&String::from_utf8_lossy(&text))?;
+            match to.split_once(':')?.0.to_lowercase().as_str() {
+                "steam" if to.starts_with(STEAM) => Some(Shortcut { id: to, ..Default::default() }),
+                "http" | "https" | "file" | "ftp" => None,
+                _ => itself(""),
+            }
+        }
+        "lnk" => {
+            let s = shortcut(&unsafe { SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(path), None) }.ok()?)?;
+            let program = |p: &str| matches!(ending(p).as_str(), "exe" | "com" | "bat" | "cmd" | "msc");
+            // With arguments there is no program in it, and without a path the app is known by its name.
+            let target = if s.program.is_empty() && s.id.contains(":\\") { &s.id } else { &s.program };
+            (target.is_empty() || !target.contains(":\\") || program(target)).then_some(s)
+        }
+        _ => None,
+    }
+}
+/// Where an internet shortcut leads.
+fn address(text: &str) -> Option<String> {
+    text.lines().find_map(|l| l.trim().strip_prefix("URL=")).map(str::to_string)
 }
 
 /// Recently used documents, newest first: name and full path.

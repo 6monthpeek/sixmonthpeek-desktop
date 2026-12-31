@@ -673,3 +673,6 @@ Your pins, folders, name, places and accounts stay = A rögzített alkalmazások
 Restore = Visszaállítás
 Click again to restore = Kattintson újra a visszaállításhoz
 Highlight icons while pointing = Ikonok kiemelése rámutatáskor
+Start opens = A Start megnyílik
+From the pill = A pirulából
+From its button = A saját gombjából

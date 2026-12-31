@@ -675,3 +675,6 @@ Your pins, folders, name, places and accounts stay = Sabitlenenler, klasörler, 
 Restore = Geri yükle
 Click again to restore = Geri yüklemek için yeniden tıklayın
 Highlight icons while pointing = Üzerine gelinen simgeleri vurgula
+Start opens = Başlat açılır
+From the pill = Kapsülden
+From its button = Kendi düğmesinden

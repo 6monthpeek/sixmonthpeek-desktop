@@ -37,6 +37,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub(crate) enum DragTarget {
     Window(isize),
     Desktop(isize),
+    /// Start opens on that screen, for what is dragged to be dropped in it.
+    Start(isize),
 }
 
 /// How long a panel takes to open: as long as its spring moves it by more than a pixel or so.
@@ -810,7 +812,15 @@ impl App {
                             wins::minimize(w.hwnd);
                         }
                     }
-                    None => {}
+                    Some(DragTarget::Start(monitor)) if !matches!(self.panel(), Some(What::Start)) => {
+                        let from = self.place_for(&What::Start, monitor).unwrap_or(rect(0.0, 0.0, 0.0, 0.0));
+                        self.close(false);
+                        self.prepare(&What::Start);
+                        // The keyboard stays with the program it is dragged from.
+                        self.set_field(None);
+                        self.open_soft(What::Start, monitor, from);
+                    }
+                    Some(DragTarget::Start(_)) | None => {}
                 }
             }
             Tick::Unhover => {
@@ -1075,7 +1085,7 @@ impl App {
             }
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
-            Ev::Drag(h, at) => self.dragged(h, at),
+            Ev::Drag(h, at, app) => self.dragged(h, at, app),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
             e => self.input(e),
         }
@@ -1412,6 +1422,14 @@ impl App {
                 // Its shortcut may go a moment later, so rescan once it has settled.
                 self.apps_changed(2000);
                 self.say(&tr("{} is uninstalled").replace("{}", &name), "");
+            }
+            Msg::Pinned(v, to, others) => {
+                let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+                let ids: Vec<String> = v.iter().map(|s| smooth_core::tasks::id_of(s, &apps)).collect();
+                self.pin_dropped(ids, to);
+                if !others.is_empty() {
+                    self.keep(smooth_core::stash::StashKind::Files(others));
+                }
             }
             Msg::Pins(v) => {
                 st.taskbar_pins = v.iter().map(|p| p.id.clone()).collect();
@@ -2088,6 +2106,26 @@ impl App {
         self.screens.iter().find(|s| s.m.id == id)
     }
 
+    /// What a panel belongs to that nobody clicked for.
+    fn place_for(&self, what: &What, monitor: isize) -> Option<Rect> {
+        let apart = crate::overlay::apart(&self.st, what);
+        let island = match what {
+            What::Widget(i) => *i,
+            What::Weather | What::Quick(_) => Island::Status,
+            What::Start if apart => Island::Apps,
+            What::Windows(_) => Island::Apps,
+            _ => Island::Pill,
+        };
+        let s = self.screen(monitor)?;
+        if !apart || crate::overlay::panel_owner(what).is_none() {
+            return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.bar.first().map(|b| b.1.rect));
+        }
+        // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
+        let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { what };
+        let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill))).or_else(|| s.bar.first().map(|b| &b.1))?;
+        let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
+        Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
+    }
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         self.clear_tray_menu();
@@ -2098,24 +2136,7 @@ impl App {
             Some(p) => p.monitor,
             None => self.here(),
         });
-        let island = match &what {
-            What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floats() => Island::Apps,
-            What::Windows(_) => Island::Apps,
-            _ => Island::Pill,
-        };
-        let from = from.or_else(|| {
-            let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
-                return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.bar.first().map(|b| b.1.rect));
-            }
-            // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
-            let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill))).or_else(|| s.bar.first().map(|b| &b.1))?;
-            let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
-            Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
-        });
+        let from = from.or_else(|| self.place_for(&what, monitor));
         if self.game && matches!(what, What::Start | What::Switcher) {
             if let Some(screen) = self.screen(monitor) {
                 screen.vanish(false);

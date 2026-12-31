@@ -675,3 +675,6 @@ Your pins, folders, name, places and accounts stay = ピン留め、フォルダ
 Restore = 元に戻す
 Click again to restore = もう一度クリックすると戻ります
 Highlight icons while pointing = ポイントしたアイコンを強調表示する
+Start opens = スタートの開き方
+From the pill = ピルから
+From its button = ボタンから

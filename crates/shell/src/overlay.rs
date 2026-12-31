@@ -52,11 +52,16 @@ fn narrow(s: Shape, part: f32) -> Shape {
 }
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floats() || matches!(w, What::Start) && !st.general().replace_taskbar {
+    if apart(st, w) || matches!(w, What::Start) && !st.general().replace_taskbar {
         None
     } else {
         panel_owner(w)
     }
+}
+
+/// Does this panel open beside the bar, next to its own button, and leave the islands where they are?
+pub fn apart(st: &State, w: &What) -> bool {
+    st.cfg.bar.floats() || matches!(w, What::Start) && st.cfg.bar.start_at_button
 }
 
 /// The island that normally expands, even when the panel is set to float.
@@ -579,7 +584,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if panel_owner(w).is_some_and(|i| st.cfg.bar.floats() || !st.shows_on(cx.ctx.monitor, i)) => layout::popover(st, cx.ctx, p.from, s),
+                w if panel_owner(w).is_some_and(|i| apart(st, w) || !st.shows_on(cx.ctx.monitor, i)) => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };

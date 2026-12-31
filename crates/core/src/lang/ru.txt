@@ -672,3 +672,6 @@ Your pins, folders, name, places and accounts stay = Закреплённые п
 Restore = Вернуть
 Click again to restore = Нажмите ещё раз, чтобы вернуть
 Highlight icons while pointing = Подсвечивать значки при наведении
+Start opens = «Пуск» открывается
+From the pill = Из капсулы
+From its button = Из своей кнопки

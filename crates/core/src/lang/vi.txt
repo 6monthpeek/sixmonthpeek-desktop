@@ -676,3 +676,6 @@ Your pins, folders, name, places and accounts stay = Các mục đã ghim, thư 
 Restore = Khôi phục
 Click again to restore = Nhấp lần nữa để khôi phục
 Highlight icons while pointing = Làm nổi bật biểu tượng khi trỏ chuột
+Start opens = Start mở ra
+From the pill = Từ nút trung tâm
+From its button = Từ nút của nó

@@ -674,3 +674,6 @@ Your pins, folders, name, places and accounts stay = 고정한 앱, 폴더, 이�
 Restore = 복원
 Click again to restore = 복원하려면 다시 클릭하세요
 Highlight icons while pointing = 가리킨 아이콘 강조 표시
+Start opens = 시작이 열리는 위치
+From the pill = 캡슐에서
+From its button = 버튼에서

@@ -675,3 +675,6 @@ Your pins, folders, name, places and accounts stay = 釘選的應用程式、資
 Restore = 還原
 Click again to restore = 再按一下即可還原
 Highlight icons while pointing = 指向圖示時醒目提示
+Start opens = 開始功能表開啟位置
+From the pill = 從膠囊列
+From its button = 從其按鈕

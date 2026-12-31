@@ -300,6 +300,8 @@ pub struct Bar {
     pub icons: BTreeMap<String, String>,
     /// Start is at the end of the apps that is away from the pill, out of which it opens. See `start_left`.
     pub start_far: bool,
+    /// Start opens out of its own button, and not out of the pill.
+    pub start_at_button: bool,
     /// How it was said until 1.0.5, before Start went along with the pill.
     #[serde(skip_serializing)]
     start_on_left: Option<bool>,
@@ -558,6 +560,7 @@ impl Default for Bar {
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_far: false,
+            start_at_button: false,
             start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,

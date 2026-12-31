@@ -672,3 +672,6 @@ Your pins, folders, name, places and accounts stay = App fissate, cartelle, nome
 Restore = Ripristina
 Click again to restore = Fai di nuovo clic per ripristinare
 Highlight icons while pointing = Evidenzia le icone al passaggio
+Start opens = Start si apre
+From the pill = Dalla pillola
+From its button = Dal suo pulsante

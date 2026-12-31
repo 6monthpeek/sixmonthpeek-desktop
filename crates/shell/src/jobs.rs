@@ -19,8 +19,15 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Everything that arrives from other threads.
+/// Where a dropped program is pinned.
+pub enum PinTo {
+    Start,
+    Bar(Option<String>),
+}
 pub enum Msg {
     Key(os::keys::Key),
+    /// Programs that were dropped, and where: in Start, or on the bar before this app. And the files that turned out to be none.
+    Pinned(Vec<smooth_core::tasks::Shortcut>, PinTo, Vec<String>),
     Gesture(smooth_core::gesture::Gesture),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),

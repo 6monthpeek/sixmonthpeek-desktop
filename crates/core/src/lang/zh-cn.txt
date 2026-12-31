@@ -675,3 +675,6 @@ Your pins, folders, name, places and accounts stay = 固定的应用、文件夹
 Restore = 恢复
 Click again to restore = 再次点击以恢复
 Highlight icons while pointing = 指向图标时高亮显示
+Start opens = 开始菜单打开位置
+From the pill = 从胶囊
+From its button = 从其按钮
