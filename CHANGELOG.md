@@ -10,6 +10,8 @@
 - Win+Space switches the keyboard layout in Permanent mode too.
 - Text in panels is sharp and stands still from the moment it appears. It used to be a little blurred, and to tremble, until the panel had stopped growing.
 - Network in the bar: download and upload one above the other, and beside them a graph with a line for each.
+- "Show the pill only during media playback" (Settings, Bar): it goes when the music stops, the other islands close the gap, and it comes back to its place. Off until you choose it (#64, by AugustoOM).
+- "Use the same style for date and time" (Settings, General): the date is as bold and as bright as the time. Off until you choose it (#64, by AugustoOM).
 - Panels have their colour from the first moment on. In Permanent mode it used to change shortly after they had opened, most of all along the edges.
 - With the genie effect, a program that opens is hidden the moment its window is there, however busy the computer is, and sets out sooner. That holds for programs that move or enlarge their window right after it opens, too.
 
