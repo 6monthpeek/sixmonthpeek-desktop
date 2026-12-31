@@ -61,6 +61,8 @@ pub enum Grab {
     Window,
 }
 
+/// As long as the pill shows a volume, and a little more.
+const WHEELED: Duration = Duration::from_millis(1800);
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 /// How long an app rests on another one before the folder of the two shows.
@@ -959,6 +961,10 @@ impl App {
 
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
+        if let Some((id, ..)) = self.wheeled.clone().filter(|w| w.1 == h && (w.2 .0 - sx).abs().max((w.2 .1 - sy).abs()) < 12 && w.3.elapsed() < WHEELED) {
+            self.wheeled = Some((id.clone(), h, (sx, sy), Instant::now()));
+            return self.wheel_over(&id, self.screens[n].m.id, delta);
+        }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, place)) = self.screens[n].hit(x, y) else { return };
         if place.and_then(|p| self.screens[n].spot(slot, p))
@@ -970,6 +976,8 @@ impl App {
         if self.st.cfg.bar.app_volume && self.is_island(n, slot) {
             if let Some(Act::App(id)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(spot, _)| spot.act.clone()) {
                 let monitor = self.screens[n].m.id;
+                self.wheeled = Some((id.clone(), h, (sx, sy), Instant::now()));
+                self.turned = 0;
                 self.wheel_over(&id, monitor, delta);
                 return;
             }

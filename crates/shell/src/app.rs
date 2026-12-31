@@ -237,6 +237,9 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// The app whose volume the wheel changes, the window and the place the pointer was in, and when. The pill that shows it
+    /// moves the others along, and the next step is not meant for whichever is there now.
+    pub(crate) wheeled: Option<(String, isize, (i32, i32), Instant)>,
     pub repeat: Option<(i64, u32)>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
@@ -388,6 +391,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            wheeled: None,
             repeat: None,
             grab: crate::input::Grab::None,
             focus_tray: false,

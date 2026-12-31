@@ -6,6 +6,11 @@
 - The small pictures of the windows of an app appear and go a little more gently.
 - Scroll with a finger: Start, the settings and every other list of the bar and its panels move under it and run on for a moment (#63).
 - The timer in the pill has a button to end it, beside the one that pauses it (#65).
+- Volume of each app: scroll over an app on the bar to change only its own, and Ctrl + click mutes it (Settings, Bar). Off until you choose it (#38, by PSYRJT).
+- Another task manager can open instead of the built-in one, wherever it is asked for: Ctrl+Shift+Esc, Ctrl+Alt+Del and the menus, in Permanent mode too (Settings, General). If it is gone, the built-in one opens (#66, by PSYRJT).
+- Pausing music from quick search: the same line then says that it is paused, and plays it again (#69).
+- An app that does not open says why. Before that a second way to start it is tried (#68).
+- The program is a third smaller.
 
 ## 1.0.10
 
