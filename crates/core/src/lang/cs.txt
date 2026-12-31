@@ -672,3 +672,4 @@ Restore default settings = Obnovit výchozí nastavení
 Your pins, folders, name, places and accounts stay = Připnuté aplikace, složky, jméno, místa a účty zůstanou
 Restore = Obnovit
 Click again to restore = Obnovte dalším kliknutím
+Highlight icons while pointing = Zvýraznit ikony při najetí

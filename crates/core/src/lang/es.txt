@@ -674,3 +674,4 @@ Restore default settings = Restaurar los ajustes predeterminados
 Your pins, folders, name, places and accounts stay = Se conservan los anclajes, las carpetas, el nombre, los lugares y las cuentas
 Restore = Restaurar
 Click again to restore = Haz clic otra vez para restaurar
+Highlight icons while pointing = Resaltar iconos al señalar

@@ -643,6 +643,7 @@ impl App {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
+                crate::goals::send(w[i]);
                 wins::minimize(w[i]);
             }
             Some(_) => {

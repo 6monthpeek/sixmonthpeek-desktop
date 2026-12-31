@@ -672,3 +672,4 @@ Restore default settings = Rétablir les réglages par défaut
 Your pins, folders, name, places and accounts stay = Les épingles, dossiers, nom, lieux et comptes sont conservés
 Restore = Rétablir
 Click again to restore = Cliquer à nouveau pour rétablir
+Highlight icons while pointing = Mettre en valeur les icônes au survol

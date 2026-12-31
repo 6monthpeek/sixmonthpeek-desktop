@@ -77,9 +77,9 @@ pub const CTRL: u16 = 0x100;
 pub const ALT: u16 = 0x200;
 pub const SHIFT: u16 = 0x400;
 pub const WIN_KEY: u16 = 0x800;
-/// Keys of the user's own for the quick search, the settings and what was copied, as in `Key::Chord`; 0 for none.
-pub static CHORDS: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
-const OF_CHORDS: [Key; 3] = [Key::Find, Key::Settings, Key::Clips];
+/// Keys of the user's own for the quick search, the settings, what was copied and a screenshot, as in `Key::Chord`; 0 for none.
+pub static CHORDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
+const OF_CHORDS: [Key; 4] = [Key::Find, Key::Settings, Key::Clips, Key::Native(VK_S.0, true)];
 /// The next keys are not a wish but a new shortcut.
 pub static RECORD: AtomicBool = AtomicBool::new(false);
 /// Whether these keys can be one: a letter alone could not be typed any more.
@@ -888,6 +888,11 @@ mod tests {
         assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Settings], "once, and only with both held");
         assert!(!v[0].swallow && v[4].swallow && v[5].swallow);
         CHORDS[1].store(0, Relaxed);
+        // One for screenshots does what Win+Shift+S does.
+        CHORDS[3].store(c as u32, Relaxed);
+        let v = run(&mut Machine::default(), &ALL, &[(ctrl, true), (alt, true), (f9, true), (f9, false), (alt, false), (ctrl, false)]);
+        assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Native(VK_S.0, true)]);
+        CHORDS[3].store(0, Relaxed);
     }
     #[test]
     fn touchpad_taps_and_directional_swipes() {

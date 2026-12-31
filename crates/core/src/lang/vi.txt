@@ -675,3 +675,4 @@ Restore default settings = Khôi phục cài đặt mặc định
 Your pins, folders, name, places and accounts stay = Các mục đã ghim, thư mục, tên, địa điểm và tài khoản vẫn được giữ
 Restore = Khôi phục
 Click again to restore = Nhấp lần nữa để khôi phục
+Highlight icons while pointing = Làm nổi bật biểu tượng khi trỏ chuột

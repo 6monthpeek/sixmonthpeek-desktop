@@ -3,12 +3,14 @@
 ## 1.0.9
 
 - Windows go to their own button on the bar and come back out of it, wherever the bar stands: at the top, the left and the right as well. It works for the animation of Windows and for the genie effect (#52).
-- The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more, and the shadow of a window waits until the window has arrived. With it on, windows also come out of the bar when they are opened (#51, #52).
+- The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more, and the shadow of a window waits until the window has arrived. A window that is called back on its way turns round where it is. With it on, windows also come out of the bar when they are opened (#51, #52).
 - The corners of islands, panels and menus are perfectly round. Windows cuts them a little unevenly, which showed as small steps. The edge of a panel follows what is behind it at once: next to a video or a page that moves it turned into a row of dots, darker or lighter than the rest.
 - The shadow under the islands can be switched on and off, and its strength, size and distance chosen (Settings, Appearance): the usual one is in the middle of each slider. It looks the same on every screen, whatever its scale, and one button brings the usual one back.
 - "Restore default settings" (Settings, General) puts everything back to how it was at first. Pinned apps, folders, your name, places and accounts stay.
-- Your own keys for quick search, settings and what you copied (Settings, Shortcuts) (#51).
+- Your own keys for quick search, settings, what you copied and a screenshot (Settings, Shortcuts) (#51).
 - Type pause, play, next or previous into quick search to control the music; with several players there is a line for each (#53).
+- Drag the icons of the tray into the order you like, on the bar and in the list of quick settings (#55).
+- "Highlight icons while pointing" (Settings, Bar) lights up the app under the pointer. Off until you choose it.
 - Each screen can have islands of its own (Settings, Bar). Off until you choose it (#18).
 - The windows of an app show when you point at it on the bar, and pointing at one of them shows the whole window above all others until you leave it. Both can be switched off (Settings, Bar) (#31).
 - Several players: scroll over the pill for the next one, and pin the one that comes first (Settings, Home panel). Off until you choose it (#16).
@@ -20,6 +22,7 @@
 - Lighter at rest and at the start: the bar wakes up a third as often while nothing happens, and an open processor or memory panel needs about a third of what it did.
 - A program that was updated shows its new icon at once. The old one could stay for a week.
 - A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
+- Live glass shows a window at once when it is dragged behind the bar, and not up to two seconds later.
 - The light under the pointer stays inside its button in the settings, also while you hold it.
 
 ## 1.0.8

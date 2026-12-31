@@ -674,3 +674,4 @@ Restore default settings = 恢复默认设置
 Your pins, folders, name, places and accounts stay = 固定的应用、文件夹、名称、地点和账户会保留
 Restore = 恢复
 Click again to restore = 再次点击以恢复
+Highlight icons while pointing = 指向图标时高亮显示

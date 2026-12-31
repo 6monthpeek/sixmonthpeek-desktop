@@ -25,6 +25,8 @@ const WAY: Duration = Duration::from_millis(360);
 const PATIENCE: Duration = Duration::from_millis(220);
 /// In this time the shadow of a window that has arrived comes up around it.
 const SHADE: Duration = Duration::from_millis(120);
+/// A window that was called back is there after this time. If it is not, it was sent away again meanwhile.
+const BACK: Duration = Duration::from_millis(300);
 /// How far such a shadow reaches, at the usual scale.
 const REACH: i32 = 64;
 
@@ -53,6 +55,59 @@ struct Flight {
     comes: bool,
     since: Instant,
     left: Option<Instant>,
+    /// Where it set out, 0 at the window and 1 at the bar, and how long it takes from there.
+    from: f32,
+    time: Duration,
+    /// It was called back, or sent away again, on its way.
+    turned: bool,
+    /// The place of the window.
+    frame: RECT,
+}
+impl Flight {
+    fn at(&self) -> f32 {
+        let part = self.left.map_or(0.0, |t| t.elapsed().as_secs_f32() / self.time.as_secs_f32()).min(1.0);
+        way(self.from, self.comes, part)
+    }
+    /// Set out, or turn round where it is.
+    fn go(&mut self, comes: bool) -> bool {
+        self.from = if self.left.is_some() { self.at() } else if comes { 1.0 } else { 0.0 };
+        self.comes = comes;
+        let to = if comes { 0.0 } else { 1.0 };
+        self.time = WAY.mul_f32((to - self.from).abs().max(0.05));
+        self.left = Some(Instant::now());
+        self.genie.go(self.from, to, self.time).is_ok()
+    }
+    fn turn(&mut self, comes: bool) -> bool {
+        self.turned = true;
+        if let Some(p) = &self.picture {
+            p.fade(1.0);
+        }
+        self.go(comes)
+    }
+    /// Before a window comes back, what is there now is laid over its place. The flight itself must not be in that picture.
+    fn hide(&mut self) -> bool {
+        if self.picture.is_some() {
+            return true;
+        }
+        let me = hwnd(self.show);
+        unsafe {
+            if SetWindowDisplayAffinity(me, WDA_EXCLUDEFROMCAPTURE).is_err() {
+                return false;
+            }
+            let _ = DwmFlush();
+            let p = Picture::of(&with_shadow(self.window, self.frame), true);
+            let _ = SetWindowDisplayAffinity(me, WDA_NONE);
+            let Ok(p) = p else { return false };
+            let under = SetWindowPos(hwnd(p.0), Some(me), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            let _ = DwmFlush();
+            self.picture = Some(p);
+            under.is_ok()
+        }
+    }
+}
+/// How far something is that set out at `from`, after a part of its time.
+fn way(from: f32, comes: bool, part: f32) -> f32 {
+    from + (if comes { 0.0 } else { 1.0 } - from) * part
 }
 impl Drop for Flight {
     fn drop(&mut self) {
@@ -133,7 +188,8 @@ pub fn answer(l: LPARAM) -> bool {
                 win::push(win::Ev::Leaving(h));
             }
         } else {
-            FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes));
+            // One that was sent away and called back several times catches up with that behind what hides it.
+            FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || f.comes || f.picture.is_some()));
         }
         q.place = [place.left, place.top, place.right, place.bottom].map(|v| v as i16);
         WriteProcessMemory(GetCurrentProcess(), l.0 as _, &q as *const _ as _, size_of::<Question>(), None).is_ok()
@@ -143,7 +199,26 @@ pub fn answer(l: LPARAM) -> bool {
 /// Lay the picture of a window on it that is about to go, whether it is closed or minimised. Comes back when that can be seen,
 /// so that nothing flickers in between.
 pub fn leave(h: isize, closing: bool) {
+    go(h, closing, false);
+}
+/// We are about to minimise this window ourselves.
+pub fn send(h: isize) {
+    go(h, false, true);
+}
+fn go(h: isize, closing: bool, ours: bool) {
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| g.windows.get(&h).filter(|_| g.genie).map(|w| (g.upright, *w))) else { return };
+    // One that is still on its way out of the bar turns round. What hides the window stays until that is gone.
+    let turned = !closing && FLIGHTS.with_borrow_mut(|f| {
+        let Some(f) = f.iter_mut().find(|f| f.window == h && f.comes && f.left.is_some()) else { return false };
+        // What we hear may be old: it is on its way back already. If it is not, `advance` finds out.
+        if !ours && (f.left.is_some_and(|t| t.elapsed() < BACK / 2 && f.from > 0.0 && f.turned) || !unsafe { IsIconic(hwnd(h)) }.as_bool()) {
+            return true;
+        }
+        f.turn(false)
+    });
+    if turned {
+        return;
+    }
     // "Show desktop" puts all of them away at once: that is no moment for a show.
     FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h || !f.comes));
     if FLIGHTS.with_borrow(|f| f.len() >= 2 || f.iter().any(|f| f.window == h)) {
@@ -166,7 +241,18 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
         return;
     }
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| Some((g.upright, from.or_else(|| g.windows.get(&h).copied())?)).filter(|_| g.genie)) else { return };
-    FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h));
+    // One that is still on its way into the bar turns round where it is.
+    let mut mine = FLIGHTS.with_borrow_mut(|f| f.iter().position(|f| f.window == h).map(|i| f.remove(i)));
+    if let Some(mut f) = mine.take_if(|f| f.left.is_some()) {
+        if f.comes || f.hide() && f.turn(true) {
+            FLIGHTS.with_borrow_mut(|all| all.push(f));
+            return;
+        }
+        // It must not be in the picture of what is there.
+        drop(f);
+        let _ = unsafe { DwmFlush() };
+    }
+    drop(mine);
     if FLIGHTS.with_borrow(|f| f.len() >= 2) {
         return;
     }
@@ -174,8 +260,7 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
     unsafe {
         let _ = DwmFlush();
     }
-    if f.genie.go(WAY).is_ok() {
-        f.left = Some(Instant::now());
+    if f.go(true) {
         FLIGHTS.with_borrow_mut(|all| all.push(f));
         unsafe { SetTimer(None, 0, USER_TIMER_MINIMUM, Some(step)) };
     }
@@ -193,7 +278,11 @@ pub fn advance() {
     FLIGHTS.with_borrow_mut(|all| {
         all.retain_mut(|f| {
             if let Some(t) = f.left {
-                let over = t.elapsed().saturating_sub(WAY);
+                let small = unsafe { IsIconic(hwnd(f.window)) }.as_bool();
+                if f.comes && small && t.elapsed() > BACK && !f.turn(false) {
+                    return false;
+                }
+                let over = f.left.unwrap_or(t).elapsed().saturating_sub(f.time);
                 if let Some(p) = f.picture.as_ref().filter(|_| f.comes) {
                     p.fade(1.0 - over.as_secs_f32() / SHADE.as_secs_f32());
                     return over < SHADE + Duration::from_millis(30);
@@ -202,8 +291,7 @@ pub fn advance() {
             }
             let w = hwnd(f.window);
             if unsafe { !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() } {
-                f.left = Some(Instant::now());
-                return f.genie.go(WAY).is_ok();
+                return f.go(false);
             }
             f.since.elapsed() < PATIENCE
         })
@@ -273,7 +361,7 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
             Ok(genie)
         })();
         let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
-        Ok(Flight { window: h, show, genie, picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None })
+        Ok(Flight { window: h, show, genie, picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f })
     }
 }
 
@@ -340,5 +428,18 @@ impl Drop for Picture {
         unsafe {
             let _ = DeleteObject(self.1.into());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_window_turns_round_where_it_is() {
+        assert_eq!((way(0.0, false, 0.0), way(0.0, false, 1.0)), (0.0, 1.0));
+        // Called back after a third of the way, it goes back over that third.
+        let third = way(0.0, false, 0.33);
+        assert_eq!((way(third, true, 0.0), way(third, true, 1.0)), (third, 0.0));
+        assert!(way(third, true, 0.5) < third);
     }
 }

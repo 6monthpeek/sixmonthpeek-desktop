@@ -672,3 +672,4 @@ Restore default settings = Alapértelmezett beállítások visszaállítása
 Your pins, folders, name, places and accounts stay = A rögzített alkalmazások, mappák, a név, a helyek és a fiókok megmaradnak
 Restore = Visszaállítás
 Click again to restore = Kattintson újra a visszaállításhoz
+Highlight icons while pointing = Ikonok kiemelése rámutatáskor

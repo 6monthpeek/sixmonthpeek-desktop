@@ -674,3 +674,4 @@ Restore default settings = 還原預設設定
 Your pins, folders, name, places and accounts stay = 釘選的應用程式、資料夾、名稱、地點和帳戶會保留
 Restore = 還原
 Click again to restore = 再按一下即可還原
+Highlight icons while pointing = 指向圖示時醒目提示

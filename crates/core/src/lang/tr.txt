@@ -674,3 +674,4 @@ Restore default settings = Varsayılan ayarları geri yükle
 Your pins, folders, name, places and accounts stay = Sabitlenenler, klasörler, ad, yerler ve hesaplar kalır
 Restore = Geri yükle
 Click again to restore = Geri yüklemek için yeniden tıklayın
+Highlight icons while pointing = Üzerine gelinen simgeleri vurgula

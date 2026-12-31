@@ -671,3 +671,4 @@ Restore default settings = Вернуть настройки по умолчан
 Your pins, folders, name, places and accounts stay = Закреплённые приложения, папки, имя, места и аккаунты останутся
 Restore = Вернуть
 Click again to restore = Нажмите ещё раз, чтобы вернуть
+Highlight icons while pointing = Подсвечивать значки при наведении

@@ -794,7 +794,7 @@ fn program(h: HWND) -> bool {
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
 /// While a window is dragged it moves with every step of the mouse; this often is enough.
-const MOVES: Duration = Duration::from_millis(50);
+const MOVES: Duration = Duration::from_millis(30);
 
 thread_local! {
     static POST: RefCell<Option<Post<Change>>> = const { RefCell::new(None) };

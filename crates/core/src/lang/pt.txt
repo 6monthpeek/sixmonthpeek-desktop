@@ -675,3 +675,4 @@ Restore default settings = Restaurar as configurações padrão
 Your pins, folders, name, places and accounts stay = Os itens fixados, pastas, nome, lugares e contas permanecem
 Restore = Restaurar
 Click again to restore = Clique novamente para restaurar
+Highlight icons while pointing = Destacar ícones ao apontar

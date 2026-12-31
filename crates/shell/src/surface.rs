@@ -689,6 +689,22 @@ impl Page {
         Ok(())
     }
 
+    /// The same anywhere on the page, above all others.
+    pub fn carry_to(&self, key: &str, (x, y): (f32, f32), k: f32) -> Result<()> {
+        if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
+            glide(&l.0, ((x - s.r.w / 2.0) * k).round(), ((y - s.r.h / 2.0) * k).round(), None)?;
+        }
+        Ok(())
+    }
+    pub fn lift(&self, key: &str) -> Result<()> {
+        if let Some(l) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) {
+            let kids = self.above.Children()?;
+            kids.Remove(&l.0)?;
+            kids.InsertAtTop(&l.0)?;
+        }
+        Ok(())
+    }
+
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };

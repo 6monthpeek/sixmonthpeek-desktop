@@ -672,3 +672,4 @@ Restore default settings = Standardeinstellungen wiederherstellen
 Your pins, folders, name, places and accounts stay = Angeheftete Apps, Ordner, Name, Orte und Konten bleiben
 Restore = Wiederherstellen
 Click again to restore = Zum Wiederherstellen erneut klicken
+Highlight icons while pointing = Symbole beim Zeigen hervorheben

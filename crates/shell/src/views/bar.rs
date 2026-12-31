@@ -389,9 +389,20 @@ fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
             (icon.image.is_some() && !icon.of_windows() && !pinned.contains(&i)).then_some(i)
         }));
     }
+    st.sort_tray(&mut pins);
     let slots = ((st.cfg.bar.edge.turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
     (pins, visible)
+}
+/// All icons in the order they are shown in: on the bar, then in the list.
+pub fn tray_line(st: &State, ctx: Ctx) -> Vec<String> {
+    let mut all = room_for_tray(st, ctx).0;
+    all.extend(super::quick::background(st, ctx));
+    let mut keys: Vec<String> = vec![];
+    for k in all.into_iter().map(|i| st.tray_key(i)) {
+        if !keys.contains(&k) { keys.push(k) }
+    }
+    keys
 }
 /// The icons that are to be seen on the bar itself.
 pub(super) fn tray_on_bar(st: &State, ctx: Ctx) -> Vec<usize> {
@@ -695,7 +706,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
             let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
             s.alt = Act::Open(What::Menu(Menu::Power));
-            s.glow = None;
+            s.glow = s.glow.filter(|_| st.cfg.bar.app_glow);
             s.pic = Some(START.into());
         });
     };
@@ -711,7 +722,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
             let s = ui.spot(cell(r, edge, 38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-            s.glow = None;
+            s.glow = s.glow.filter(|_| st.cfg.bar.app_glow);
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
             s.pic = s.drag.clone();

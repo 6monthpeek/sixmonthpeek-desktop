@@ -555,6 +555,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
@@ -622,7 +623,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Your own shortcuts"));
-            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied")].into_iter().enumerate() {
+            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot")].into_iter().enumerate() {
                 let keys = if st.recording == Some(i) { tr("Press the new keys…").to_string() } else { st.chord(i) };
                 l.button(name, "", &keys, Act::Record(i));
             }
@@ -657,6 +658,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + N", tr("Notifications")),
                 ("Win + B", tr("Apps in the background")),
                 (st.chord(2).replace('+', " + ").as_str(), tr("What you copied")),
+                (st.chord(3).replace('+', " + ").as_str(), tr("Screenshot")),
                 ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),

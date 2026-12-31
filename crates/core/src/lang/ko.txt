@@ -673,3 +673,4 @@ Restore default settings = 기본 설정으로 복원
 Your pins, folders, name, places and accounts stay = 고정한 앱, 폴더, 이름, 장소와 계정은 유지됩니다
 Restore = 복원
 Click again to restore = 복원하려면 다시 클릭하세요
+Highlight icons while pointing = 가리킨 아이콘 강조 표시

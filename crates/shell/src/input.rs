@@ -5,13 +5,14 @@ use crate::peek::Peek;
 use crate::overlay::{Cargo, Panel, Side, Slot};
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke};
-use crate::ui::Role;
+use crate::ui::{Role, Spot};
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
 use smooth_core::config::{Bar, Island, Shadow};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
+use smooth_core::config::move_key;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::start::{Drag, Target, Tile};
 use smooth_core::{rect, Rect};
@@ -50,6 +51,8 @@ pub enum Grab {
     },
     /// An app being moved along the bar.
     App(String, isize),
+    /// An icon of the tray being moved, on the bar or in the list.
+    Tray(String, isize, Slot),
     /// How far from its middle it was taken.
     Island(Island, f32),
     /// A window hanging on the pointer by its picture.
@@ -165,10 +168,27 @@ impl App {
                     return;
                 }
                 match (slot, drag.clone()) {
+                    // On the bar an icon goes along it, and across it the island is meant.
+                    (_, Some(key)) if far > APP_DRAG && matches!(self.screens[n].spot(*slot, *place), Some((Spot { act: Act::Tray(_), .. }, _)) if !self.is_island(n, *slot) || edge.turn((x - px, y - py)).0.abs() >= edge.turn((x - px, y - py)).1.abs()) => {
+                        let (slot, place) = (*slot, *place);
+                        self.hide_tip();
+                        self.feel(n, slot, place, None);
+                        self.squeeze(n, slot, false);
+                        self.unlight(n, slot);
+                        let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| {
+                            let key = format!("tray@{key}");
+                            let up = s.page.lift(&key);
+                            s.page.held = Some(key);
+                            up
+                        });
+                        self.grab = Grab::Tray(key, h, slot);
+                        self.drag_tray(n, x, y);
+                    }
                     (Slot::Bar(Island::Apps), Some(key)) if far > APP_DRAG && edge.turn((x - px, y - py)).0.abs() >= edge.turn((x - px, y - py)).1.abs() => {
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
+                        self.unlight(n, Slot::Bar(Island::Apps));
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, along);
                     }
@@ -209,6 +229,7 @@ impl App {
             }
             Grab::Start { .. } => self.drag_pin(n, x, y),
             Grab::App(..) => self.drag_app(n, along),
+            Grab::Tray(..) => self.drag_tray(n, x, y),
             Grab::Island(i, off) => {
                 let (i, off) = (*i, *off);
                 self.drag_island(n, i, along - off);
@@ -518,10 +539,11 @@ impl App {
                     self.act(Act::TimerPick(*by), at);
                     self.after(Tick::Repeat, 400);
                 }
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: if slot == Slot::Bar(Island::Apps) && ({
-                    // Its outermost part belongs to the island.
+                Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: if matches!(slot, Slot::Bar(Island::Apps | Island::Tray)) && self.is_island(n, slot) && ({
+                    // Its outermost part belongs to the island. Icons of the tray are smaller.
                     let (from, to) = (self.screens[n].edge.turn((x - r.x, y - r.y)), self.screens[n].edge.turn((r.right() - x, r.bottom() - y)));
-                    from.0.min(to.0) <= 6.0 || from.1.min(to.1) <= 7.0
+                    let rim = if slot == Slot::Bar(Island::Tray) { (3.0, 3.0) } else { (6.0, 7.0) };
+                    from.0.min(to.0) <= rim.0 || from.1.min(to.1) <= rim.1
                 } || win::held(VK_SHIFT)) {
                     None
                 } else { spot.drag.clone() }, pin: if let Act::StartTile(tile) = &spot.act { Some(tile.clone()) } else { None }, take: spot.take }
@@ -621,6 +643,7 @@ impl App {
             }
             Grab::Slide(s, ..) => self.slide_end(&s),
             Grab::App(id, _) => self.drop_app(n, &id),
+            Grab::Tray(_, win, slot) => self.drop_tray(win, slot),
             Grab::Start { win, .. } => {
                 self.cancel(Tick::StartGroup);
                 self.dirty |= topic::SEARCH;
@@ -659,6 +682,7 @@ impl App {
                     self.drop_app(n, &id);
                 }
             }
+            Grab::Tray(_, win, slot) => self.drop_tray(win, slot),
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
@@ -820,6 +844,55 @@ impl App {
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
             self.set(|c| c.bar.pins = Some(pins));
+        }
+    }
+    /// What is dragged takes its highlight along with it, that is, it has none.
+    fn unlight(&mut self, n: usize, slot: Slot) {
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, None));
+        self.hover = None;
+    }
+    fn drag_tray(&mut self, n: usize, x: f32, y: f32) {
+        let Grab::Tray(key, win, slot) = &self.grab else { return };
+        // The pointer may be over another screen by now.
+        let (key, slot) = (key.clone(), *slot);
+        if self.screens[n].input != *win {
+            return;
+        }
+        let (scale, edge) = (self.screens[n].scale, self.screens[n].edge);
+        let on_bar = self.is_island(n, slot);
+        let held = format!("tray@{key}");
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| {
+            let at = (x - s.rect.x, y - s.rect.y);
+            if on_bar { s.page.carry(edge, &held, edge.turn(at).0, scale) } else { s.page.carry_to(&held, at, scale) }
+        });
+        // The others make room.
+        let Some(s) = self.screens[n].surface(slot) else { return };
+        let places: Vec<(&String, Rect)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.as_ref()?, p.r.offset(s.rect.x, s.rect.y)))).collect();
+        let Some(from) = places.iter().position(|p| *p.0 == key) else { return };
+        let to = if on_bar {
+            drop_index(&places.iter().map(|p| edge.turn(p.1.center_point()).0).collect::<Vec<_>>(), from, edge.turn((x, y)).0)
+        } else {
+            places.iter().position(|p| p.1.contains(x, y)).unwrap_or(from)
+        };
+        if to != from {
+            let other = places[to].0.clone();
+            // Icons that are shown but were never moved get their places with the first one that is.
+            let mut order = self.st.tray_drag.take().unwrap_or_else(|| self.st.cfg.bar.tray_order.clone());
+            for k in crate::views::bar::tray_line(&self.st, self.screens[n].ctx) {
+                if !order.contains(&k) { order.push(k) }
+            }
+            move_key(&mut order, &key, &other);
+            self.st.tray_drag = Some(order);
+            self.dirty |= topic::TRAY;
+        }
+    }
+    fn drop_tray(&mut self, win: isize, slot: Slot) {
+        if let Some(n) = self.index(win) {
+            let _ = self.screens[n].with(&self.st, self.motion, slot, |_, s| s.page.held = None);
+        }
+        self.dirty |= topic::TRAY;
+        if let Some(order) = self.st.tray_drag.take() {
+            self.set(|c| c.bar.tray_order = order);
         }
     }
     /// How far from the middle of an island a point is, along the bar.
@@ -1407,7 +1480,7 @@ impl App {
                     // From before there were shortcuts of one's own.
                     g.settings_key = 0;
                 }
-                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord];
+                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord, &mut g.snip_chord];
                 // The same keys cannot mean two things.
                 for (n, k) in all.into_iter().enumerate() {
                     if n == i { *k = c } else if *k == c { *k = 0 }

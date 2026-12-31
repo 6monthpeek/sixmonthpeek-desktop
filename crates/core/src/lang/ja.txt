@@ -674,3 +674,4 @@ Restore default settings = 標準の設定に戻す
 Your pins, folders, name, places and accounts stay = ピン留め、フォルダー、名前、場所、アカウントは残ります
 Restore = 元に戻す
 Click again to restore = もう一度クリックすると戻ります
+Highlight icons while pointing = ポイントしたアイコンを強調表示する

@@ -26,7 +26,6 @@ pub struct Genie {
     tree: Tree,
     /// What holds the strips.
     all: IDCompositionVisual2,
-    comes: bool,
     strips: Vec<Strip>,
     frame: Rect,
     goal: (f32, f32),
@@ -88,7 +87,7 @@ impl Genie {
         let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
         let tree = Tree::new(HWND(win as _))?;
         let all = unsafe { tree.dev.CreateVisual()? };
-        let mut me = Genie { tree, all, comes, strips: vec![], frame, goal, upright };
+        let mut me = Genie { tree, all, strips: vec![], frame, goal, upright };
         const ENABLE_3D: u32 = 0x400_0000;
         const FLAGS: u32 = DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D;
         let dev = me.tree.dev.clone();
@@ -134,10 +133,9 @@ impl Genie {
         unsafe { me.tree.dev.Commit()? };
         Ok(me)
     }
-    /// Off it goes, or here it comes.
-    pub fn go(&self, time: Duration) -> Result<()> {
-        let comes = self.comes;
-        let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(if comes { 1.0 - k } else { k }));
+    /// Off it goes, from a part of its way to another: 0 is the place of the window, 1 the bar. It can turn round at any time.
+    pub fn go(&self, from: f32, to: f32, time: Duration) -> Result<()> {
+        let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(from + (to - from) * k));
         let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
         let (f, t) = (self.frame, &self.tree);
         // Seen from the bar: along it, and towards it.

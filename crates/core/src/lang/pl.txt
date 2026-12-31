@@ -671,3 +671,4 @@ Restore default settings = Przywróć ustawienia domyślne
 Your pins, folders, name, places and accounts stay = Przypięte aplikacje, foldery, imię, miejsca i konta zostają
 Restore = Przywróć
 Click again to restore = Kliknij ponownie, aby przywrócić
+Highlight icons while pointing = Podświetlaj ikony pod kursorem

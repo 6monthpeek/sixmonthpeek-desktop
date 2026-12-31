@@ -166,6 +166,8 @@ pub struct General {
     pub find_chord: u16,
     pub settings_chord: u16,
     pub clips_chord: u16,
+    /// Besides Win+Shift+S.
+    pub snip_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
     pub clock_format: String,
@@ -284,6 +286,8 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    /// An app lights up under the pointer, as everything else does.
+    pub app_glow: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
@@ -306,6 +310,17 @@ pub struct Bar {
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
+    /// The icons somebody has dragged, and those that were beside them, from left to right. All others come after them.
+    pub tray_order: Vec<String>,
+}
+
+/// Bring `key` to the place of `other`, which makes room. Icons that are not there at the moment keep theirs.
+pub fn move_key(order: &mut Vec<String>, key: &str, other: &str) {
+    let at = |o: &[String], k: &str| o.iter().position(|x| x == k);
+    if let (Some(from), Some(to)) = (at(order, key), at(order, other)) {
+        let k = order.remove(from);
+        order.insert(to, k);
+    }
 }
 
 impl Bar {
@@ -426,6 +441,7 @@ impl Default for General {
             find_chord: 0,
             settings_chord: 0,
             clips_chord: 0,
+            snip_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
             clock_format: String::new(),
@@ -532,6 +548,7 @@ impl Default for Bar {
             edge_gap: 8,
             icon_size: 26.0,
             magnify: true,
+            app_glow: false,
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
@@ -545,6 +562,7 @@ impl Default for Bar {
             start_folders: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            tray_order: vec![],
             all_tray_icons: false,
         }
     }
@@ -663,7 +681,8 @@ impl Config {
         let was = std::mem::take(self);
         let (g, b) = (&mut self.general, &mut self.bar);
         (g.language, g.name, g.welcomed) = (was.general.language, was.general.name, was.general.welcomed);
-        (b.pins, b.hidden_apps, b.icons, b.tray_pins) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons, was.bar.tray_pins);
+        (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
+        (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
         (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
@@ -786,6 +805,24 @@ mod tests {
         let changed = Config::parse("[bar]\nedge_gap = 24\nwork_area_gap = 0");
         assert_eq!((changed.bar.edge_gap, changed.bar.work_area_gap), (24, 0));
         assert_eq!(Config::parse("[bar]\nedge_gap = 240").bar.edge_gap, Bar::GAP_MAX);
+    }
+
+    #[test]
+    fn a_dragged_icon_takes_the_place_of_another() {
+        let of = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let mut o = of("a gone b c");
+        move_key(&mut o, "a", "b");
+        assert_eq!(o, of("gone b a c"));
+        move_key(&mut o, "c", "b");
+        assert_eq!(o, of("gone c b a"));
+        move_key(&mut o, "c", "nobody");
+        assert_eq!(o, of("gone c b a"));
+        // It is one's own arrangement, so it stays when the settings are put back.
+        let mut c = Config::default();
+        (c.bar.tray_order, c.bar.app_glow) = (o.clone(), true);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.restore();
+        assert!(c.bar.tray_order == o && !c.bar.app_glow);
     }
 
     #[test]
