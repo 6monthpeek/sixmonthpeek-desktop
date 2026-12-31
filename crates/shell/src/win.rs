@@ -342,6 +342,14 @@ pub fn frame_time() -> std::time::Duration {
     std::time::Duration::from_secs_f64(s.clamp(0.002, 0.034))
 }
 
+/// The windows with the blur of a bar and its panels, which lie right below the window it is in.
+pub fn blurs(show: isize) -> Vec<isize> {
+    beneath(show).take_while(|h| smooth_platform::wins::class_of(*h) == "SmoothPanelFrost").collect()
+}
+/// The lowest window that belongs to it.
+pub fn lowest(show: isize) -> isize {
+    blurs(show).pop().unwrap_or(show)
+}
 /// All windows below this one, from the top down.
 pub fn beneath(h: isize) -> impl Iterator<Item = isize> {
     let next = |h: isize| unsafe { GetWindow(hwnd(h), GW_HWNDNEXT) }.ok().map(id).filter(|h| *h != 0);

@@ -22,7 +22,7 @@ pub const ASKED: usize = 5;
 /// How long a window takes to the bar.
 const WAY: Duration = Duration::from_millis(360);
 /// One that has not gone by then stays: it asks whether to save, or it was something else that Windows wanted to know.
-const PATIENCE: Duration = Duration::from_millis(220);
+const PATIENCE: Duration = Duration::from_millis(400);
 /// In this time the shadow of a window that has arrived comes up around it.
 const SHADE: Duration = Duration::from_millis(120);
 /// A window that was called back is there after this time. If it is not, it was sent away again meanwhile.
@@ -36,6 +36,8 @@ pub struct Goals {
     pub windows: HashMap<isize, (RECT, isize)>,
     /// Where they were when that was looked at last.
     pub frames: HashMap<isize, RECT>,
+    /// The strips at the edges that belong to a bar, and the window it is in.
+    pub bars: Vec<(RECT, isize)>,
     /// The bar is an upright one.
     pub upright: bool,
     /// Our own animation takes the place of the one of Windows.
@@ -74,8 +76,9 @@ impl Flight {
         self.comes = comes;
         let to = if comes { 0.0 } else { 1.0 };
         self.time = WAY.mul_f32((to - self.from).abs().max(0.05));
+        let ok = self.genie.go(self.from, to, self.time).is_ok();
         self.left = Some(Instant::now());
-        self.genie.go(self.from, to, self.time).is_ok()
+        ok
     }
     fn turn(&mut self, comes: bool) -> bool {
         self.turned = true;
@@ -91,12 +94,9 @@ impl Flight {
         }
         let me = hwnd(self.show);
         unsafe {
-            if SetWindowDisplayAffinity(me, WDA_EXCLUDEFROMCAPTURE).is_err() {
-                return false;
-            }
-            let _ = DwmFlush();
-            let p = Picture::of(&with_shadow(self.window, self.frame), true);
-            let _ = SetWindowDisplayAffinity(me, WDA_NONE);
+            let (area, mut bars) = with_shadow(self.window, self.frame);
+            bars.push(self.show);
+            let p = without(&bars, || Picture::of(&area, true));
             let Ok(p) = p else { return false };
             let under = SetWindowPos(hwnd(p.0), Some(me), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
             let _ = DwmFlush();
@@ -340,7 +340,14 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     let none = || Error::empty();
     let size = Genie::size(bar, h).ok_or_else(none)?;
     let f = frame_of(h, size).filter(|f| f.right > f.left && f.bottom > f.top).ok_or_else(none)?;
-    let picture = if how == How::Going { None } else { Some(Picture::of(&if how == How::Coming { with_shadow(h, f) } else { f }, how == How::Coming)?) };
+    let picture = match how {
+        How::Going => None,
+        How::Closing => Some(Picture::of(&f, false)?),
+        How::Coming => {
+            let (area, bars) = with_shadow(h, f);
+            Some(without(&bars, || Picture::of(&area, true))?)
+        }
+    };
     let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
     let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
@@ -353,8 +360,8 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
             SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
             let from = picture.as_ref().filter(|_| how == How::Closing).map_or(h, |p| p.0);
             let genie = Genie::new(show, from, how == How::Coming, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), goal, upright)?;
-            // Under the bar, into which it goes.
-            SetWindowPos(hwnd(show), Some(hwnd(bar)), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+            // Under the bar, into which it goes, and under its blur.
+            SetWindowPos(hwnd(show), Some(hwnd(win::lowest(bar))), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
             if let Some(p) = picture.as_ref().filter(|_| how == How::Coming) {
                 SetWindowPos(hwnd(p.0), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)?;
             }
@@ -365,8 +372,51 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     }
 }
 
-/// With what is around it, as far as there is a screen.
-fn with_shadow(h: isize, f: RECT) -> RECT {
+/// With what is around it, as far as there is a screen, but without the strip of a bar: that lies above, and its shadow would be
+/// there twice. Where the window itself reaches under a bar, the windows of that have to be left out of the picture.
+fn with_shadow(h: isize, f: RECT) -> (RECT, Vec<isize>) {
+    let mut r = around(h, f);
+    let mut out = vec![];
+    for (b, bar) in GOALS.with_borrow(|g| g.bars.clone()) {
+        if !beside(&mut r, &f, &b) {
+            out.extend(win::blurs(bar));
+            out.push(bar);
+        }
+    }
+    (r, out)
+}
+/// Cut the strip `b` off `r`, which reaches around `f`. Not if it lies on `f` itself.
+fn beside(r: &mut RECT, f: &RECT, b: &RECT) -> bool {
+    if b.left >= r.right || b.right <= r.left || b.top >= r.bottom || b.bottom <= r.top {
+        return true;
+    }
+    if b.right <= f.left {
+        r.left = b.right;
+    } else if b.left >= f.right {
+        r.right = b.left;
+    } else if b.bottom <= f.top {
+        r.top = b.bottom;
+    } else if b.top >= f.bottom {
+        r.bottom = b.top;
+    } else {
+        return false;
+    }
+    true
+}
+/// Do that while these windows of ours are in no picture of the screen. On the screen itself they stay.
+fn without<T>(list: &[isize], f: impl FnOnce() -> T) -> T {
+    let set = |how| list.iter().for_each(|h| { let _ = unsafe { SetWindowDisplayAffinity(hwnd(*h), how) }; });
+    if !list.is_empty() {
+        set(WDA_EXCLUDEFROMCAPTURE);
+        let _ = unsafe { DwmFlush() };
+    }
+    let out = f();
+    if !list.is_empty() {
+        set(WDA_NONE);
+    }
+    out
+}
+fn around(h: isize, f: RECT) -> RECT {
     unsafe {
         let by = REACH * windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd(h)).max(96) as i32 / 96;
         let [x, y, w, t] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| GetSystemMetrics(m));
@@ -434,6 +484,18 @@ impl Drop for Picture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_strip_of_a_bar_is_not_in_the_picture() {
+        let r = |left, top, right, bottom| RECT { left, top, right, bottom };
+        let f = r(60, 100, 800, 700);
+        let cut = |b: RECT| { let mut a = r(0, 36, 864, 764); (beside(&mut a, &f, &b), a) };
+        assert_eq!(cut(r(0, 0, 54, 1080)), (true, r(54, 36, 864, 764)), "left");
+        assert_eq!(cut(r(820, 0, 880, 1080)), (true, r(0, 36, 820, 764)), "right");
+        assert_eq!(cut(r(0, 0, 1920, 54)), (true, r(0, 54, 864, 764)), "top");
+        assert_eq!(cut(r(0, 720, 1920, 780)), (true, r(0, 36, 864, 720)), "bottom");
+        assert_eq!(cut(r(0, 1026, 1920, 1080)), (true, r(0, 36, 864, 764)), "far away");
+        assert!(!cut(r(0, 690, 1920, 780)).0, "on the window");
+    }
     #[test]
     fn a_window_turns_round_where_it_is() {
         assert_eq!((way(0.0, false, 0.0), way(0.0, false, 1.0)), (0.0, 1.0));

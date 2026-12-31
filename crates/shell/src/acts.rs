@@ -622,7 +622,7 @@ impl App {
             let at = |v: f32| (v * s.scale).round() as i32;
             Some((w.hwnd, (RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show)))
         });
-        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
+        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), bars: self.screens.iter().filter(|s| s.side == crate::overlay::Side::Here).map(|s| { let (left, top, right, bottom) = s.area(&self.st); (RECT { left, top, right, bottom }, s.show) }).collect(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
     }
     /// Close a window that is in front; with the genie effect it goes into the bar.
     pub(crate) fn close_window(&self, h: isize) {

@@ -10,6 +10,9 @@ use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dwm::*;
 
 const STRIPS: usize = 72;
+/// By so much a strip goes on under the next one. They lie edge to edge, and whenever two edges are rounded differently on the way,
+/// a line of what is behind the window would be seen between them.
+const TAIL: f32 = 4.0;
 /// How long and how thick a strip is when it arrives.
 const END: (f32, f32) = (10.0, 2.0);
 
@@ -107,11 +110,12 @@ impl Genie {
         let (long, whole, ahead) = if upright { (frame.w, w, goal.0 >= frame.cx()) } else { (frame.h, h, goal.1 >= frame.cy()) };
         for (at, len, first) in cut(long, ahead).filter(|s| s.1 > 0.0) {
             let part = |v: f32| (v / long * whole as f32).round() as i32;
-            let (from, to) = (part(at), part(at + len).max(part(at) + 1));
+            let deep = (len + TAIL).min(long - at);
+            let (from, to) = (part(at), part(at + deep).max(part(at) + 1));
             let (to, from) = if upright {
-                (RECT { left: 0, top: 0, right: len as i32, bottom: frame.h as i32 }, RECT { left: from, top: 0, right: to, bottom: h })
+                (RECT { left: 0, top: 0, right: deep as i32, bottom: frame.h as i32 }, RECT { left: from, top: 0, right: to, bottom: h })
             } else {
-                (RECT { left: 0, top: 0, right: frame.w as i32, bottom: len as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
+                (RECT { left: 0, top: 0, right: frame.w as i32, bottom: deep as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
             };
             let from = RECT { left: from.left + bx, top: from.top + by, right: from.right + bx, bottom: from.bottom + by };
             let (picture, id) = picture(source, to, from)?;
@@ -127,13 +131,18 @@ impl Genie {
                 s.visual.AddVisual(&picture, false, None)?;
                 s.visual.SetOffsetX2(frame.x + if upright { at } else { 0.0 })?;
                 s.visual.SetOffsetY2(frame.y + if upright { 0.0 } else { at })?;
+                // Above those before it.
                 me.all.AddVisual(&s.visual, false, None)?;
             }
         }
-        unsafe { me.tree.dev.Commit()? };
+        unsafe {
+            me.tree.dev.Commit()?;
+            me.tree.dev.WaitForCommitCompletion()?;
+        }
         Ok(me)
     }
     /// Off it goes, from a part of its way to another: 0 is the place of the window, 1 the bar. It can turn round at any time.
+    /// Comes back when it has set out, which takes longer when the computer has a lot to do: whoever counts the time begins then.
     pub fn go(&self, from: f32, to: f32, time: Duration) -> Result<()> {
         let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(from + (to - from) * k));
         let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
@@ -155,7 +164,8 @@ impl Genie {
             }
             // It melts into the bar, and does not stay there as a line.
             self.all.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, &|k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
-            t.dev.Commit()
+            t.dev.Commit()?;
+            t.dev.WaitForCommitCompletion()
         }
     }
 }
