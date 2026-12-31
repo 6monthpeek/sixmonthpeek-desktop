@@ -185,7 +185,7 @@ pub struct Glass {
     shadow: SpriteVisual,
     rim: ShapeVisual,
     masked: RefCell<Option<(ContainerVisual, SpriteVisual, SpriteVisual)>>,
-    clip: CompositionGeometricClip,
+    clip: CompositionClip,
     mask_radius: Cell<u32>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
@@ -256,7 +256,22 @@ impl Glass {
         // Soft borders apply to the rounded clip and its animated descendants.
         // Keep the content and the blur on the same subpixel boundary.
         body.SetBorderMode(CompositionBorderMode::Soft)?;
-        let clip = c.CreateGeometricClipWithGeometry(&geo)?;
+        // The clip of Windows 11 has smooth corners, also around the blur; a shape has steps there.
+        let smooth = || -> Result<CompositionClip> {
+            let clip = c.CreateRectangleClip()?;
+            clip.StartAnimation(h!("Left"), &expr(h!("g.px - g.w * g.ax"))?)?;
+            clip.StartAnimation(h!("Top"), &expr(h!("g.py - g.h * g.ay"))?)?;
+            clip.StartAnimation(h!("Right"), &expr(h!("g.px - g.w * g.ax + g.w"))?)?;
+            clip.StartAnimation(h!("Bottom"), &expr(h!("g.py - g.h * g.ay + g.h"))?)?;
+            for corner in [h!("TopLeftRadius"), h!("TopRightRadius"), h!("BottomLeftRadius"), h!("BottomRightRadius")] {
+                clip.StartAnimation(corner, &radius)?;
+            }
+            clip.cast()
+        };
+        let clip = match smooth() {
+            Ok(clip) => clip,
+            Err(_) => c.CreateGeometricClipWithGeometry(&geo)?.cast()?,
+        };
         body.SetClip(&clip)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
