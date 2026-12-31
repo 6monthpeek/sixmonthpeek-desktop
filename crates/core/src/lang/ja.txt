@@ -144,6 +144,7 @@ Power = 電源
 Brightness = 明るさ
 Volume = 音量
 Volume mixer = 音量ミキサー
+Open volume mixer = 音量ミキサーを開く
 Quiet = 応答不可
 Dark = ダーク
 Light = ライト

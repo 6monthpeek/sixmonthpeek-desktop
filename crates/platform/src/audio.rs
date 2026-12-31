@@ -341,10 +341,16 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
 pub const BANDS: usize = 5;
 static LISTENING: AtomicU32 = AtomicU32::new(0);
 
-/// Listen to what `app` plays and report how much each band moves, about 30 times a second. `app` is the name the
-/// player has in the media controls.
+/// How much each band moves, now and a thirtieth of a second later.
+pub type Levels = [[f32; BANDS]; 2];
+/// One of the two.
+const STEP: f32 = 1.0 / 30.0;
+
+/// Listen to what `app` plays and report how much each band moves, 30 times a second. Two of them come at once: whoever
+/// shows them hands them to the compositor of Windows, and what costs there is not the movement but every time it is told.
+/// `app` is the name the player has in the media controls.
 /// Only the levels leave this function; the sound itself is thrown away.
-pub fn listen(app: String, post: Post<[f32; BANDS]>) {
+pub fn listen(app: String, post: Post<Levels>) {
     let me = LISTENING.fetch_add(1, Relaxed) + 1;
     crate::util::thread("levels", move || {
         let mut flat = true;
@@ -355,7 +361,7 @@ pub fn listen(app: String, post: Post<[f32; BANDS]>) {
                 break;
             }
             if !flat {
-                post([0.0; BANDS]);
+                post([[0.0; BANDS]; 2]);
                 flat = true;
             }
             std::thread::sleep(Duration::from_millis(500));
@@ -399,7 +405,7 @@ fn rank(app: &str, playing: &[Session], peak: f32, usual: bool) -> (bool, bool, 
 }
 
 const N: usize = 1024;
-fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Result<()> {
+fn capture(me: u32, app: &str, post: &Post<Levels>, flat: &mut bool) -> Result<()> {
     unsafe {
         let e = enumerator()?;
         let d = output_of(&e, app)?;
@@ -421,14 +427,17 @@ fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Re
         let mut dance = Dance::default();
         // What the bars were last told.
         let mut told = [0f32; BANDS];
+        let mut since = 0;
         let window: Vec<f32> = (0..N).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / N as f32).cos()).collect();
         let (mut re, mut im) = (vec![0f32; N], vec![0f32; N]);
         while LISTENING.load(Relaxed) == me {
-            std::thread::sleep(Duration::from_millis(33));
+            std::thread::sleep(Duration::from_secs_f32(2.0 * STEP));
             if LISTENING.load(Relaxed) != me {
                 break;
             }
-            let mut any = false;
+            // As many samples are one step. What is left over counts for the next time.
+            let step = (rate * STEP) as usize;
+            let (before, mut heard, mut steps) = (dance.quiet, false, Vec::with_capacity(4));
             while cap.GetNextPacketSize()? > 0 {
                 let (mut p, mut n, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);
                 cap.GetBuffer(&mut p, &mut n, &mut flags, None, None)?;
@@ -437,26 +446,44 @@ fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Re
                     let s = if silent { 0.0 } else { (0..channels).map(|k| *(p as *const f32).add(i * channels + k)).sum::<f32>() / channels as f32 };
                     ring[at] = s;
                     at = (at + 1) % N;
+                    heard |= !silent;
+                    since += 1;
+                    if since >= step {
+                        since = 0;
+                        steps.push(dance.step(if heard { bands(&ring, at, rate, &window, &mut re, &mut im) } else { [SILENCE; BANDS] }));
+                        heard = false;
+                    }
                 }
-                any |= n > 0 && !silent;
                 cap.ReleaseBuffer(n)?;
             }
-            if let Some(levels) = dance.step(if any { bands(&ring, at, rate, &window, &mut re, &mut im) } else { [SILENCE; BANDS] }) {
+            // Nothing comes at all while nothing plays.
+            if steps.is_empty() && !heard {
+                steps.extend([dance.step([SILENCE; BANDS]), dance.step([SILENCE; BANDS])]);
+            }
+            if let Some(levels) = pair(&steps, told) {
                 // A bar is some 20 pixels tall: less than a hundredth is not to be seen, and every word costs a frame.
-                let news = levels == [0.0; BANDS] || levels.iter().zip(told).any(|(o, t)| (o - t).abs() > 0.01);
+                let news = levels[1] == [0.0; BANDS] || levels.iter().flat_map(|l| l.iter().zip(told)).any(|(o, t)| (o - t).abs() > 0.01);
                 if news && LISTENING.load(Relaxed) == me {
-                    told = levels;
-                    *flat = levels == [0.0; BANDS];
+                    told = levels[1];
+                    *flat = told == [0.0; BANDS];
                     post(levels);
                 }
             }
             // Nothing to hear for two seconds: is it playing somewhere else by now?
-            if dance.quiet > 0 && dance.quiet % 60 == 0 && take(output_of(&e, app)?.GetId()?) != here {
+            if dance.quiet / 60 > before / 60 && take(output_of(&e, app)?.GetId()?) != here {
                 break;
             }
         }
         c.Stop()
     }
+}
+
+/// What to show of the steps since the last time, which are mostly two. `told`: where the bars are.
+fn pair(steps: &[Option<[f32; BANDS]>], told: [f32; BANDS]) -> Option<Levels> {
+    let mut last = steps.iter().rev().flatten();
+    let b = *last.next()?;
+    // With only one there is half of the way to it.
+    Some([last.next().copied().unwrap_or_else(|| std::array::from_fn(|i| (told[i] + b[i]) / 2.0)), b])
 }
 
 const SILENCE: f32 = -120.0;
@@ -575,6 +602,15 @@ mod tests {
         let sent: Vec<_> = (0..40).filter_map(|_| d.step([SILENCE; BANDS])).collect();
         assert_eq!(sent.last().copied(), Some([0.0; BANDS]));
         assert_eq!(d.step([SILENCE; BANDS]), None);
+    }
+    #[test]
+    fn two_steps_go_together() {
+        let (a, b, c) = ([0.2; BANDS], [0.4; BANDS], [0.6; BANDS]);
+        assert_eq!(pair(&[Some(a), Some(b)], c), Some([a, b]));
+        assert_eq!(pair(&[Some(a), Some(b), Some(c)], a), Some([b, c]), "one more than usual");
+        assert_eq!(pair(&[Some(c)], a), Some([[0.4; BANDS], c]), "one less");
+        assert_eq!(pair(&[None, None], a), None);
+        assert_eq!(pair(&[], a), None);
     }
     #[test]
     fn the_bars_move_as_much_in_a_quiet_song_as_in_a_loud_one() {

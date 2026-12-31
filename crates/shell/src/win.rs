@@ -682,6 +682,35 @@ mod tests {
 }
 
 
+/// The colours of single pixels of the screen.
+pub fn pixels<const N: usize>(at: [(i32, i32); N]) -> Option<[smooth_core::color::Color; N]> {
+    let mut info = BITMAPINFO::default();
+    info.bmiHeader = BITMAPINFOHEADER {
+        biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: N as i32, biHeight: -1,
+        biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    unsafe {
+        let screen = GetDC(None);
+        if screen.is_invalid() { return None; }
+        let dc = CreateCompatibleDC(Some(screen));
+        let made = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok().and_then(|bmp| {
+            let old = SelectObject(dc, bmp.into());
+            let ok = at.iter().enumerate().all(|(i, p)| BitBlt(dc, i as i32, 0, 1, 1, Some(screen), p.0, p.1, SRCCOPY).is_ok());
+            let v = (ok && !bits.is_null() && GdiFlush().as_bool()).then(|| {
+                let b = std::slice::from_raw_parts(bits.cast::<[u8; 4]>(), N);
+                std::array::from_fn(|i| smooth_core::color::rgb(u32::from_be_bytes([0, b[i][2], b[i][1], b[i][0]])))
+            });
+            SelectObject(dc, old);
+            let _ = DeleteObject(bmp.into());
+            v
+        });
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        made
+    }
+}
+
 /// Downsample before reading any pixels back. Only the blurred frame leaves this function.
 pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smooth_platform::image::Pixels> {
     // Match the opening blur to the slightly wider native acrylic kernel.

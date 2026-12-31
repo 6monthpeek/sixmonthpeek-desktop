@@ -412,16 +412,16 @@ fn rows(l: &mut List, p: Page) {
             let (s, on) = (cfg.look.shadow, cfg.look.shadow.on(st.permanent.active));
             l.toggle(tr("Shadow under the islands"), "", on, if on { |c| c.look.shadow.shown = Some(false) } else { |c| c.look.shadow.shown = Some(true) });
             if on {
-                let part = |v: f32, (a, b): (f32, f32)| (v - a) / (b - a);
-                for (name, at, text, slide) in [
-                    (tr("Strength"), part(s.strength, Shadow::STRENGTH), super::bar::percent(s.strength / 100.0), Slide::ShadowStrength),
-                    (tr("Size"), part(s.size, Shadow::SIZE), super::bar::percent(s.size / 100.0), Slide::ShadowSize),
-                    (tr("Distance"), part(s.drop, Shadow::DROP), super::bar::percent(s.drop / 100.0), Slide::ShadowDrop),
+                // From nothing to the most there is, with the usual one half way.
+                for (name, at, slide) in [
+                    (tr("Strength"), Shadow::share(s.strength, Shadow::STRENGTH), Slide::ShadowStrength),
+                    (tr("Size"), Shadow::share(s.size, Shadow::SIZE), Slide::ShadowSize),
+                    (tr("Distance"), Shadow::share(s.drop, Shadow::DROP), Slide::ShadowDrop),
                 ] {
                     let Some(mut q) = l.row(name, "", 230.0) else { continue };
                     let value = q.cut_right(48.0);
                     l.ui.slider(rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0), at, None, name, slide);
-                    l.ui.right(&text, value, 12.5, 400, l.ui.c.text);
+                    l.ui.right(&super::bar::percent(at), value, 12.5, 400, l.ui.c.text);
                 }
             }
             l.button(tr("Default shadow"), "", tr("Reset"), Act::Set(Rc::new(|c| c.look.shadow = Shadow::default())));

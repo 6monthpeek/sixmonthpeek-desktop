@@ -1,7 +1,7 @@
 //! A window that is drawn into the bar, or comes out of it. Windows keeps a live picture of it and lays that there in strips, and its compositor
 //! moves them: it does so with every image of the screen, however many of them there are in a second, on whatever draws the
 //! rest of the desktop. Nothing of it is counted here after the start.
-use crate::thumbs::{shared, Tree};
+use crate::thumbs::{border, shared, Tree};
 use smooth_shapes::Rect;
 use std::time::Duration;
 use windows::core::*;
@@ -104,6 +104,7 @@ impl Genie {
             unsafe { me.all.cast::<IDCompositionVisual3>()?.SetOpacity2(0.0)? };
         }
         unsafe { me.tree.host.AddVisual(&me.all, false, None)? };
+        let (bx, by) = border(source, (w, h));
         let (long, whole, ahead) = if upright { (frame.w, w, goal.0 >= frame.cx()) } else { (frame.h, h, goal.1 >= frame.cy()) };
         for (at, len, first) in cut(long, ahead).filter(|s| s.1 > 0.0) {
             let part = |v: f32| (v / long * whole as f32).round() as i32;
@@ -113,6 +114,7 @@ impl Genie {
             } else {
                 (RECT { left: 0, top: 0, right: frame.w as i32, bottom: len as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
             };
+            let from = RECT { left: from.left + bx, top: from.top + by, right: from.right + bx, bottom: from.bottom + by };
             let (picture, id) = picture(source, to, from)?;
             unsafe {
                 let visual = me.tree.dev.CreateVisual()?;

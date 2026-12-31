@@ -142,6 +142,7 @@ Power = Napájení
 Brightness = Jas
 Volume = Hlasitost
 Volume mixer = Směšovač hlasitosti
+Open volume mixer = Otevřít směšovač hlasitosti
 Quiet = Ztlumení
 Dark = Tmavý
 Light = Světlý

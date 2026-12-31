@@ -75,6 +75,11 @@ pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
 }
 
+/// A panel has to lie still for this long before its edge is matched to it: what is seen is behind by a frame or two.
+const REST: Duration = Duration::from_millis(50);
+/// How often that is done again while it is open: a video may be playing behind it.
+const MATCH: Duration = Duration::from_millis(250);
+
 /// How much of the bar a screen shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -158,7 +163,9 @@ pub struct Overlay {
     wall: Option<Layer>,
     pub(crate) frost_moving: bool,
     /// Of which glass, where, and the window with the blur beneath it.
-    frost: Vec<(usize, [i32;5], Option<win::Frost>)>,
+    /// The last is when the edge of the glass is matched to it again.
+    frost: Vec<(usize, [i32;5], Option<win::Frost>, Instant)>,
+    match_at: Option<Instant>,
     frame_layer: Option<Layer>,
     panel_frame: Option<Rc<Bitmap>>,
     lens: Lens,
@@ -238,6 +245,7 @@ impl Overlay {
             wall: None,
             frost_moving: false,
             frost: Vec::new(),
+            match_at: None,
             frame_layer: None,
             panel_frame: None,
             lens: Lens::new(gfx)?,
@@ -930,7 +938,7 @@ impl Overlay {
         let _ = self.lens.follow((self.edge.turn(at).0 - from) * self.scale);
     }
 
-    pub fn levels(&self, v: &[f32; 5], time: Duration) {
+    pub fn levels(&self, v: &[[f32; 5]; 2], time: Duration) {
         for (_, s) in &self.bar {
             s.page.levels(v, time);
         }
@@ -1100,6 +1108,7 @@ impl Overlay {
     }
 
     fn clear_frost(&mut self) {
+        self.match_at = None;
         if self.frost.is_empty() { return; }
         self.frost.clear();
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
@@ -1117,6 +1126,7 @@ impl Overlay {
             return None;
         }
         let mut next = None;
+        self.match_at = None;
         let mut seen = vec![];
         // What the compositor moves begins with the next frame it makes. A window that is moved now would be ahead of it by one.
         let then = now.checked_sub(win::frame_time()).unwrap_or(now);
@@ -1125,7 +1135,8 @@ impl Overlay {
             s.glass.panel_shadow(island && self.shaded);
             if island { s.glass.native_underlay(false); continue; }
             let shape = s.glass.shape(then);
-            if !s.glass.settled(then) { next = Some(now + Duration::from_millis(8)); }
+            let settled = s.glass.settled(then);
+            if !settled { next = Some(now + Duration::from_millis(8)); }
             let r = shape.rect;
             let (x,y) = (r.x.round() as i32, r.y.round() as i32);
             // Frost covers full pixels. Composition resolves partial corner pixels.
@@ -1140,16 +1151,24 @@ impl Overlay {
             let key = s.glass.root.as_raw() as usize;
             seen.push(key);
             let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
-                self.frost.push((key, bounds, win::Frost::new(self.show, bounds).ok()));
+                self.frost.push((key, bounds, win::Frost::new(self.show, bounds).ok(), now + REST));
                 self.frost.len() - 1
             });
-            let (_, old, frost) = &mut self.frost[at];
+            let (_, old, frost, look) = &mut self.frost[at];
             if let Some(f) = frost {
                 // Also when something else moved it.
                 if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() { *frost = None; }
             }
+            if !settled || *old != bounds { *look = now + REST; }
             *old = bounds;
             s.glass.native_underlay(frost.is_some());
+            if frost.is_some() && now >= *look {
+                *look = now + MATCH;
+                if let Some(c) = win::pixels(s.glass.beside_edge().map(|(x, y)| (self.m.x + x as i32, self.m.y + y as i32))) {
+                    let _ = s.glass.match_edge(c);
+                }
+            }
+            self.match_at = Some(self.match_at.map_or(*look, |t| t.min(*look)));
         }
         self.frost.retain(|f| seen.contains(&f.0));
         next
@@ -1180,6 +1199,7 @@ impl Overlay {
         let frost_tick = self.sync_frost(now);
         self.frost_moving = frost_tick.is_some();
         soon(frost_tick);
+        soon(self.match_at);
         soon(self.thumbs.tick(now));
         let panels = &self.panels;
         self.fading_drags.retain(|(v, t)| {

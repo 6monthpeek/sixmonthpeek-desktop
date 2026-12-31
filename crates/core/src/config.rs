@@ -219,6 +219,21 @@ impl Shadow {
     pub const STRENGTH: (f32, f32) = (0.0, 300.0);
     pub const SIZE: (f32, f32) = (20.0, 200.0);
     pub const DROP: (f32, f32) = (0.0, 600.0);
+    /// Where on a slider with these ends a value is: the usual one stands in the middle, however far it is from each of them.
+    pub fn share(v: f32, (a, b): (f32, f32)) -> f32 {
+        if v <= 100.0 { (v - a) / (100.0 - a) / 2.0 } else { 0.5 + (v - 100.0) / (b - 100.0) / 2.0 }
+    }
+    /// The value at that place. Close to the middle it is the usual one, which would be hard to hit otherwise.
+    pub fn at(share: f32, (a, b): (f32, f32)) -> f32 {
+        let s = (share.clamp(0.0, 1.0) * 100.0).round() / 100.0;
+        if (s - 0.5).abs() < 0.025 {
+            100.0
+        } else if s < 0.5 {
+            a + (100.0 - a) * s * 2.0
+        } else {
+            100.0 + (b - 100.0) * (s - 0.5) * 2.0
+        }
+    }
     pub fn on(&self, permanent: bool) -> bool {
         self.shown.unwrap_or(permanent)
     }
@@ -690,6 +705,16 @@ mod tests {
         assert_eq!(c, { let mut o = own; o.repair(); o });
         assert!(!c.look.shadow.on(false) && c.look.shadow.on(true), "as it was before there was a choice");
         assert_eq!(Config::parse("[look.shadow]\nstrength = 9999\nsize = nan").look.shadow, Shadow { strength: 300.0, ..Default::default() });
+    }
+    #[test]
+    fn the_usual_shadow_is_in_the_middle_of_its_sliders() {
+        for ends in [Shadow::STRENGTH, Shadow::SIZE, Shadow::DROP] {
+            assert_eq!([0.0, 0.5, 0.52, 1.0].map(|s| Shadow::at(s, ends)), [ends.0, 100.0, 100.0, ends.1]);
+            for n in (0..=100).filter(|n| !(48..=52).contains(n)) {
+                let s = n as f32 / 100.0;
+                assert!((Shadow::share(Shadow::at(s, ends).round(), ends) - s).abs() < 0.005, "it stays where it was put: {n}");
+            }
+        }
     }
     #[test]
     fn start_stays_on_the_side_of_the_pill() {

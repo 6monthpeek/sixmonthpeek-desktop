@@ -239,7 +239,7 @@ pub struct Glass {
     line: CompositionMaskBrush,
     /// The size of the whole screen.
     all: Cell<(f32, f32)>,
-    masked: RefCell<Option<(ContainerVisual, SpriteVisual, Option<SpriteVisual>)>>,
+    masked: RefCell<Option<(ContainerVisual, SpriteVisual, Option<Edge>)>>,
     clip: CompositionClip,
     mask_radius: Cell<u32>,
     /// What gives each layer of a live glass its corners, see `smooth_layers`.
@@ -277,6 +277,16 @@ pub struct Glass {
     coming: Cell<Option<Instant>>,
     /// Of the glass and its rim, as last told: top to bottom, twice.
     colours: Cell<Option<[Color; 4]>>,
+}
+
+/// The pixels at the corners that are only partly in the glass. What Windows blurs under it does not reach them.
+struct Edge {
+    /// What was there when the glass came, blurred.
+    fill: SpriteVisual,
+    /// What the glass looks like right beside them, see `match_edge`; one for each corner.
+    cover: SpriteVisual,
+    colours: [CompositionColorBrush; 4],
+    shown: Cell<Option<[Color; 4]>>,
 }
 
 /// How long glass that has just come is still painted as a whole.
@@ -500,7 +510,31 @@ impl Glass {
             fill.StartAnimation(h!("Size"), &size)?;
             fill.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
             body.Children()?.InsertAbove(&fill, &self.backdrop)?;
-            under = Some(fill);
+            let whole = c.CreateContainerVisual()?;
+            whole.StartAnimation(h!("Size"), &size)?;
+            let part = |x: f32, y: f32| -> Result<CompositionColorBrush> {
+                let (b, v) = (c.CreateColorBrush()?, c.CreateSpriteVisual()?);
+                v.SetRelativeSizeAdjustment(Vector2 { X: 0.5, Y: 0.5 })?;
+                v.SetRelativeOffsetAdjustment(Vector3 { X: x, Y: y, Z: 0.0 })?;
+                v.SetBrush(&b)?;
+                whole.Children()?.InsertAtTop(&v)?;
+                Ok(b)
+            };
+            let colours = [part(0.0, 0.0)?, part(0.5, 0.0)?, part(0.0, 0.5)?, part(0.5, 0.5)?];
+            let picture = c.CreateVisualSurface()?;
+            picture.SetSourceVisual(&whole)?;
+            picture.StartAnimation(h!("SourceSize"), &size)?;
+            let edge = c.CreateMaskBrush()?;
+            edge.SetSource(&c.CreateSurfaceBrushWithSurface(&picture)?)?;
+            edge.SetMask(&self.coverage(radius, Part::Fringe)?)?;
+            let cover = c.CreateSpriteVisual()?;
+            cover.SetBrush(&edge)?;
+            cover.StartAnimation(h!("Size"), &size)?;
+            cover.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
+            cover.SetOpacity(0.0)?;
+            // Over the tint: that is in the colour already.
+            body.Children()?.InsertBelow(&cover, &self.content)?;
+            under = Some(Edge { fill, cover, colours, shown: Cell::new(None) });
         }
         let output = c.CreateSpriteVisual()?;
         output.SetBrush(&result)?;
@@ -564,8 +598,9 @@ impl Glass {
             self.content.Parent()?.SetClip(&self.clip)?;
         }
         if let Some((body, output, fill)) = self.masked.borrow_mut().take() {
-            if let Some(fill) = fill {
-                body.Children()?.Remove(&fill)?;
+            if let Some(edge) = fill {
+                body.Children()?.Remove(&edge.fill)?;
+                body.Children()?.Remove(&edge.cover)?;
             }
             body.SetClip(&self.clip)?;
             let children = self.root.Children()?;
@@ -857,6 +892,38 @@ impl Glass {
         self.update_mask(self.corner());
         let _ = self.backdrop.StopAnimation(h!("Opacity"));
         let _ = self.backdrop.SetOpacity(if on { 0.0 } else { self.host_alpha() });
+    }
+
+    /// Points of the overlay right inside each corner, past the line around the glass and before anything that lies on it.
+    pub fn beside_edge(&self) -> [(f32, f32); 4] {
+        let s = self.target();
+        let d = s.radius.min(s.rect.w.min(s.rect.h) / 2.0) * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + 2.5;
+        let (l, t, r, b) = (s.rect.x + d, s.rect.y + d, s.rect.right() - d - 1.0, s.rect.bottom() - d - 1.0);
+        [(l, t), (r, t), (l, b), (r, b)]
+    }
+    /// Make the edge at the corners look like the glass at those points does right now. What is behind the glass goes on
+    /// moving, and next to that the edge would soon be a row of dots, darker or lighter than both sides of it.
+    pub fn match_edge(&self, to: [Color; 4]) -> Result<()> {
+        let masked = self.masked.borrow();
+        let Some((_, _, Some(e))) = masked.as_ref() else { return Ok(()) };
+        let was = e.shown.replace(Some(to));
+        if was == Some(to) {
+            return Ok(());
+        }
+        for (b, v) in e.colours.iter().zip(to) {
+            if was.is_none() {
+                b.SetColor(ui_color(v))?;
+            } else {
+                let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
+                a.InsertKeyFrame(1.0, ui_color(v))?;
+                a.SetDuration(span(Duration::from_millis(150)))?;
+                b.StartAnimation(h!("Color"), &a)?;
+            }
+        }
+        if was.is_none() {
+            fade(&e.cover, Some(0.0), 1.0, Duration::from_millis(100), Duration::ZERO)?;
+        }
+        Ok(())
     }
 
     pub fn live_in(&self, from: (f32, f32), time: Duration) -> Result<()> {

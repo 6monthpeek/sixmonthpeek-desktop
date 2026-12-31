@@ -91,7 +91,7 @@ pub fn draw(ui: &mut Ui, q: Quick) {
             let mut a = a;
             head(ui, &mut a, tr("Sound"), None);
             let st = ui.st;
-            ui.out.body = Some((a, 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
+            ui.out.body = Some((a.inset(-MIXER, 0.0), 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)));
         }
         Quick::Power => power(ui, a),
     }
@@ -445,13 +445,21 @@ pub fn body(ui: &mut Ui, q: Quick) {
             }
         }
         Quick::Sound => {
+            let mut a = a.inset(MIXER, 0.0);
             ui.text(tr("Play through"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
             for d in &st.sound.devices {
                 let r = a.cut_top(44.0).inset(0.0, 2.0);
                 choice(ui, r, &d.name, d.id == st.sound.device, Act::Output(d.id.clone()));
             }
             a.cut_top(12.0);
-            ui.text(tr("Apps"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+            let mut top = a.cut_top(28.0);
+            // The one of Windows: which app plays on which output is chosen there.
+            let mixer = tr("Open volume mixer");
+            // Its words end where the numbers below end.
+            let w = ui.p.measure(mixer, 13.0, 600) + 2.0 * MIXER + 1.0;
+            ui.button(rect(top.right() - 4.0 + MIXER - w, top.y, w, top.h), None, mixer, Kind::Quiet, Act::Url("ms-settings:apps-volume".into()));
+            top.cut_right(w);
+            ui.text(tr("Apps"), top.inset(4.0, 0.0), 12.5, 600, c.dim);
             a.cut_top(4.0);
             sessions(ui, a);
         }
@@ -459,6 +467,9 @@ pub fn body(ui: &mut Ui, q: Quick) {
         _ => {}
     }
 }
+
+/// How far the button for the mixer reaches out on each side of its words.
+const MIXER: f32 = 8.0;
 
 fn session_height(st: &State) -> f32 {
     st.sound.sessions.len().max(1) as f32 * 56.0

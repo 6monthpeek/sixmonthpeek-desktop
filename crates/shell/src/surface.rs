@@ -759,7 +759,7 @@ impl Page {
         Ok(())
     }
 
-    pub fn levels(&self, v: &[f32; 5], time: Duration) {
+    pub fn levels(&self, v: &[[f32; 5]; 2], time: Duration) {
         if let Some(w) = &self.wave {
             let _ = w.2.set(v, time);
         }

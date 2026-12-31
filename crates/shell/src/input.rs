@@ -67,11 +67,6 @@ const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
-/// That far along a slider with these ends.
-fn between((a, b): (f32, f32), v: f32) -> f32 {
-    a + (b - a) * v
-}
-
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
         self.screens.iter().position(|s| s.input == win)
@@ -723,9 +718,9 @@ impl App {
             }
             Slide::Tint => self.set_tint(0.3 + 0.65 * v),
             Slide::Corners => self.set(|c| c.look.corners = (v * 20.0).round() * 5.0),
-            Slide::ShadowStrength => self.set(|c| c.look.shadow.strength = (between(Shadow::STRENGTH, v) / 5.0).round() * 5.0),
-            Slide::ShadowSize => self.set(|c| c.look.shadow.size = (between(Shadow::SIZE, v) / 5.0).round() * 5.0),
-            Slide::ShadowDrop => self.set(|c| c.look.shadow.drop = (between(Shadow::DROP, v) / 25.0).round() * 25.0),
+            Slide::ShadowStrength => self.set(|c| c.look.shadow.strength = Shadow::at(v, Shadow::STRENGTH)),
+            Slide::ShadowSize => self.set(|c| c.look.shadow.size = Shadow::at(v, Shadow::SIZE)),
+            Slide::ShadowDrop => self.set(|c| c.look.shadow.drop = Shadow::at(v, Shadow::DROP)),
             Slide::WorkAreaGap => self.set(|c| c.bar.work_area_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::EdgeGap => self.set(|c| c.bar.edge_gap = (f32::from(Bar::GAP_MAX) * v).round() as u8),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),

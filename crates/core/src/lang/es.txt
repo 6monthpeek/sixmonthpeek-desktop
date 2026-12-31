@@ -144,6 +144,7 @@ Power = Energía
 Brightness = Brillo
 Volume = Volumen
 Volume mixer = Mezclador de volumen
+Open volume mixer = Abrir el mezclador de volumen
 Quiet = No molestar
 Dark = Oscuro
 Light = Claro

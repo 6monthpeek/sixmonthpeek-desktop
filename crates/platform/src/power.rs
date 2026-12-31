@@ -398,12 +398,16 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
         let mut screens: Vec<Screen> = vec![];
         let own = |all: &[crate::util::Monitor]| own_panel(all, built_in_names().as_deref());
         let mut internal = None;
+        // When somebody last turned a knob of the screen itself.
+        let mut turned: Option<std::time::Instant> = None;
         loop {
             let first = if screens.is_empty() {
                 let Ok(c) = rx.recv() else { break };
                 c
             } else {
-                let interval = if crate::util::idle_seconds() > 45 { 3500 } else { 1500 };
+                // Screens on a cable say nothing by themselves, and asking them is slow and keeps a processor waiting. Whoever is
+                // turning one up or down is followed closely.
+                let interval = if turned.is_some_and(|t| t.elapsed().as_secs() < 8) { 500 } else { 3500 };
                 match rx.recv_timeout(std::time::Duration::from_millis(interval)) {
                     Ok(c) => c,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
@@ -414,7 +418,10 @@ pub fn brightness(post: Post<Vec<Screen>>) -> Sender<Cmd> {
                                 if (v - s.level).abs() >= 0.009 { s.level = v; changed = true; }
                             }
                         }
-                        if changed { post(screens.clone()); }
+                        if changed {
+                            turned = Some(std::time::Instant::now());
+                            post(screens.clone());
+                        }
                         continue;
                     }
                 }

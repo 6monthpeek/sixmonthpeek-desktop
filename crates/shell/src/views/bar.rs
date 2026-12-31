@@ -111,15 +111,11 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
         self.add(size + 2.0, |ui, r| ui.p.icon_mid(glyph, r, size, col));
     }
-    /// The weather is a letter too, but hangs below the line of the others.
+    /// The weather. What is seen of it stands as high as the figures beside it.
     fn sky(&mut self, glyph: &str) {
         const SIZE: f32 = 13.0;
-        if self.down {
-            let col = self.c.text;
-            return self.add(17.0, |ui, r| ui.center(glyph, r, SIZE, 400, col));
-        }
-        let (w, col) = (self.sh.measure(glyph, SIZE, 400, None).0.ceil() + 1.0, self.c.text);
-        self.add(w, |ui, r| ui.text(glyph, on_line(r, SIZE).offset(0.0, -1.0), SIZE, 400, col));
+        let w = if self.down { 17.0 } else { self.sh.measure(glyph, SIZE, 400, None).0.ceil() + 1.0 };
+        self.add(w, |ui, r| ui.p.sign(glyph, r, SIZE));
     }
 }
 

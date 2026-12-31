@@ -142,6 +142,7 @@ Power = Alimentation
 Brightness = Luminosité
 Volume = Volume
 Volume mixer = Mixeur de volume
+Open volume mixer = Ouvrir le mixeur de volume
 Quiet = Silencieux
 Dark = Sombre
 Light = Clair
