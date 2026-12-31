@@ -7,6 +7,7 @@ pub mod codes;
 pub mod config;
 pub mod connect;
 pub mod date;
+pub mod dock;
 pub mod edit;
 pub mod feeds;
 pub mod gesture;

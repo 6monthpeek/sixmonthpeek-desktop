@@ -1,0 +1,360 @@
+//! A second row of islands, the dock, at another edge of the screen than the bar.
+//!
+//! `Bar::order` goes on naming every island there is. So with the dock switched off all of them are back where they were,
+//! and a version that knows no dock shows a whole bar.
+
+use crate::config::{Config, Edge, Hide, Island, Stand};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Row {
+    Bar,
+    Dock,
+}
+impl Row {
+    pub const ALL: [Row; 2] = [Row::Bar, Row::Dock];
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Dock {
+    pub on: bool,
+    pub edge: Edge,
+    /// What stands there, from its start to its end. An island that is switched off keeps its place.
+    pub order: Vec<Island>,
+    /// See `Bar::stands`.
+    pub stands: BTreeMap<Island, Stand>,
+    pub hide: Hide,
+    /// Only while it never hides.
+    pub reserve_space: bool,
+}
+impl Default for Dock {
+    fn default() -> Self {
+        Self { on: false, edge: Edge::Bottom, order: vec![Island::Apps], stands: BTreeMap::new(), hide: Hide::Never, reserve_space: true }
+    }
+}
+
+impl Config {
+    /// Where an island stands. `None`: it is switched off.
+    pub fn row_of(&self, i: Island) -> Option<Row> {
+        let row = if self.dock.on && self.dock.order.contains(&i) { Row::Dock } else { Row::Bar };
+        self.bar.order.contains(&i).then_some(row)
+    }
+    fn parts(&self, row: Row) -> (&[Island], &BTreeMap<Island, Stand>) {
+        match row {
+            Row::Bar => (&self.bar.order, &self.bar.stands),
+            Row::Dock => (&self.dock.order, &self.dock.stands),
+        }
+    }
+    pub fn edge(&self, row: Row) -> Edge {
+        match row {
+            Row::Bar => self.bar.edge,
+            Row::Dock => self.dock.edge,
+        }
+    }
+    /// As `Bar::stand`, for either row.
+    pub fn stand(&self, row: Row, i: Island) -> Stand {
+        let (order, stands) = self.parts(row);
+        let last = || order.iter().rfind(|o| self.row_of(**o) == Some(row)) == Some(&i);
+        stands.get(&i).copied().unwrap_or_else(|| if i == Island::ShowDesktop && last() { Stand::End } else { Stand::Row })
+    }
+    /// The islands of a row as they are seen, from its start to its end.
+    pub fn line(&self, row: Row) -> Vec<Island> {
+        let mut v = self.parts(row).0.to_vec();
+        v.retain(|i| self.row_of(*i) == Some(row));
+        v.sort_by_key(|i| rank(self.stand(row, *i)));
+        v
+    }
+    /// Bring an island to a row, and switch it on if it was not: before `next`, or after all that stand where it is to stand.
+    pub fn put(&mut self, i: Island, row: Row, next: Option<Island>, stand: Stand) {
+        if i == Island::Pill && (self.row_of(i), self.stand(row, i)) != (Some(row), stand) {
+            // Where it was held is no place for it any more.
+            self.bar.locked_at.clear();
+        }
+        // Said now, as the last place says something about the button for the desktop.
+        let desktop = self.line(row).contains(&Island::ShowDesktop).then(|| self.stand(row, Island::ShowDesktop));
+        if !self.bar.order.contains(&i) {
+            self.bar.order.push(i);
+        }
+        let (order, stands) = match row {
+            Row::Bar => (&mut self.bar.order, &mut self.bar.stands),
+            Row::Dock => (&mut self.dock.order, &mut self.dock.stands),
+        };
+        stands.extend(desktop.map(|s| (Island::ShowDesktop, s)));
+        stands.insert(i, stand);
+        let group = |o: &Island| rank(stands.get(o).copied().unwrap_or(Stand::Row));
+        order.retain(|o| *o != i);
+        order.sort_by_key(group);
+        let at = next.and_then(|n| order.iter().position(|o| *o == n)).unwrap_or(order.len());
+        order.insert(at, i);
+        if row == Row::Bar {
+            self.dock.order.retain(|o| *o != i);
+        }
+    }
+    /// Without the dock its islands are back on the bar, where they were.
+    pub fn switch_dock(&mut self, on: bool) {
+        self.dock.on = on;
+        self.repair_dock();
+    }
+    /// If the other row is there, the two change places.
+    pub fn set_edge(&mut self, row: Row, to: Edge) {
+        let was = self.edge(row);
+        let (this, other) = match row {
+            Row::Bar => (&mut self.bar.edge, &mut self.dock.edge),
+            Row::Dock => (&mut self.dock.edge, &mut self.bar.edge),
+        };
+        *this = to;
+        if self.dock.on && *other == to {
+            *other = was;
+        }
+    }
+    /// How far maximised windows stay away from each edge of a screen. `depth`: what a row and the gap to it need. `shown`:
+    /// whether an island is there on that screen.
+    pub fn kept_free(&self, depth: f32, shown: impl Fn(Island) -> bool) -> [(Edge, f32); 4] {
+        let gap = if self.bar.gap_around { f32::from(self.bar.work_area_gap) } else { 0.0 };
+        let taken = |row: Row| match row {
+            // Alone, the bar is there even with nothing on it.
+            Row::Bar => self.bar.reserve_space && self.bar.hide == Hide::Never && (!self.dock.on || self.line(row).into_iter().any(&shown)),
+            Row::Dock => self.dock.reserve_space && self.dock.hide == Hide::Never && self.line(row).into_iter().any(&shown),
+        };
+        [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].map(|e| (e, if Row::ALL.into_iter().any(|r| self.edge(r) == e && taken(r)) { depth } else { gap }))
+    }
+    pub(crate) fn repair_dock(&mut self) {
+        let mut seen = HashSet::new();
+        self.dock.order.retain(|i| seen.insert(*i));
+        if self.dock.on && self.dock.edge == self.bar.edge {
+            self.dock.edge = match self.bar.edge {
+                Edge::Bottom => Edge::Top,
+                Edge::Top => Edge::Bottom,
+                Edge::Left => Edge::Right,
+                Edge::Right => Edge::Left,
+            };
+        }
+    }
+}
+fn rank(s: Stand) -> u8 {
+    match s {
+        Stand::Start => 0,
+        Stand::Row => 1,
+        Stand::End => 2,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Island::*;
+
+    const FILE: &str = "[bar]\nedge = 'top'\norder = ['apps', 'status', 'pill', 'cpu', 'disk']\n[bar.stands]\ndisk = 'end'\n";
+    fn with_dock() -> Config {
+        let mut c = Config::parse(FILE);
+        c.switch_dock(true);
+        c
+    }
+    /// What holds however somebody arranges them.
+    fn sound(c: &Config) {
+        let (bar, dock) = (c.line(Row::Bar), c.line(Row::Dock));
+        assert!(bar.iter().all(|i| !dock.contains(i)), "in one place only: {bar:?} {dock:?}");
+        assert_eq!(bar.iter().chain(&dock).collect::<HashSet<_>>(), c.bar.order.iter().collect(), "none is lost");
+        assert_eq!(bar.len() + dock.len(), c.bar.order.len(), "none is there twice");
+        for i in [Pill, Status, Apps] {
+            assert!(c.row_of(i).is_some());
+        }
+        assert!(!c.dock.on || c.edge(Row::Bar) != c.edge(Row::Dock));
+        assert_eq!(&Config::parse(&toml::to_string_pretty(c).unwrap()), c, "it is written down and read again");
+    }
+
+    #[test]
+    fn who_has_no_dock_notices_nothing() {
+        let c = Config::parse(FILE);
+        assert!(!c.dock.on && !Config::default().dock.on);
+        assert_eq!((c.line(Row::Bar), c.line(Row::Dock)), (c.bar.in_line(), vec![]));
+        assert_eq!((c.row_of(Apps), c.row_of(Cpu), c.row_of(Github)), (Some(Row::Bar), Some(Row::Bar), None));
+        sound(&c);
+    }
+    #[test]
+    fn the_apps_go_down_and_come_back() {
+        let was = Config::parse(FILE);
+        let mut c = with_dock();
+        assert_eq!((c.edge(Row::Bar), c.line(Row::Bar)), (Edge::Top, vec![Status, Pill, Cpu, Disk]));
+        assert_eq!((c.edge(Row::Dock), c.line(Row::Dock)), (Edge::Bottom, vec![Apps]));
+        sound(&c);
+        // Whatever is done there, on the bar each has kept its place.
+        c.put(Cpu, Row::Dock, Some(Apps), Stand::Start);
+        c.put(Apps, Row::Dock, None, Stand::End);
+        assert_eq!((c.line(Row::Dock), c.line(Row::Bar)), (vec![Cpu, Apps], vec![Status, Pill, Disk]));
+        sound(&c);
+        c.switch_dock(false);
+        assert_eq!((c.line(Row::Bar), &c.bar), (was.line(Row::Bar), &was.bar));
+    }
+    #[test]
+    fn an_island_stands_where_it_is_put() {
+        let mut c = with_dock();
+        c.put(Cpu, Row::Dock, None, Stand::Row);
+        c.put(Pill, Row::Dock, Some(Cpu), Stand::Row);
+        assert_eq!((c.line(Row::Dock), c.row_of(Pill)), (vec![Apps, Pill, Cpu], Some(Row::Dock)));
+        // Up again, and to another place than before.
+        c.put(Cpu, Row::Bar, Some(Status), Stand::Row);
+        assert_eq!((c.line(Row::Bar), c.line(Row::Dock)), (vec![Cpu, Status, Disk], vec![Apps, Pill]));
+        c.put(Cpu, Row::Bar, None, Stand::Row);
+        assert_eq!(c.line(Row::Bar), [Status, Cpu, Disk], "in the row, before those at the end");
+        c.put(Cpu, Row::Bar, None, Stand::End);
+        assert_eq!((c.line(Row::Bar), c.stand(Row::Bar, Cpu)), (vec![Status, Disk, Cpu], Stand::End));
+        // One that was switched off.
+        c.put(Github, Row::Dock, Some(Apps), Stand::Row);
+        assert_eq!(c.line(Row::Dock), [Github, Apps, Pill]);
+        c.put(Memory, Row::Bar, Some(Status), Stand::Start);
+        assert_eq!(c.line(Row::Bar), [Memory, Status, Disk, Cpu]);
+        // Beside itself, and beside one of the other row: nothing is lost.
+        c.put(Apps, Row::Dock, Some(Apps), Stand::Row);
+        c.put(Status, Row::Bar, Some(Pill), Stand::Row);
+        sound(&c);
+    }
+    #[test]
+    fn next_to_one_that_stands_apart_it_is_still_one_of_the_row() {
+        let start = Config::parse("[bar]\nedge = 'top'\norder = ['disk', 'status', 'pill', 'apps', 'memory']\n[bar.stands]\ndisk = 'end'\nmemory = 'start'");
+        let with = |next| {
+            let mut c = start.clone();
+            c.put(Cpu, Row::Bar, Some(next), Stand::Row);
+            sound(&c);
+            c.line(Row::Bar)
+        };
+        assert_eq!(with(Disk), [Memory, Status, Pill, Apps, Cpu, Disk]);
+        assert_eq!(with(Memory), [Memory, Cpu, Status, Pill, Apps, Disk]);
+        assert_eq!(with(Pill), [Memory, Status, Cpu, Pill, Apps, Disk]);
+    }
+    #[test]
+    fn a_place_at_one_row_says_nothing_about_the_other() {
+        let mut c = with_dock();
+        c.put(Disk, Row::Dock, None, Stand::Start);
+        assert_eq!((c.stand(Row::Dock, Disk), c.stand(Row::Bar, Disk), c.line(Row::Dock)), (Stand::Start, Stand::End, vec![Disk, Apps]));
+        // The button for the desktop goes to the corner of whichever row it ends.
+        c.put(ShowDesktop, Row::Bar, None, Stand::Row);
+        assert_eq!(c.stand(Row::Bar, ShowDesktop), Stand::Row);
+        let c = Config::parse("[dock]\non = true\norder = ['apps', 'show-desktop']\n[bar]\nedge = 'top'\norder = ['show-desktop', 'status', 'pill', 'apps']");
+        assert_eq!((c.stand(Row::Dock, ShowDesktop), c.stand(Row::Bar, ShowDesktop)), (Stand::End, Stand::Row));
+    }
+    #[test]
+    fn the_button_for_the_desktop_keeps_its_corner() {
+        let mut c = Config::parse("[bar]\nedge = 'top'\norder = ['status', 'pill', 'apps', 'show-desktop']");
+        assert_eq!(c.stand(Row::Bar, ShowDesktop), Stand::End);
+        c.put(Cpu, Row::Bar, None, Stand::End);
+        assert_eq!((c.line(Row::Bar), c.stand(Row::Bar, ShowDesktop)), (vec![Status, Pill, Apps, ShowDesktop, Cpu], Stand::End));
+        // Not said for it where it is not.
+        assert!(c.dock.stands.is_empty());
+        // The last one that is seen is the last.
+        let mut c = Config::parse("[bar]\nedge = 'top'\norder = ['status', 'pill', 'show-desktop', 'apps']");
+        assert_eq!(c.stand(Row::Bar, ShowDesktop), Stand::Row);
+        c.switch_dock(true);
+        assert_eq!(c.stand(Row::Bar, ShowDesktop), Stand::End);
+    }
+    #[test]
+    fn a_pill_that_is_held_is_let_go_when_it_moves() {
+        let mut c = with_dock();
+        let held = BTreeMap::from([("0,0".to_string(), 156.5)]);
+        c.bar.locked_at = held.clone();
+        c.put(Cpu, Row::Dock, None, Stand::Row);
+        c.put(Pill, Row::Bar, None, Stand::Row);
+        assert_eq!(c.bar.locked_at, held);
+        c.put(Pill, Row::Dock, None, Stand::Row);
+        assert!(c.bar.locked_at.is_empty());
+    }
+    #[test]
+    fn one_that_is_switched_off_keeps_its_place_on_the_dock() {
+        let mut c = with_dock();
+        c.put(Cpu, Row::Dock, Some(Apps), Stand::Row);
+        c.bar.order.retain(|i| *i != Cpu);
+        assert_eq!((c.line(Row::Dock), c.row_of(Cpu)), (vec![Apps], None));
+        c.bar.order.push(Cpu);
+        assert_eq!(c.line(Row::Dock), [Cpu, Apps]);
+        sound(&c);
+    }
+    #[test]
+    fn two_rows_never_share_an_edge() {
+        for bar in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+            for dock in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+                let mut c = Config::default();
+                (c.bar.edge, c.dock.edge) = (bar, dock);
+                assert_eq!((c.edge(Row::Bar), c.dock.edge), (bar, dock), "without a dock nobody is in the way");
+                // The bar was there first.
+                c.switch_dock(true);
+                assert_eq!(c.edge(Row::Bar), bar);
+                assert!(c.edge(Row::Dock) != bar && (dock == bar || c.edge(Row::Dock) == dock));
+                sound(&c);
+                // Later they change places.
+                let (a, b) = (c.edge(Row::Bar), c.edge(Row::Dock));
+                c.set_edge(Row::Bar, b);
+                assert_eq!((c.edge(Row::Bar), c.edge(Row::Dock)), (b, a));
+                c.set_edge(Row::Dock, b);
+                assert_eq!((c.edge(Row::Bar), c.edge(Row::Dock)), (a, b));
+            }
+        }
+        // Somebody has written it into the file.
+        let c = Config::parse("[bar]\nedge = 'left'\n[dock]\non = true\nedge = 'left'");
+        assert_eq!((c.edge(Row::Bar), c.edge(Row::Dock)), (Edge::Left, Edge::Right));
+    }
+    #[test]
+    fn one_bad_value_costs_one_value() {
+        let c = Config::parse("[bar]\nedge = 'top'\n[dock]\non = true\nhide = 'sometimes'\nedge = 'middle'\norder = ['cpu', 'cpu', 'apps']");
+        assert_eq!((c.dock.on, c.dock.hide, c.dock.edge, c.dock.order.clone()), (true, Hide::Never, Edge::Bottom, vec![Cpu, Apps]));
+        sound(&c);
+        // An island of a newer version costs the order of the dock, not the dock.
+        let c = Config::parse("[dock]\non = true\norder = ['apps', 'something-new']");
+        assert_eq!((c.dock.on, c.line(Row::Dock)), (true, vec![Apps]));
+    }
+    #[test]
+    fn windows_stay_between_the_two() {
+        let at = |c: &Config| [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].map(|e| c.kept_free(60.0, |_| true).into_iter().find(|s| s.0 == e).unwrap().1);
+        let mut c = Config::parse(FILE);
+        assert_eq!(at(&c), [0.0, 60.0, 0.0, 0.0]);
+        c.switch_dock(true);
+        assert_eq!(at(&c), [60.0, 60.0, 0.0, 0.0]);
+        // The gap is for the edges that have nothing else.
+        (c.bar.gap_around, c.bar.work_area_gap) = (true, 8);
+        assert_eq!(at(&c), [60.0, 60.0, 8.0, 8.0]);
+        c.dock.hide = Hide::Covered;
+        assert_eq!(at(&c), [8.0, 60.0, 8.0, 8.0]);
+        (c.dock.hide, c.dock.reserve_space, c.bar.gap_around) = (Hide::Never, false, false);
+        assert_eq!(at(&c), [0.0, 60.0, 0.0, 0.0]);
+        // A row with nothing in it takes no room.
+        c.dock.reserve_space = true;
+        c.put(Apps, Row::Bar, None, Stand::Row);
+        assert_eq!((c.line(Row::Dock), at(&c)), (vec![], [0.0, 60.0, 0.0, 0.0]));
+        for i in c.bar.order.clone() {
+            c.put(i, Row::Dock, None, Stand::Row);
+        }
+        assert_eq!((c.line(Row::Bar), at(&c)), (vec![], [60.0, 0.0, 0.0, 0.0]));
+        sound(&c);
+        // On a screen without the apps there is no dock. The bar alone is there as before.
+        let mut c = with_dock();
+        assert_eq!(c.kept_free(60.0, |i| i != Apps).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
+        c.switch_dock(false);
+        assert_eq!(c.kept_free(60.0, |_| false).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
+    }
+    #[test]
+    fn however_it_is_arranged() {
+        // Not chance, so that it is the same every time.
+        let (mut c, mut n) = (with_dock(), 7u32);
+        let mut any = |of: usize| {
+            n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (n >> 16) as usize % of
+        };
+        for _ in 0..800 {
+            let (i, next, row) = (Island::ALL[any(Island::ALL.len())], Island::ALL[any(Island::ALL.len())], Row::ALL[any(2)]);
+            let edges = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
+            match any(8) {
+                0 => c.set_edge(row, edges[any(4)]),
+                1 => c.switch_dock(!c.dock.on),
+                2 if !i.fixed() => c.bar.order.retain(|o| *o != i),
+                _ => {
+                    // With the dock switched off there is no row to put it into.
+                    let row = if c.dock.on { row } else { Row::Bar };
+                    c.put(i, row, (any(3) > 0).then_some(next), [Stand::Start, Stand::Row, Stand::End][any(3)]);
+                    assert_eq!(c.row_of(i), Some(row));
+                }
+            }
+            sound(&c);
+        }
+    }
+}

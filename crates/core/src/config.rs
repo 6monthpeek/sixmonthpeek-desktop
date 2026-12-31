@@ -136,6 +136,7 @@ pub struct Config {
     pub general: General,
     pub look: Look,
     pub bar: Bar,
+    pub dock: crate::dock::Dock,
     pub home: Home,
     pub weather: WeatherCfg,
     pub search: SearchCfg,
@@ -676,6 +677,7 @@ impl Config {
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),
+            dock: section(&t, "dock"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
             search: section(&t, "search"),
@@ -706,6 +708,7 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.repair_dock();
         // Only the left was a choice; the right was simply how it came.
         if self.bar.start_on_left.take() == Some(true) {
             self.bar.start_far = !self.bar.pill_left();
