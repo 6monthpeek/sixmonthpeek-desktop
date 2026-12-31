@@ -138,6 +138,7 @@ pub enum Slide {
     Tint,
     Corners,
     IconSize,
+    BarHeight,
     WorkAreaGap,
     EdgeGap,
     ShadowStrength,
