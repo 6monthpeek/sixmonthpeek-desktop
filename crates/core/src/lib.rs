@@ -9,6 +9,7 @@ pub mod date;
 pub mod edit;
 pub mod feeds;
 pub mod gesture;
+pub mod guests;
 pub mod i18n;
 pub mod identity;
 pub mod ics;

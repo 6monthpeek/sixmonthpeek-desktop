@@ -48,6 +48,11 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(t) = val("find") {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
+        if has("installed") {
+            use smooth_core::release::Version;
+            let here = |version, newer| crate::guests::Seen { here: true, version: Some(version), newer, ..Default::default() };
+            st.guests = [here(Version(0, 7, 0), Some(Version(0, 8, 5))), here(Version(0, 47, 0), None)];
+        }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
@@ -279,6 +284,13 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
+        "guests" | "guests-busy" => {
+            use crate::guests::{Seen, Stage};
+            if name == "guests-busy" {
+                st.guests = [Seen { stage: Stage::Fetching(42), ..Default::default() }, Seen { stage: Stage::Failed(format!("{} (1603)", smooth_core::i18n::tr("That did not work"))), ..Default::default() }];
+            }
+            What::Welcome(super::views::guests::STEP)
+        }
         _ => match name.split_once('-') {
             Some(("settings", "permanent")) => {
                 st.permanent = crate::state::Permanent { on: true, ..Default::default() };
@@ -755,7 +767,7 @@ mod tests {
         };
         let gfx = Gfx::new().unwrap();
         let sh = &gfx.shared;
-        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 pill-toast pill-agent pill-shot pill-code pill-timer pill-music"
+        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 guests pill-toast pill-agent pill-shot pill-code pill-timer pill-music"
             .split(' ')
             .map(String::from)
             .collect();

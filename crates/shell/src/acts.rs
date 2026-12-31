@@ -547,6 +547,7 @@ impl App {
                 crate::parts::set_space(to);
                 self.dirty |= topic::VIEW;
             }
+            Act::Guest(what) => self.guest(what, at),
             Act::OwnZip(on) => {
                 crate::parts::set_own_zip(on);
                 self.st.own_zip = crate::parts::own_zip();

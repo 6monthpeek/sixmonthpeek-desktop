@@ -2,6 +2,7 @@
 pub mod bar;
 pub mod clips;
 pub mod find;
+pub mod guests;
 pub mod home;
 pub mod menu;
 pub mod quick;

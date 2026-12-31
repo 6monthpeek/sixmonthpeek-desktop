@@ -40,6 +40,14 @@ choice!(
     /// The battery on the bar: the icon of Windows, a ring like the memory and the disk, or a filled one with round corners.
     BatteryLook { Classic, Ring, Rounded }
 );
+choice!(
+    /// Whose window folders open in, once Windows does not open them: that of File Pilot where it is installed, or ours.
+    FilesIn { FilePilot, BuiltIn }
+);
+choice!(
+    /// The same for the tasks: RustWTM where it is installed, or ours.
+    TasksIn { Rustwtm, BuiltIn }
+);
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -157,6 +165,10 @@ pub struct General {
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
+    pub files_in: FilesIn,
+    pub tasks_in: TasksIn,
+    /// Whoever has neither has been asked whether to install them.
+    pub guests_offered: bool,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
     pub own_desktop: bool,
     /// Alt+Space opens the quick search.
@@ -420,6 +432,9 @@ impl Default for General {
             own_files: true,
             smooth_snip: None,
             own_tasks: true,
+            files_in: FilesIn::FilePilot,
+            tasks_in: TasksIn::Rustwtm,
+            guests_offered: false,
             own_desktop: true,
             find_key: true,
             settings_key: 0,
@@ -662,7 +677,7 @@ impl Config {
     pub fn restore(&mut self) {
         let was = std::mem::take(self);
         let (g, b) = (&mut self.general, &mut self.bar);
-        (g.language, g.name, g.welcomed) = (was.general.language, was.general.name, was.general.welcomed);
+        (g.language, g.name, g.welcomed, g.guests_offered) = (was.general.language, was.general.name, was.general.welcomed, was.general.guests_offered);
         (b.pins, b.hidden_apps, b.icons, b.tray_pins) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons, was.bar.tray_pins);
         (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
         self.weather = was.weather;

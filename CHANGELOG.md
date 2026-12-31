@@ -7,6 +7,10 @@
 - If Smooth Desktop is running, this program asks before it takes the taskbar and the keys, and waits until they have been given back.
 - The bar stays where it is when you show the desktop, with Win+D, its button, three fingers on the touchpad or from another program. The desktop used to come up over the bar as well, and the bar was gone until a program was opened.
 - A bar that hides when a window is in the way comes out while the desktop is shown, also when a window did not let itself be minimised, like that of a program that runs as administrator.
+- Folders open in [File Pilot](https://filepilot.tech) and the tasks in [RustWTM](https://github.com/RustWTM/RustWTM) where you have them: from the bar and Start, with Win+E and Ctrl+Shift+Esc, and from other programs. Neither is part of this program, so each gets its new versions from its own makers. Where one is missing or does not open, the built-in one does. Settings, General has the choice.
+- If one of the two is missing you are asked once whether to install it. RustWTM comes from its page on GitHub and is checked before it is installed, File Pilot comes through winget. Nothing is installed without a click.
+- File Pilot does not look for new versions itself yet, so you are told when there is one. With *Auto-update* off nobody looks.
+- What File Pilot cannot show, like the Recycle Bin, This PC and phones, opens in File Explorer.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to the version this one started from. It was not released there yet.
 

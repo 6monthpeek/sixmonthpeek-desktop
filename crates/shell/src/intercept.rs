@@ -9,7 +9,7 @@ use windows::Win32::System::Environment::GetCommandLineW;
 use winrust_common::launch;
 
 #[derive(Debug, PartialEq)]
-enum Wish {
+pub enum Wish {
     /// The file manager, where it opens by itself.
     Files,
     Folder(String),
@@ -41,7 +41,7 @@ fn bare(s: &str) -> String {
     let t = s.trim_end_matches('\\');
     if t.len() == 2 && t.ends_with(':') { format!("{t}\\") } else if t.is_empty() { s.into() } else { t.into() }
 }
-fn read(rest: &str) -> Wish {
+pub fn read(rest: &str) -> Wish {
     let mut rest = rest.trim();
     // Some programs put all of it into one pair of quotes.
     if let Some(r) = rest.strip_prefix("\"/") {
@@ -93,13 +93,15 @@ pub fn asked() {
     let hops = hops(&std::env::var(HOPS).unwrap_or_default(), now);
     unsafe { std::env::set_var(HOPS, format!("{} {now}", hops + 1)) };
     let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(u32::MAX) };
+    crate::guests::load();
+    let files = crate::parts::files_flag();
     match read(rest) {
-        Wish::Files => drop(ours(FILES)),
-        Wish::Folder(p) => drop(ours(&format!("{FILES} {}", launch::quoted_arg(&p)))),
-        Wish::Select(p) => drop(ours(&format!("{FILES} /select,\"{p}\""))),
+        Wish::Files => drop(ours(files)),
+        Wish::Folder(p) => drop(ours(&format!("{files} {}", launch::quoted_arg(&p)))),
+        Wish::Select(p) => drop(ours(&format!("{files} /select,\"{p}\""))),
         Wish::Open(_) if hops > 1 => {}
         Wish::Open(what) => match place(&what) {
-            Some(Place::Folder(p)) => drop(ours(&format!("{FILES} {}", launch::quoted_arg(&p)))),
+            Some(Place::Folder(p)) => drop(ours(&format!("{files} {}", launch::quoted_arg(&p)))),
             Some(Place::Bin) => drop(ours(&format!("{FILES} --bin"))),
             Some(Place::Computer) => drop(ours(FILES)),
             None => open(&what),
@@ -164,13 +166,13 @@ pub fn real(args: &str) -> bool {
     rtaskmgr_win32::past_ifeo(&exe, format!("\"{exe}\" {args}").trim_end())
 }
 
-enum Place {
+pub enum Place {
     Folder(String),
     Bin,
     Computer,
 }
 /// Names of Windows for places, such as `shell:downloads`. `None`: not one we can show.
-fn place(address: &str) -> Option<Place> {
+pub fn place(address: &str) -> Option<Place> {
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::Shell::*;
     let low = address.to_lowercase();

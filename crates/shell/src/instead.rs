@@ -85,8 +85,12 @@ pub fn keep(host: HWND, bar: HANDLE) {
 pub fn asked(args: &[String]) {
     let rest = args.get(1..).unwrap_or_default().join(" ");
     // There is no other one then, whatever the bar is doing.
-    if smooth_platform::shell::there() && crate::intercept::ours(crate::parts::TASKS) {
-        return;
+    if smooth_platform::shell::there() {
+        crate::guests::load();
+        let theirs = crate::guests::uses(smooth_core::guests::Guest::RustWtm);
+        if crate::intercept::ours(if theirs { crate::parts::OPEN_TASKS } else { crate::parts::TASKS }) {
+            return;
+        }
     }
     let bar = win::running().filter(|h| wished(*h) && !unsafe { IsHungAppWindow(*h) }.as_bool());
     // The settings of Windows ask for its page about startup.

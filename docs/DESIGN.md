@@ -238,6 +238,29 @@ Desktop is somebody else's, like that of any other program: it is neither replac
 `shell/origin.rs` runs before anything is taken from Windows. If Smooth Desktop is there it asks, ends it the way `--quit` does, and then waits for its guard as well.
 That guard brings the taskbar back for as long as it finds it hidden, and cannot know that somebody else hides it now.
 
+## File Pilot and RustWTM
+
+They are programs of other people, and stay that: not bundled, not changed, only found, offered and started. `core/guests.rs` has what can be decided without Windows,
+`platform/guests.rs` finds and starts them, `shell/guests.rs` puts them in the place of our own file manager and task manager.
+
+`--files` and `--tasks` are always ours. What opens a folder for somebody uses `--open-files` and `--open-tasks`, which look at the settings and at what is installed when
+they are started, and not when the entry in the registry was written. So a program that was removed leaves no folder that does not open. If the other program cannot be
+started, or ends badly within three seconds, ours opens instead. RustWTM ends with 0 when it hands over to its open window, and anything else is a failure. What the
+numbers of File Pilot mean is written down nowhere, so with it only a crash counts. The wait is never on the thread of the bar.
+
+File Pilot takes a folder and nothing else. "Show in folder" opens the folder without selecting the file, and places that are no folders (This PC, the Recycle Bin, phones)
+go to Explorer. That uses the verb `explore`, since `open` would be asked of whoever opens folders, which is us; a mutex ends it should Explorer ask us all the same.
+
+`taskmgr.exe` can only be redirected to one program. RustWTM does that itself when it is told to, so our entry goes while RustWTM is the one to use, and the settings say
+where to switch it on. Ctrl+Shift+Esc needs none of this: the bar has that key.
+
+Nothing is installed without a click. The terms of File Pilot do not allow handing it on, so winget fetches it, or its page opens where there is no winget. RustWTM is not in
+winget: its installer comes from its latest release, has to match the SHA-256 sum that GitHub gives, and stays open without the right to write until the installer of
+Windows is done, so that nobody can change it after it was checked.
+
+RustWTM updates itself. File Pilot does not yet, so the look for our own updates also reads the list of its versions in winget, and says once that there is a new one. The
+day File Pilot does this itself, `look_for_news` can go.
+
 ## Updating
 
 `shell/update.rs` does it, `core/release.rs` reads what GitHub says. The program looks a minute after it starts and every six hours, unless *Auto-update* is off.
@@ -271,6 +294,7 @@ In `%LOCALAPPDATA%\Sixmonthpeek Desktop` (or the folder in `SMOOTH_HOME`):
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `update.json` | which version ran last, and one that did not start and was taken back |
+| `guests.json` | the version of File Pilot that was last said to be out |
 | `crash.txt` | the last panic, if there was one; it is not sent anywhere |
 
 Every file is written next to the old one and then swapped in, so a power cut leaves either the old or the new version.
@@ -284,6 +308,8 @@ Every file is written next to the old one and then swapped in, so a power cut le
   Views can have a value there, such as `pill-volume:0.4` or `search:timer 10`. The pictures of the README are put together from these.
 - `SMOOTH_HOME` is the data folder. Two copies with different folders can run at once.
 - `SMOOTH_SCREEN=1` uses that monitor only, counted from 0; `1,2` uses both. `SMOOTH_TEST=1` is for automatic checks: the program takes neither the focus nor the clipboard.
+- `SMOOTH_GUESTS` is a folder where `FPilot.exe` and `rustwtm.exe` are looked for, and nowhere else. With an empty one neither is installed. Together with `SMOOTH_TEST` the
+  card that offers them comes up, and its buttons install nothing.
 - `cargo run -p smooth-platform --example probe -- <part>` prints what the platform layer sees.
 
 ## Left out on purpose

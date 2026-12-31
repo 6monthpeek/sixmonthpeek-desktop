@@ -41,20 +41,26 @@ pub struct Release {
 
 /// The answer of `/repos/…/releases/latest`. A release that lacks anything needed to check the file is none.
 pub fn read(json: &str) -> Option<Release> {
+    read_of(json, REPO, |_| FILE.into(), LARGEST)
+}
+/// The same for another program on GitHub, whose file may be called after its version.
+pub fn read_of(json: &str, repo: &str, name: impl Fn(Version) -> String, largest: u64) -> Option<Release> {
     let v: Value = serde_json::from_str(json).ok()?;
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     if ["draft", "prerelease"].iter().any(|k| v.get(k).and_then(Value::as_bool).unwrap_or(false)) {
         return None;
     }
-    let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == FILE)?;
+    let version = Version::parse(&text(&v, "tag_name"))?;
+    let name = name(version);
+    let file = v.get("assets")?.as_array()?.iter().find(|a| text(a, "name") == name)?;
     let r = Release {
-        version: Version::parse(&text(&v, "tag_name"))?,
+        version,
         url: text(file, "browser_download_url"),
         size: file.get("size")?.as_u64()?,
         sum: text(file, "digest").to_lowercase().strip_prefix("sha256:")?.into(),
     };
-    let ours = r.url.starts_with(&format!("https://github.com/{REPO}/releases/download/"));
-    let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=LARGEST).contains(&r.size);
+    let ours = r.url.starts_with(&format!("https://github.com/{repo}/releases/download/"));
+    let whole = r.sum.len() == 64 && r.sum.bytes().all(|b| b.is_ascii_hexdigit()) && (1..=largest).contains(&r.size);
     (ours && whole).then_some(r)
 }
 

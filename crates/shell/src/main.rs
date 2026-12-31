@@ -7,6 +7,7 @@ mod drop;
 mod gentle;
 mod goals;
 mod guard;
+mod guests;
 mod icons;
 mod input;
 mod libraries;
@@ -45,6 +46,8 @@ const HELP: &str = "sixmonthpeek-desktop [option]
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --files [path]  the file manager
   --tasks       the task manager
+  --open-files [path], --open-tasks
+                the same in File Pilot and RustWTM, if they are here and chosen in the settings
   --quit        end the running copy
   --restore     bring the Windows taskbar and Explorer's folders back
   --install     copy to your programs, with a shortcut
@@ -86,6 +89,14 @@ fn main() {
     };
     if let Some(part) = [parts::FILES, parts::TASKS].into_iter().find(|p| *p == first) {
         return parts::be(part);
+    }
+    match first {
+        parts::OPEN_FILES => return guests::asked(&args[1..]),
+        parts::OPEN_TASKS => {
+            guests::load();
+            return parts::open(false, true);
+        }
+        _ => {}
     }
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     smooth_core::i18n::set_language(util::system_look().language);

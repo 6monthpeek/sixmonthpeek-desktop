@@ -3,10 +3,13 @@ use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::*;
+use smooth_core::guests::Guest;
 use smooth_core::i18n::{english, tr};
 use smooth_core::search::mentions;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
+
+mod guest_rows;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -38,7 +41,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     top.cut_left(8.0);
     mark(ui, top.cut_left(22.0).center(20.0, 20.0));
     top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    // As big as there is room for.
+    let size = 15.0 * (top.w / ui.p.measure(smooth_core::APP, 15.0, 600)).min(1.0);
+    ui.text(smooth_core::APP, top, size, 600, c.text);
     nav.cut_top(2.0);
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
@@ -363,8 +368,9 @@ fn rows(l: &mut List, p: Page) {
             if !cfg.general.replace_taskbar {
                 l.note(tr("The bar is off. To get back here, start Sixmonthpeek Desktop once more."));
             }
-            l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
+            l.toggle(tr("Replace File Explorer"), &super::guests::keys(st, Guest::FilePilot), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
+            guest_rows::rows(l, Guest::FilePilot);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
                 if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
@@ -381,7 +387,10 @@ fn rows(l: &mut List, p: Page) {
             }
             l.switch(tr("Open archives here"), tr("Browse ZIP files as folders"), st.own_zip, Act::OwnZip(!st.own_zip));
             if !p.fixed() {
-            l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
+            l.toggle(tr("Replace Task Manager"), &super::guests::keys(st, Guest::RustWtm), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
+            }
+            guest_rows::rows(l, Guest::RustWtm);
+            if !p.fixed() {
             l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
             }
             l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);

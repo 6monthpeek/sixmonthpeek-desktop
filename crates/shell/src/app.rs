@@ -13,6 +13,7 @@ use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, Config, DiskShows, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
 use smooth_core::edit::TextBox;
+use smooth_core::guests::Guest;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, Release, Version};
 use smooth_core::stash::StashKind;
@@ -464,6 +465,10 @@ impl App {
             }
             a.remember_version();
         }
+        // A check that says where the two are is about them. It cannot install anything.
+        if !run.hands_off || std::env::var_os("SMOOTH_GUESTS").is_some() {
+            a.link.send(Msg::Guests(crate::guests::News::Offer));
+        }
         Ok(a)
     }
 
@@ -894,6 +899,7 @@ impl App {
             Tick::Update => {
                 if self.st.cfg.general.updates {
                     self.look_for_update(false);
+                    crate::guests::look_for_news(&self.link);
                     self.after(Tick::Update, LOOK);
                 }
             }
@@ -1391,7 +1397,11 @@ impl App {
             }
             Msg::AppsChanged => {
                 self.apps_changed(1200);
+                if self.find_guests() {
+                    self.take_over();
+                }
             }
+            Msg::Guests(n) => self.guest_news(n),
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
@@ -1742,6 +1752,7 @@ impl App {
     }
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
+        self.find_guests();
         self.take_keys();
         let g = &self.st.general();
         let on = !self.run.trial;
@@ -1753,7 +1764,8 @@ impl App {
             return self.reserve();
         }
         if on {
-            crate::instead::wish(self.host, g.own_tasks);
+            // RustWTM takes that place itself, if it is told to, and only where nobody else has it.
+            crate::instead::wish(self.host, g.own_tasks && !crate::guests::uses(Guest::RustWtm));
         }
         if on && g.own_files {
             crate::parts::take_folders();
@@ -1842,7 +1854,7 @@ impl App {
                 let id = crate::parts::IDS[part];
                 Some(crate::parts::stands_for(part, &st.apps).filter(|_| !pinned(id)).unwrap_or(id).to_string())
             };
-            let id = own_part().or(own).or_else(app).unwrap_or_else(|| {
+            let id = own_part().or_else(|| crate::guests::under(&w.exe, &st.apps, pinned)).or(own).or_else(app).unwrap_or_else(|| {
                 // A pinned program that is not in the app list goes by its path.
                 if !w.exe.is_empty() {
                     w.exe.clone()
@@ -2249,6 +2261,7 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.st.own_zip = crate::parts::own_zip();
+                self.find_guests();
             }
             _ => {}
         }
@@ -2285,6 +2298,7 @@ impl App {
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
+        self.guests_after(&p.what);
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
         self.soft = false;
@@ -2669,7 +2683,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (((g.own_files, g.files_in), (g.own_tasks, g.tasks_in), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();

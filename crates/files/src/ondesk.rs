@@ -420,7 +420,9 @@ pub(crate) fn made(name: &str, at: Option<POINT>) {
 
 /// Folders open in a window of their own.
 pub(crate) fn open_folder(p: &Path) {
-    let _ = winrust_common::launch::own().arg(p).spawn();
+    let p = p.to_path_buf();
+    // It takes a moment to find out that a program does not open.
+    std::thread::spawn(move || if !winrust_common::home::opened(&p) { let _ = winrust_common::launch::own().arg(p).spawn(); });
 }
 
 #[cfg(test)]

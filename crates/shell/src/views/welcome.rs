@@ -9,6 +9,9 @@ use std::rc::Rc;
 pub const SIZE: (f32, f32) = (520.0, 400.0);
 
 pub fn draw(ui: &mut Ui, step: u8) {
+    if step == super::guests::STEP {
+        return super::guests::draw(ui);
+    }
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(34.0, 30.0);
     let mut foot = a.cut_bottom(40.0);

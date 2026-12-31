@@ -265,6 +265,7 @@ pub enum Act {
     Permanent(bool),
     PermanentLater,
     Space(crate::parts::Space),
+    Guest(crate::guests::Do),
     /// Archives open in the built-in file manager, or in the program Windows has for them.
     OwnZip(bool),
     /// Ends what runs in the background for nothing.
@@ -322,6 +323,8 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    /// Getting the new version of it.
+    Guest(smooth_core::guests::Guest),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -476,6 +479,7 @@ pub struct State {
     pub installed: bool,
     pub permanent: Permanent,
     pub own_zip: bool,
+    pub guests: [crate::guests::Seen; 2],
     /// Cleaning up (`None`), or the memory that gave.
     pub freed: Option<Option<u64>>,
     pub update: crate::update::Stage,
@@ -602,6 +606,7 @@ impl State {
             installed: false,
             permanent: Permanent::default(),
             own_zip: true,
+            guests: Default::default(),
             freed: None,
             update: Default::default(),
         }

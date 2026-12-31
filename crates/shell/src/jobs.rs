@@ -44,6 +44,8 @@ pub enum Msg {
     Fetched(Result<smooth_core::release::Version, String>),
     /// It has taken the place of this one, which can end.
     Swapped(Result<(), String>),
+    /// Of File Pilot and RustWTM.
+    Guests(crate::guests::News),
     /// Permanent mode was switched, or not.
     Permanent(crate::permanent::Outcome),
     /// How much memory the cleaning gave.

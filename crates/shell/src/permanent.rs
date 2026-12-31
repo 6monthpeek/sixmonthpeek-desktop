@@ -156,7 +156,7 @@ fn take(r: &Reg, wrapper: &Path, program: &Path, autostart: bool) -> Result<()> 
         let command = format!(r"{key}\command");
         // Without the empty DelegateExecute Windows would go on asking Explorer.
         let handler = set(&command, "DelegateExecute", "")
-            .and_then(|()| set(&command, "", &format!("\"{}\" {} \"%1\"", program.display(), crate::parts::FILES)));
+            .and_then(|()| set(&command, "", &format!("\"{}\" {} \"%1\"", program.display(), crate::parts::OPEN_FILES)));
         match handler {
             Ok(()) => {}
             Err(e) if e.code() == ERROR_CHILD_MUST_BE_VOLATILE.to_hresult() => {
@@ -553,7 +553,7 @@ mod tests {
         assert_eq!(r.debugger("taskmgr.exe").as_deref(), Some(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe" --taskmgr"#));
         assert_eq!(r.shell().as_deref(), Some(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe""#));
         assert_eq!(util::reg_text(HKEY_CURRENT_USER, &r.shell_of_all(), "Shell").as_deref(), Some("explorer.exe"), "other users keep theirs");
-        assert_eq!(util::reg_text(HKEY_CURRENT_USER, &other, "").as_deref(), Some(r#""C:\Some folder\sixmonthpeek-desktop.exe" --files "%1""#));
+        assert_eq!(util::reg_text(HKEY_CURRENT_USER, &other, "").as_deref(), Some(r#""C:\Some folder\sixmonthpeek-desktop.exe" --open-files "%1""#));
         // Twice is as good as once: what was there before is not forgotten for it.
         free(r).unwrap();
         take(r, &w, &p, true).unwrap();

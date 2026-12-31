@@ -14,17 +14,17 @@ one place for the tools you already like and the AI agents that work for you.
 - A name and a place of its own. Both programs can be on one computer: this one has its own settings folder, tasks and entries in Windows, and leaves
   those of Smooth Desktop alone. Your settings from there are copied once, at the first start.
 - Two shells cannot share the taskbar. If Smooth Desktop is running, this one asks before it takes over.
+- The bar stays where it is when you show the desktop (<kbd>Win</kbd>+<kbd>D</kbd>).
+- [File Pilot](https://filepilot.tech) as the file manager and [RustWTM](https://github.com/RustWTM/RustWTM) as the task manager. They are found when you have them
+  and offered when you do not. Neither is bundled, so each keeps getting its own updates from its own makers. The built-in ones step in when one is missing.
 
 ## Planned
 
 In this order:
 
-1. The bar stays where it is when you show the desktop (<kbd>Win</kbd>+<kbd>D</kbd>).
-2. [File Pilot](https://filepilot.tech) as the file manager and [RustWTM](https://github.com/RustWTM/RustWTM) as the task manager. They are found when you have them
-   and offered when you do not. Neither is bundled, so each keeps getting its own updates from its own makers.
-3. [Hermes Agent](https://hermes-agent.nousresearch.com/docs) on the bar: which agent is working, which one is waiting for you, which one is done.
-4. A dock at the bottom while the bar stays at the top.
-5. A page where you arrange all of it by dragging, on a picture of your screen.
+1. [Hermes Agent](https://hermes-agent.nousresearch.com/docs) on the bar: which agent is working, which one is waiting for you, which one is done.
+2. A dock at the bottom while the bar stays at the top.
+3. A page where you arrange all of it by dragging, on a picture of your screen.
 
 ## Trying it
 

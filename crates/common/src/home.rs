@@ -1,5 +1,5 @@
 //! Where the parts of a larger program keep what they remember: one folder of that program instead of several of their own.
-use std::{ffi::OsString, path::PathBuf, sync::OnceLock};
+use std::{ffi::OsString, path::{Path, PathBuf}, sync::OnceLock};
 
 /// What that program is called (`smooth_core::APP`), for the title of a box.
 pub const APP: &str = "Sixmonthpeek Desktop";
@@ -47,6 +47,17 @@ pub(crate) fn refresh_look() {
         let now = ask();
         *LOOK.lock().unwrap() = Some(now);
     }
+}
+
+static OPENER: OnceLock<fn(&Path) -> bool> = OnceLock::new();
+
+/// `open` shows a folder in the file manager of somebody else, if that is the one to use. `true` when it did.
+pub fn set_opener(open: fn(&Path) -> bool) {
+    let _ = OPENER.set(open);
+}
+
+pub fn opened(folder: &Path) -> bool {
+    OPENER.get().is_some_and(|open| open(folder))
 }
 
 /// In place of %APPDATA%.
