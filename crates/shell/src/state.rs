@@ -401,6 +401,8 @@ pub struct State {
     pub names: HashMap<String, String>,
     pub active: isize,
     pub attention: HashSet<isize>,
+    /// The badges programs put on their windows.
+    pub badges: HashMap<isize, Rc<Bitmap>>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     /// While an icon of the tray is dragged: how they stand at the moment. See `Bar::tray_order`.
@@ -566,6 +568,7 @@ impl State {
             names: Default::default(),
             active: 0,
             attention: Default::default(),
+            badges: Default::default(),
             agents: None,
             known: Default::default(),
             tasks: vec![],
@@ -901,6 +904,10 @@ impl State {
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
         t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.agents.iter().flatten().filter(|a| a.phase.waits()).any(|a| self.known.window(&a.id).is_some_and(|w| t.windows.contains(&w)) || crate::told::home(&a.id, &self.apps).1.is_some_and(|app| app.id == t.id))
+    }
+    /// The badge of the first of its windows that has one.
+    pub fn badge(&self, t: &Task) -> Option<Rc<Bitmap>> {
+        t.windows.iter().find_map(|w| self.badges.get(w)).cloned()
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {
