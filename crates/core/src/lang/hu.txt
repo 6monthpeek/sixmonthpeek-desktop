@@ -615,3 +615,5 @@ Downloads = Letöltések
 Documents = Dokumentumok
 Videos = Videók
 Find a setting = Beállítás keresése
+Touchpad gestures = Érintőpad-gesztusok
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3 és 4 ujjas csúsztatások és koppintások ablakokhoz, asztalhoz, kereséshez és panelekhez

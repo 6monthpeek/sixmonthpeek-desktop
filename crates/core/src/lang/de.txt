@@ -615,3 +615,5 @@ Downloads = Downloads
 Documents = Dokumente
 Videos = Videos
 Find a setting = Einstellung suchen
+Touchpad gestures = Touchpad-Gesten
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3- und 4-Finger-Wischen und Tippen für Fenster, Desktop, Suche und Menüs

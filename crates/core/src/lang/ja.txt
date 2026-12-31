@@ -617,3 +617,5 @@ Downloads = ダウンロード
 Documents = ドキュメント
 Videos = ビデオ
 Find a setting = 設定を検索
+Touchpad gestures = タッチパッドジェスチャー
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 3本・4本指のスワイプとタップでウィンドウ・デスクトップ・検索・パネルを操作

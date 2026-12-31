@@ -614,3 +614,5 @@ Downloads = Загрузки
 Documents = Документы
 Videos = Видео
 Find a setting = Найти параметр
+Touchpad gestures = Жесты тачпада
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Свайпы и касания 3 и 4 пальцами для окон, рабочего стола, поиска и панелей

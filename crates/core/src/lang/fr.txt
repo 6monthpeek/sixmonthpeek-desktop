@@ -615,3 +615,5 @@ Downloads = Téléchargements
 Documents = Documents
 Videos = Vidéos
 Find a setting = Chercher un réglage
+Touchpad gestures = Gestes du pavé tactile
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Balayages et appuis à 3 et 4 doigts pour fenêtres, bureau, recherche et panneaux

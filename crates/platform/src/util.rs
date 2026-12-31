@@ -297,6 +297,16 @@ pub fn folder_target(f: Folder) -> String {
     unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().map(take).filter(|p| !p.is_empty()) }.unwrap_or_else(|| "explorer.exe".into())
 }
 
+/// Switch to the next or previous Windows virtual desktop (`Ctrl+Win+Right/Left`).
+pub fn switch_desktop(next: bool) {
+    let arrow = if next { VK_RIGHT } else { VK_LEFT };
+    let down = |k: VIRTUAL_KEY| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, ..Default::default() } } };
+    let up = |k: VIRTUAL_KEY| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: KEYEVENTF_KEYUP, ..Default::default() } } };
+    let seq = [down(VK_LCONTROL), down(VK_LWIN), down(arrow), up(arrow), up(VK_LWIN), up(VK_LCONTROL)];
+    unsafe {
+        SendInput(&seq, size_of::<INPUT>() as i32);
+    }
+}
 /// Open a file with the program that changes such files.
 pub fn edit(path: &str) -> bool {
     unsafe { ShellExecuteW(None, w!("edit"), &HSTRING::from(path), None, None, SW_SHOWNORMAL).0 as isize > 32 }

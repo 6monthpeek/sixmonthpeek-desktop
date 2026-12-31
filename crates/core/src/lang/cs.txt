@@ -615,3 +615,5 @@ Downloads = Stažené soubory
 Documents = Dokumenty
 Videos = Videa
 Find a setting = Najít nastavení
+Touchpad gestures = Gesta touchpadu
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = Přejetí a klepnutí 3 a 4 prsty pro okna, plochu, hledání a panely

@@ -617,3 +617,5 @@ Downloads = 下載
 Documents = 文件
 Videos = 影片
 Find a setting = 尋找設定
+Touchpad gestures = 觸控板手勢
+3-finger & 4-finger swipes and taps for windows, desktop, search and panels = 三指與四指滑動和輕點以切換視窗、桌面、搜尋與面板
