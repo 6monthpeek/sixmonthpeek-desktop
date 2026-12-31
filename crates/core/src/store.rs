@@ -1,7 +1,7 @@
 //! Things the user keeps: to-dos, own events, screen time. Plain JSON files, written atomically.
 use crate::date::Date;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::Path;
 
@@ -83,6 +83,14 @@ impl ScreenTime {
         let oldest = day.add(-60).key();
         self.days.retain(|k, _| *k >= oldest);
     }
+    /// How long each app was used on that day and since.
+    pub fn since(&self, day: Date) -> HashMap<&str, i64> {
+        let mut all = HashMap::new();
+        for (app, secs) in self.days.range(day.key()..).flat_map(|d| d.1) {
+            *all.entry(app.as_str()).or_default() += secs;
+        }
+        all
+    }
     pub fn total(&self, day: Date) -> i64 {
         self.days.get(&day.key()).map_or(0, |d| d.values().sum())
     }
@@ -107,6 +115,16 @@ pub fn forget(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn how_long_an_app_was_used_lately() {
+        let (mut s, day) = (ScreenTime::default(), Date::new(2027, 1, 1));
+        for (back, app, secs) in [(0, "a", 60), (0, "b", 5), (3, "a", 40), (29, "b", 100), (30, "a", 9999)] {
+            s.add(day.add(-back), app, secs);
+        }
+        let all = s.since(day.add(-29));
+        assert_eq!((all["a"], all["b"], all.len()), (100, 105, 2), "also over the turn of the year");
+        assert!(s.since(day.add(1)).is_empty());
+    }
     #[test]
     fn forgets_only_what_is_not_the_users() {
         let dir = std::env::temp_dir().join(format!("smooth-forget-{}", std::process::id()));

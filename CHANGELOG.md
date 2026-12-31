@@ -17,6 +17,8 @@
 - A page to arrange the islands in (Settings, Layout): drag them in a small picture of your screen, from the bar to the dock or off the screen. There are three ready-made ways to begin with, every step can be taken back, and all of it goes by keyboard or from the menu of an island, too.
 - A panel with all agents: who waits for you, who is at work and since when, with how many helpers, what stopped them and until when a limit lasts. A click leads to the session or its window. It opens from the pill when more than one of them wants something, from a line in the home panel, and from an island of its own (Settings, Layout or Bar).
 - An island at the end of the bar stays there when you let go of it where it was. It used to join the others in the middle.
+- All apps in Start as a grid or as a list, in the order of their names, by how long you used them in the last thirty days, or the newest first. The button beside “All apps” has both, and so have the settings (Start and search). The list also says for how long, or since when.
+- Apps are in the order of their letters, whatever marks these have: “Çizim” comes after “Cihazlar”, not after “Zoom”. Searching without the marks of Turkish finds them, too: “yazici” finds “Yazıcılar”.
 - Quick search opens in the upper part of the screen, as before, or in the middle, and can be smaller or larger (Settings, Start and search).
 - Pointing at the quick settings on the bar says which network it is, what the sound comes out of and how long the battery lasts.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.

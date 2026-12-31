@@ -168,6 +168,16 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
+        "start-list" | "start-used" | "start-new" => {
+            use smooth_core::config::{AppsBy, AppsView};
+            let s = &mut st.cfg.search;
+            (s.apps_view, s.recent, s.apps_by) = (AppsView::List, false, if name == "start-used" { AppsBy::Used } else if name == "start-new" { AppsBy::New } else { AppsBy::Name });
+            for (a, days) in st.apps.iter_mut().zip([3, 400, 12, 0, 90, 1, 700]) {
+                a.since = os::util::now() - days * 86400 - 4000;
+            }
+            st.order_apps();
+            What::Start
+        }
         "start-folders" | "start-folder" | "start-rename" | "start-group" | "start-insert" => {
             use smooth_core::start::{Drag, Tile, Zone};
             let mut pins = st.start_pins();
@@ -305,6 +315,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Find
         }
         "menu-language" => What::Menu(Menu::Language),
+        "menu-all-apps" => What::Menu(Menu::AllApps),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
@@ -687,6 +698,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         app("Notes", "Notes", ""),
         app("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "Settings", ""),
     ];
+    st.order_apps();
     let notes = &mut st.apps[6];
     (notes.target, notes.remove) = (r"C:\Program Files\Notes\notes.exe".into(), Remove::Entry(Entry { name: "Notes".into(), ..Default::default() }));
     let ids: Vec<String> = st.apps.iter().map(|a| a.id.clone()).collect();
@@ -867,7 +879,7 @@ mod tests {
         };
         let gfx = Gfx::new().unwrap();
         let sh = &gfx.shared;
-        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 guests pill-toast pill-agent pill-shot pill-code pill-timer pill-music agents-6 agents-none agents-off"
+        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 guests pill-toast pill-agent pill-shot pill-code pill-timer pill-music agents-6 agents-none agents-off start-list start-new menu-all-apps"
             .split(' ')
             .map(String::from)
             .collect();

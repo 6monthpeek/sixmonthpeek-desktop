@@ -8,6 +8,7 @@ use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
+use smooth_core::listing::Entry;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
@@ -72,6 +73,8 @@ pub enum Menu {
     Island(smooth_core::config::Island),
     /// The languages to choose from.
     Language,
+    /// How all apps are shown in Start, and in what order.
+    AllApps,
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
@@ -691,6 +694,18 @@ impl State {
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));
         let app = self.apps.iter().find(|a| a.id == *id).or_else(|| self.apps.iter().filter(|a| under(&a.id)).max_by_key(|a| a.id.len()));
         app.or_else(|| self.apps.iter().find(|a| !name.is_empty() && a.name == *name)).map_or(id, |a| &a.id).clone()
+    }
+    /// For how many seconds each app was in front in the last thirty days.
+    pub fn used_lately(&self) -> HashMap<&str, i64> {
+        self.screen.since(self.today().add(-29))
+    }
+    /// Put the apps in the order in which Start shows them.
+    pub fn order_apps(&mut self) {
+        let used = self.used_lately();
+        let all: Vec<_> = self.apps.iter().map(|a| Entry { name: &a.name, used: used.get(a.id.as_str()).copied().unwrap_or(0), since: a.since }).collect();
+        let order = smooth_core::listing::order(&all, self.cfg.search.apps_by);
+        let mut apps: Vec<_> = std::mem::take(&mut self.apps).into_iter().map(Some).collect();
+        self.apps = order.into_iter().filter_map(|i| apps[i].take()).collect();
     }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.app(id) {

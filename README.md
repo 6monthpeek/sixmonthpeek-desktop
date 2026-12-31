@@ -23,12 +23,12 @@ one place for the tools you already like and the AI agents that work for you.
   never what it is about, and nothing of it leaves the computer.
 - A panel with all of them: who waits, who works and since when, with how many helpers, what stopped them and when a limit ends. It opens from the pill, the home panel, or an island of its own.
 - A dock: a second row of islands at another edge, while the bar stays where it is. Each hides and keeps its space on its own. Off until you want it.
+- All apps in Start as a grid or as a list, by name, by use or by when they came. The list says why an app is where it is: how long you used it in the last thirty days, or since when it is here.
 - A page where you arrange both by dragging, on a picture of your screen (*Settings, Layout*), with ready-made ways to begin with and every step to be taken back.
 
 ## Planned
 
-1. A list in Start beside the grid, and more ways to sort it.
-2. Answering an agent from the bar.
+Answering an agent from the bar: at the moment a click leads to its window, and the answer is given there.
 
 ## Trying it
 

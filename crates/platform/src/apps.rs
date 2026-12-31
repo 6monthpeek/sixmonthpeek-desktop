@@ -28,6 +28,40 @@ pub struct App {
     /// The folder of a package or a game.
     pub place: String,
     pub remove: Remove,
+    /// When it came to this computer, in seconds since 1970. 0: nobody knows.
+    pub since: i64,
+}
+/// When this file or folder was made. An update may write a file again, but it does not make a new one.
+fn made(p: &Path) -> i64 {
+    let at = std::fs::metadata(p).and_then(|m| m.created()).ok();
+    at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64)
+}
+/// The same for each shortcut of these folders, by its name. Of two with one name the older one counts.
+fn shortcuts(folders: impl IntoIterator<Item = PathBuf>) -> std::collections::HashMap<String, i64> {
+    let mut all = std::collections::HashMap::new();
+    let mut open: Vec<(PathBuf, u32)> = folders.into_iter().map(|f| (f, 0)).collect();
+    while let Some((at, depth)) = open.pop() {
+        for f in std::fs::read_dir(at).into_iter().flatten().flatten() {
+            let p = f.path();
+            if p.is_dir() {
+                if depth < 5 {
+                    open.push((p, depth + 1));
+                }
+            } else if let Some(name) = p.extension().filter(|e| e.eq_ignore_ascii_case("lnk")).and(p.file_stem()) {
+                let t = made(&p);
+                all.entry(name.to_string_lossy().to_lowercase()).and_modify(|old: &mut i64| *old = t.min(*old)).or_insert(t);
+            }
+        }
+    }
+    all
+}
+/// When an app came: with its shortcut, or for a package with the folder that Windows keeps for its settings. The one it
+/// runs from is another one after each update.
+fn since(a: &App, shortcuts: &std::collections::HashMap<String, i64>, packages: Option<&Path>) -> i64 {
+    match a.id.split_once('!') {
+        Some((family, _)) => packages.map_or(0, |p| made(&p.join(family))),
+        None => shortcuts.get(&a.name.to_lowercase()).copied().unwrap_or(0),
+    }
 }
 
 fn prop(i: &IShellItem2, k: &PROPERTYKEY) -> String {
@@ -102,6 +136,11 @@ pub fn installed() -> Vec<App> {
             _ if own => Remove::List,
             _ => Remove::No,
         };
+    }
+    let shortcuts = shortcuts([&FOLDERID_Programs, &FOLDERID_CommonPrograms].into_iter().filter_map(known_dir));
+    let packages = known_dir(&FOLDERID_LocalAppData).map(|d| d.join("Packages"));
+    for a in &mut v {
+        a.since = since(a, &shortcuts, packages.as_deref());
     }
     v
 }
@@ -204,7 +243,8 @@ pub fn steam() -> Vec<App> {
                 let remove = Remove::Steam(id.to_string());
                 let id = format!("{STEAM}{id}");
                 if !name.starts_with("Steamworks") && !out.iter().any(|a| a.id == id) {
-                    out.push(App { id, name: name.to_string(), place, remove, ..Default::default() });
+                    let since = made(Path::new(&place));
+                    out.push(App { id, name: name.to_string(), place, remove, since, ..Default::default() });
                 }
             }
         }
@@ -698,6 +738,51 @@ mod tests {
         // Every app of the list has a name that can be written.
         for a in installed().into_iter().filter(|a| !a.id.contains(":\\") || Path::new(&a.id).exists()).take(12) {
             assert!(write_shortcut(&a.id, &a.name).is_some_and(|f| Path::new(&f).exists()), "{} {}", a.id, a.name);
+        }
+    }
+    #[test]
+    fn when_an_app_came() {
+        let dir = std::env::temp_dir().join(format!("smooth-apps-since-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let set = |p: &Path, secs: u64| {
+            use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+            // A folder is only opened with this flag.
+            let f = std::fs::OpenOptions::new().write(true).custom_flags(0x0200_0000).open(p).unwrap();
+            f.set_times(std::fs::FileTimes::new().set_created(t)).unwrap();
+        };
+        let (mine, all) = (dir.join("mine"), dir.join("all"));
+        for (at, name, secs) in [(&mine, "Editor.lnk", 5000), (&all, r"Tools\Editor.LNK", 4000), (&all, r"Tools\More\Zip.lnk", 6000), (&all, "Manual.txt", 7000)] {
+            let p = at.join(name);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, "").unwrap();
+            set(&p, secs);
+        }
+        let known = shortcuts([mine, all, dir.join("nowhere")]);
+        assert_eq!(known, [("editor".to_string(), 4000), ("zip".to_string(), 6000)].into());
+        let packages = dir.join("Packages");
+        std::fs::create_dir_all(packages.join("Maker.App_1234")).unwrap();
+        set(&packages.join("Maker.App_1234"), 8000);
+        let of = |id: &str, name: &str| since(&App { id: id.into(), name: name.into(), ..Default::default() }, &known, Some(&packages));
+        assert_eq!([of("x", "EDITOR"), of("y", "Zip"), of("Maker.App_1234!Main", "Zip"), of("Other_1!App", "Zip"), of("z", "Nobody")], [4000, 6000, 8000, 0, 0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// Shows what is on this computer: `cargo test -p smooth-platform the_newest -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn the_newest_ones_here() {
+        unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
+        let (mut v, games) = (installed(), steam());
+        for g in &games {
+            println!("{:>10}  {}  {}", g.since, g.name, g.place);
+        }
+        v.extend(games);
+        let known = v.iter().filter(|a| a.since > 0).count();
+        v.sort_by_key(|a| -a.since);
+        println!("{known} of {} known", v.len());
+        for a in v.iter().take(25).chain(v.iter().filter(|a| a.since == 0).take(15)) {
+            let d = smooth_core::date::Date::of(a.since);
+            println!("{}-{:02}-{:02}  {}  [{}]", d.y, d.m, d.d, a.name, a.id);
         }
     }
     #[test]

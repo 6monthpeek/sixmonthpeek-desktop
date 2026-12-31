@@ -60,7 +60,7 @@ pub fn instead_of(id: &str, apps: &[App]) -> Option<usize> {
 }
 /// Both, for the list of apps.
 pub fn apps() -> [App; 2] {
-    [(IDS[0], tr("Files")), (IDS[1], tr("Task Manager"))].map(|(id, name)| App { id: id.into(), name: name.into(), target: String::new(), place: String::new(), remove: Remove::No })
+    [(IDS[0], tr("Files")), (IDS[1], tr("Task Manager"))].map(|(id, name)| App { id: id.into(), name: name.into(), remove: Remove::No, ..Default::default() })
 }
 pub fn icon(id: &str, px: i32) -> Option<Pixels> {
     let light = u8::from(look().light) as i32;

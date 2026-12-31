@@ -284,6 +284,9 @@ pub fn apps(link: &Link) {
                 if a.id == g.id && a.place.is_empty() {
                     a.place = g.place;
                 }
+                if a.since == 0 {
+                    a.since = g.since;
+                }
             } else {
                 v.push(g);
             }

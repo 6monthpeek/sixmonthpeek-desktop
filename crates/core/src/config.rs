@@ -60,6 +60,14 @@ choice!(
     /// Where the line of the quick search stands.
     FindAt { Top, Middle }
 );
+choice!(
+    /// How all apps are shown in Start.
+    AppsView { Grid, List }
+);
+choice!(
+    /// Which of them come first: by name, those used most lately, or those that came last.
+    AppsBy { Name, Used, New }
+);
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -423,6 +431,8 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    pub apps_view: AppsView,
+    pub apps_by: AppsBy,
     /// Folders beside the power button of Start. Off until they are wanted.
     pub explorer: bool,
     pub downloads: bool,
@@ -632,7 +642,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { place: FindAt::Top, size: Size::Normal, engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { place: FindAt::Top, size: Size::Normal, engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, apps_view: AppsView::Grid, apps_by: AppsBy::Name, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {

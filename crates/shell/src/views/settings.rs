@@ -1,4 +1,5 @@
 //! Settings. Each page is a list of rows; every change applies at once.
+use super::start::all_apps::order_name;
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
@@ -611,6 +612,11 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            if cfg.search.all_apps {
+                let what = if cfg.search.apps_by == AppsBy::Used { tr("Counted over the last 30 days") } else { tr("All apps") };
+                l.pick(tr("View"), tr("All apps"), picks!(cfg.search.apps_view, search.apps_view; tr("Grid") => AppsView::Grid, tr("List") => AppsView::List));
+                l.pick(tr("Order"), what, picks!(cfg.search.apps_by, search.apps_by; order_name(AppsBy::Name) => AppsBy::Name, order_name(AppsBy::Used) => AppsBy::Used, order_name(AppsBy::New) => AppsBy::New));
+            }
             l.section(tr("Shortcuts in Start"));
             l.toggle(tr("File Explorer"), "", cfg.search.explorer, |c| c.search.explorer ^= true);
             l.toggle(tr("Downloads"), "", cfg.search.downloads, |c| c.search.downloads ^= true);

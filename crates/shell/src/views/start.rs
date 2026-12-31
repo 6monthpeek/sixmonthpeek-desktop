@@ -1,4 +1,6 @@
 //! Start and search are one panel: typing turns the first into the second.
+pub mod all_apps;
+
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::color::Color;
@@ -71,7 +73,7 @@ pub fn draw(ui: &mut Ui) {
     let list = 30.0
         + pin_rows(st) as f32 * TILE
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+        + all_apps::height(st);
     ui.out.body = Some((a, list));
 
     use smooth_platform::util::Folder as F;
@@ -318,15 +320,7 @@ pub fn body(ui: &mut Ui) {
             }
         }
     }
-    // The list takes a moment after the start.
-    if !listed(st).is_empty() {
-        ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
-    }
-    for row in listed(st).chunks(COLS) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-            tile(ui, r, &app.id);
-        }
-    }
+    all_apps::draw(ui, &mut a);
 }
 
 fn results(ui: &mut Ui, mut a: Rect) {

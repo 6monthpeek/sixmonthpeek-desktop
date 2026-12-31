@@ -264,6 +264,14 @@ of T3 Code that was there before the bar. What is over leaves after twelve hours
 
 A click leads to that window, for Hermes to the session (`hermes://open/<session>?profile=<name>`). An app that sends its own message about the same thing is not repeated for five seconds.
 
+## The order of all apps
+
+`core/listing.rs` puts them in order and says what letter each stands under. Use is what the screen time already knows, over thirty days. It changes all the time, so it is only looked at when Start opens, and
+nothing moves away from under the pointer.
+
+Windows does not say when an app came. For a program it is when its shortcut in the Start menu was made, for a game of Steam when its folder was, and for a package when Windows made the folder for its settings:
+the one it runs from is another one after each update. Whoever nobody knows it of comes last, by name.
+
 ## Uninstalling
 
 Windows has a list of apps and a list of uninstallers, and nothing that ties one to the other. `core/removal.rs` does, by the name without its

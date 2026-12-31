@@ -12,7 +12,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
+use smooth_core::config::{Agents, AppsBy, Config, DiskShows, Glass, Hide, Island, MotionSpeed, MotionStyle, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::guests::Guest;
 use smooth_core::i18n::tr;
@@ -1469,11 +1469,12 @@ impl App {
                 let ours = crate::parts::apps().into_iter().enumerate();
                 let ours: Vec<_> = ours.filter(|(i, a)| crate::parts::stands_for(*i, &v).is_none() || st.pins().contains(&a.id)).map(|(_, a)| a).collect();
                 v.extend(ours);
-                v.sort_by_cached_key(|a| a.name.to_lowercase());
-                if st.apps == v {
+                let was = std::mem::replace(&mut st.apps, v);
+                st.order_apps();
+                if st.apps == was {
                     return;
                 }
-                let gone: Vec<String> = st.apps.iter().map(|a| a.id.clone()).filter(|id| !v.iter().any(|a| a.id == *id)).collect();
+                let gone: Vec<String> = was.iter().map(|a| a.id.clone()).filter(|id| !st.apps.iter().any(|a| a.id == *id)).collect();
                 if !gone.is_empty() {
                     let mut icons = st.icons.borrow_mut();
                     for id in &gone {
@@ -1481,7 +1482,6 @@ impl App {
                     }
                     self.dirty |= topic::ICONS;
                 }
-                st.apps = v;
                 jobs::keep_icons(st.apps.iter().map(|a| a.id.clone()).collect());
                 self.mend_pins();
                 self.windows();
@@ -2408,6 +2408,10 @@ impl App {
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
+                if self.st.cfg.search.apps_by == AppsBy::Used {
+                    // It has changed since then. While Start is open they stay where they are.
+                    self.st.order_apps();
+                }
                 // Also those further down, so that they are there before anyone gets to them.
                 for a in &self.st.apps {
                     self.st.icon(&a.id);
@@ -2931,6 +2935,9 @@ impl App {
                 self.wallpaper();
             }
             self.after(Tick::Restyle, 25);
+        }
+        if was.search.apps_by != now.search.apps_by {
+            self.st.order_apps();
         }
         // What is on the pointer has not arrived yet: it counts once, when it is let go of.
         if self.taken_from.is_none() {

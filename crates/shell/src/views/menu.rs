@@ -2,7 +2,9 @@
 use crate::search;
 use crate::state::*;
 use crate::ui::*;
+use super::start::all_apps::order_name;
 use smooth_compose::painter::Shared;
+use smooth_core::config::{AppsBy, AppsView, Config};
 use smooth_core::start::{Pin, Tile};
 use smooth_core::i18n::tr;
 use smooth_core::rect;
@@ -133,6 +135,18 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![line(smooth_core::i18n::AUTO, tr("Auto"))];
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
+        }
+        Menu::AllApps => {
+            let s = &st.cfg.search;
+            let line = |on: bool, label: &str, f: fn(&mut Config)| i(if on { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(f)));
+            vec![
+                line(s.apps_view == AppsView::Grid, tr("Grid"), |c| c.search.apps_view = AppsView::Grid),
+                line(s.apps_view == AppsView::List, tr("List"), |c| c.search.apps_view = AppsView::List),
+                None,
+                line(s.apps_by == AppsBy::Name, order_name(AppsBy::Name), |c| c.search.apps_by = AppsBy::Name),
+                line(s.apps_by == AppsBy::Used, order_name(AppsBy::Used), |c| c.search.apps_by = AppsBy::Used),
+                line(s.apps_by == AppsBy::New, order_name(AppsBy::New), |c| c.search.apps_by = AppsBy::New),
+            ]
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),

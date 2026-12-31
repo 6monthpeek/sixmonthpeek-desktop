@@ -6,7 +6,8 @@ pub fn fold(c: char) -> char {
         'ć' | 'ç' | 'č' => 'c',
         'ď' | 'đ' => 'd',
         'ę' | 'é' | 'è' | 'ê' | 'ë' | 'ě' => 'e',
-        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'í' | 'ì' | 'î' | 'ï' | 'ı' => 'i',
+        'ğ' => 'g',
         'ł' | 'ľ' | 'ĺ' => 'l',
         'ń' | 'ñ' | 'ň' => 'n',
         'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ő' => 'o',
@@ -176,6 +177,12 @@ pub fn mentions(query: &str, texts: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn turkish_letters_are_found_without_their_marks() {
+        for (query, name) in [("yazici", "Yazıcılar"), ("alintisi", "Ekran Alıntısı Aracı"), ("dogru", "Doğru"), ("isik", "IŞIK"), ("istanbul", "İstanbul"), ("yazıcı", "Yazicilar")] {
+            assert!(score(query, name).is_some(), "{query} {name}");
+        }
+    }
     #[test]
     fn a_word_before_a_colon_limits_the_search() {
         assert_eq!(only("app:chrome"), (Only::Apps, "chrome"));

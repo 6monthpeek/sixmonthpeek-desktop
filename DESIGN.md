@@ -85,6 +85,11 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 - An island goes where it is let go of, and the real one with it, at once. In the middle of the screen it is hidden.
 - A place where nothing is yet has a dashed outline and says what happens there.
 
+## Lists of apps
+
+- One below the other, so that the eye goes straight down. The pictures stand under those of the pins, the letter to the left of them is said once.
+- To the right is what put it there: how long, since when. By name there is nothing to say, so nothing is there.
+
 ## Agents
 
 - Who waits for you comes first, whoever has waited longest at the top; then what failed, what is at work, what is done.
