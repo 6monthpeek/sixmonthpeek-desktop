@@ -207,6 +207,14 @@ pub fn draw(ui: &mut Ui, i: Island) {
     island(&mut Flow::new(Some(ui), sh, st, i), st, ctx, i);
 }
 
+/// What the pictures of the quick settings stand for: the network, what the sound comes out of, and how long the battery lasts.
+fn connections(st: &State) -> String {
+    let net = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
+    let out = st.sound.devices.iter().find(|d| d.id == st.sound.device).map_or(tr("No output"), |d| &d.name);
+    let left = st.battery.and_then(|b| b.minutes).map(|m| tr("{} left").replace("{}", &span(i64::from(m) * 60)));
+    [Some(net), Some(out), left.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
 /// What an island says, in words.
 fn detail(st: &State, i: Island) -> String {
     let s = &st.stats;
@@ -470,6 +478,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let s = ui.spot(r, label, 16.0, act);
                     s.alt = Act::Open(What::Menu(Menu::Bar));
                     s.detail = detail;
+                    if matches!(s.act, Act::Toggle(What::Quick(_))) {
+                        s.tip = Some(connections(st));
+                    }
                 }
             };
             if let Some(w) = &st.weather {
@@ -484,7 +495,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             if let Some(l) = &st.layout {
                 chunk(f, tr("Keyboard layout"), l.name.clone(), Act::NextLayout, &mut |f| f.text(&l.code, if f.down { 11.0 } else { TEXT }, 600, c.text));
             }
-            let now = format!("{}, {}", if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name }, percent(st.sound.volume));
+            let now = format!("{}, {}", connections(st).replace(" · ", ", "), percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
                 if !st.in_use.microphone.is_empty() {
                     f.icon(g::MIC, 13.0, c.warn);
@@ -1297,6 +1308,28 @@ mod tests {
             st.agents = Some(agents);
             assert!(st.pill() == pill && st.pill_rest() == pill, "{:?}", st.agents);
         }
+    }
+
+    #[test]
+    fn the_quick_settings_say_what_their_pictures_stand_for() {
+        use super::*;
+        use smooth_platform::audio::{Device, Sound};
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert_eq!(connections(&st), "Not connected · No output");
+        st.net.name = "Home".into();
+        let device = |id: &str, name: &str| Device { id: id.into(), name: name.into(), headphones: false };
+        st.sound = Sound { device: "b".into(), devices: vec![device("a", "Speakers"), device("b", "Headphones (USB)")], ..Default::default() };
+        assert_eq!(connections(&st), "Home · Headphones (USB)");
+        // Another one is plugged in.
+        st.sound.device = "a".into();
+        assert_eq!(connections(&st), "Home · Speakers");
+        let battery = |minutes: Option<u32>| Some(smooth_platform::power::Battery { percent: 78, charging: minutes.is_none(), plugged: minutes.is_none(), saver: false, minutes });
+        st.battery = battery(Some(190));
+        assert_eq!(connections(&st), "Home · Speakers · 3h 10m left");
+        // How full it is stands on the bar already.
+        st.battery = battery(None);
+        assert_eq!(connections(&st), "Home · Speakers");
     }
 
     #[test]

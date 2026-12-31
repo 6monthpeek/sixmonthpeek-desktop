@@ -784,6 +784,31 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_pictures_of_the_quick_settings_are_explained_when_pointed_at() {
+        let _queue = unsafe {
+            let _ = RoInitialize(RO_INIT_SINGLETHREADED);
+            CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA }).unwrap()
+        };
+        let gfx = Gfx::new().unwrap();
+        for edge in [Edge::Bottom, Edge::Left] {
+            let mut st = demo(true, None, None);
+            st.cfg.bar.edge = edge;
+            let (what, ctx) = (What::Island(Island::Status), Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 });
+            let (w, h) = views::size(&st, &gfx.shared, ctx, &what);
+            let mut tips = vec![];
+            gfx.offscreen(w as u32, h as u32, 1.0, |p| {
+                let mut ui = Ui::new(p, &st, ctx);
+                views::draw(&mut ui, &what);
+                tips = ui.out.spots.iter().map(|s| (matches!(s.act, Act::Toggle(What::Quick(_))), s.tip.clone(), s.detail.clone())).collect();
+            })
+            .unwrap();
+            let (quick, others): (Vec<_>, Vec<_>) = tips.into_iter().partition(|t| t.0);
+            let [(_, Some(tip), heard)] = &quick[..] else { panic!("{edge:?}: {quick:?}") };
+            assert!(tip.split(" · ").count() >= 2 && tip.split(" · ").all(|t| heard.contains(t)), "whoever cannot see it hears it too: {tip} / {heard}");
+            assert!(others.len() >= 2 && others.iter().all(|t| t.1.is_none()), "{edge:?}: {others:?}");
+        }
+    }
     /// Light under the pointer that all but touches what is beside it looks like a mistake.
     #[test]
     fn highlights_keep_apart() {
