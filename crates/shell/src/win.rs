@@ -493,6 +493,12 @@ impl Frost {
         }
         Ok(())
     }
+    /// Directly below this window again.
+    pub fn follow(&self, show: isize) {
+        for p in self.panes {
+            let _ = unsafe { SetWindowPos(hwnd(p), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+        }
+    }
     /// Is this one of its windows?
     pub fn has(&self, h: isize) -> bool { self.panes.contains(&h) }
     pub fn lies(&self, [x,y,w,h,_]: [i32;5]) -> bool { self.panes.iter().all(|p| place_of(*p) == Some((x,y,w,h))) }

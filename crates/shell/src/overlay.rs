@@ -75,6 +75,16 @@ pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
 }
 
+/// How long an island takes to turn from the picture of the wallpaper to what is really behind it, and back.
+const FADE: Duration = Duration::from_millis(160);
+/// How long the islands need at most to come over the edge.
+const ARRIVE: Duration = Duration::from_millis(700);
+/// Does one of these windows lie under an island at `r`, on the screen that begins at `corner`?
+fn covers(wins: &[(i32, i32, i32, i32)], corner: (i32, i32), scale: f32, r: Rect) -> bool {
+    let r = px(r, scale).offset(corner.0 as f32, corner.1 as f32);
+    wins.iter().any(|w| (w.0 as f32) < r.right() && w.2 as f32 > r.x && (w.1 as f32) < r.bottom() && w.3 as f32 > r.y)
+}
+
 /// How much of the bar a screen shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -197,8 +207,10 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
-    /// A window lies behind the bar, as a game in full screen does under what is in front of it.
-    pub under: bool,
+    /// The windows behind the bar, as a game in full screen is under what is in front of it: `left, top, right, bottom`.
+    under: Vec<(i32, i32, i32, i32)>,
+    /// When the islands have come back over the edge. Until then nothing can lie beneath them.
+    arrived: Instant,
     hide_at: Option<Instant>,
 }
 
@@ -267,7 +279,8 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
-            under: false,
+            under: vec![],
+            arrived: Instant::now(),
             hide_at: None,
         };
         win::visible(show, true);
@@ -462,8 +475,9 @@ impl Overlay {
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
         // Windows keep off a bar that never hides, so mostly only the wallpaper is behind it.
-        let clear = !self.under && st.cfg.bar.hide == Hide::Never && self.side == Side::Here && !self.alone;
-        let calm = |w: &What| clear && matches!(w, What::Island(_));
+        let clear = st.cfg.bar.hide == Hide::Never && self.side == Side::Here && !self.alone;
+        let (under, corner, k) = (self.under.clone(), (self.m.x, self.m.y), self.scale);
+        let calm = |w: &What, r: Rect| clear && matches!(w, What::Island(_)) && !covers(&under, corner, k, r);
         let unseen = std::mem::take(&mut self.unseen);
 
         let mut old = std::mem::take(&mut self.bar);
@@ -485,8 +499,13 @@ impl Overlay {
                     s.update(&cx, &what, *r, dirty, spring)?;
                     // Opening, it is live at once: the pill looks the same either way. Closing, it waits
                     // until it is small again, or the wallpaper would flash up in all of the panel.
-                    let on = calm(&what);
-                    let (time, delay) = if on && !first { (motion.content_in() * 3, motion.content_in()) } else { (Duration::ZERO, Duration::ZERO) };
+                    let on = calm(&what, *r);
+                    let (time, delay) = match on {
+                        true if !first => (motion.content_in() * 3, motion.content_in()),
+                        // A window has come under it.
+                        false if !opens && !first && matches!(what, What::Island(_)) => (FADE, Duration::ZERO),
+                        _ => (Duration::ZERO, Duration::ZERO),
+                    };
                     s.glass.calm(on, time, delay)?;
                     s.glass.wake(!matches!(what, What::Island(_)))?;
                     if opens || held {
@@ -506,7 +525,7 @@ impl Overlay {
                     let s = Surface::new(&cx, &self.style, size, &what, *r, edge, false)?;
                     // The pills of the bar cast no shadow.
                     s.glass.flat()?;
-                    s.glass.calm(calm(&what), Duration::ZERO, Duration::ZERO)?;
+                    s.glass.calm(calm(&what, *r), Duration::ZERO, Duration::ZERO)?;
                     let c = Carrier::new(&self.gfx, &s.glass)?;
                     self.bars.Children()?.InsertAtTop(&c.visual)?;
                     if first || !self.side.shows(*i) {
@@ -989,6 +1008,7 @@ impl Overlay {
             self.alone = alone;
         }
         self.clear_frost();
+        self.arrived = Instant::now() + ARRIVE;
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
@@ -1099,6 +1119,13 @@ impl Overlay {
         }
     }
 
+    /// These windows lie behind the bar now. Is that another matter for any of the islands?
+    pub fn lie_under(&mut self, wins: Vec<(i32, i32, i32, i32)>) -> bool {
+        if self.under == wins { return false; }
+        let was = std::mem::replace(&mut self.under, wins);
+        let at = (self.m.x, self.m.y);
+        self.bar.iter().any(|(_, s)| covers(&was, at, self.scale, s.rect) != covers(&self.under, at, self.scale, s.rect))
+    }
     /// The lowest of our windows a panel consists of: what is to be behind the panel has to be behind its blur as well.
     pub fn lowest(&self) -> isize {
         if self.frost.is_empty() { return self.show; }
@@ -1132,9 +1159,25 @@ impl Overlay {
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()).chain(leaving) {
             let island = matches!(s.what, What::Island(_));
             s.glass.panel_shadow(island && self.shaded);
-            if island { s.glass.native_underlay(false); continue; }
             let key = s.glass.root.as_raw() as usize;
             let out = s.glass.leaving();
+            let mut back = false;
+            if island && !out {
+                let here = self.side == Side::Here && !self.alone;
+                if here && covers(&self.under, (self.m.x, self.m.y), self.scale, s.rect) {
+                    if now < self.arrived {
+                        next = Some(next.map_or(self.arrived, |n: Instant| n.min(self.arrived)));
+                        continue;
+                    }
+                } else if !here || !s.glass.covered(now, FADE) {
+                    // Back to the picture of the wallpaper, and only then without the blur.
+                    s.glass.native_underlay(false);
+                    continue;
+                } else {
+                    next = Some(now + Duration::from_millis(8));
+                    back = true;
+                }
+            }
             // One that never had any does not get it now.
             if out && !self.frost.iter().any(|f| f.0 == key) { continue; }
             let shape = s.glass.shape(then);
@@ -1160,7 +1203,12 @@ impl Overlay {
                 if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint, s.glass.strength(then)).is_err() { *frost = None; }
             }
             *old = bounds;
-            if !out { s.glass.native_underlay(frost.is_some()); }
+            match frost {
+                _ if out => {}
+                Some(_) if back => {}
+                Some(_) if island => s.glass.uncover(FADE),
+                f => s.glass.native_underlay(f.is_some()),
+            }
         }
         self.frost.retain(|f| seen.contains(&f.0));
         next
@@ -1215,6 +1263,8 @@ impl Overlay {
     pub fn raise(&self) {
         if self.side != Side::Gone {
             win::raise(self.show);
+            // Nothing may come between them either.
+            self.frost.iter().filter_map(|f| f.2.as_ref()).for_each(|f| f.follow(self.show));
             win::raise(self.input);
         } else if !self.kept_off {
             win::raise(self.input);

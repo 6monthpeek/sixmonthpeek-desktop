@@ -1958,11 +1958,11 @@ impl App {
         }
         self.aside();
     }
-    /// Is a window behind the bar? Live glass shows that, and otherwise the wallpaper.
+    /// Which islands have a window behind them? Live glass shows that, and otherwise the wallpaper.
     fn look_under(&mut self) {
         for s in &mut self.screens {
-            let under = self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.pills(&self.st)));
-            if std::mem::replace(&mut s.under, under) != under {
+            let part = s.pills(&self.st);
+            if s.lie_under(self.st.wins.iter().filter(|w| !w.minimized).filter_map(|w| wins::reach(w.hwnd, s.m.id, part)).collect()) {
                 self.dirty |= topic::CLOCK;
             }
         }
