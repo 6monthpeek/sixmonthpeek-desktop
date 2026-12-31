@@ -262,8 +262,36 @@ pub struct Strip {
     /// Without Explorer nobody keeps count of strips: the monitor whose work area we have changed ourselves.
     own: std::cell::Cell<Option<RECT>>,
 }
+/// Those there are, for when the program ends without coming to drop them.
+static STRIPS: std::sync::Mutex<Vec<(isize, Option<RECT>)>> = std::sync::Mutex::new(vec![]);
+fn strips(f: impl FnOnce(&mut Vec<(isize, Option<RECT>)>)) {
+    // One that panics while it is at this must not wait for itself.
+    match STRIPS.try_lock() {
+        Ok(mut s) => f(&mut s),
+        Err(std::sync::TryLockError::Poisoned(e)) => f(&mut e.into_inner()),
+        Err(_) => {}
+    }
+}
+/// Give back what all of them take from the screens.
+pub fn give_strips() {
+    let mut all = vec![];
+    strips(|s| all = std::mem::take(s));
+    all.into_iter().for_each(|(h, own)| free(h, own));
+}
+fn free(h: isize, own: Option<RECT>) {
+    if crate::shell::active() {
+        if let Some(all) = own {
+            ask(move || crate::shell::work_area(all));
+        }
+        return;
+    }
+    ask(move || {
+        unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(h))) };
+    });
+}
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
+        strips(|s| s.push((hwnd, None)));
         if crate::shell::active() {
             return Strip { hwnd, own: Default::default() };
         }
@@ -279,6 +307,7 @@ impl Strip {
         if crate::shell::active() {
             let all = whole(m);
             self.own.set(Some(all));
+            strips(|s| s.iter_mut().filter(|s| s.0 == self.hwnd).for_each(|s| s.1 = Some(all)));
             return ask(move || crate::shell::work_area(without(all, rc, edge)));
         }
         let edge = match edge {
@@ -308,16 +337,8 @@ fn without(all: RECT, strip: RECT, edge: Edge) -> RECT {
 }
 impl Drop for Strip {
     fn drop(&mut self) {
-        if crate::shell::active() {
-            if let Some(all) = self.own.get() {
-                ask(move || crate::shell::work_area(all));
-            }
-            return;
-        }
-        let h = self.hwnd;
-        ask(move || {
-            unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(crate::util::hwnd(h))) };
-        });
+        strips(|s| s.retain(|s| s.0 != self.hwnd));
+        free(self.hwnd, self.own.get());
     }
 }
 

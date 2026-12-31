@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.11
+
+- The panels of memory, processor, disk, network and weather open out of what you clicked and go back into it. In Permanent mode they used to be there at once.
+- The small pictures of the windows of an app appear and go a little more gently.
+- Scroll with a finger: Start, the settings and every other list of the bar and its panels move under it and run on for a moment (#63).
+- The timer in the pill has a button to end it, beside the one that pauses it (#65).
+
 ## 1.0.10
 
 - Two folders side by side in one window of the explorer: drag a tab onto the left or the right half of the folder and let go. Each side has tabs, an address and a view of its own, the line between them can be moved, and tabs and files go from one side to the other. Close the last tab of a side and the other one has the window to itself again (#59).
