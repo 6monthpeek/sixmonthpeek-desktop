@@ -127,6 +127,7 @@ pub enum Slide {
     App(String),
     Seek,
     Tint,
+    Corners,
     IconSize,
     WorkAreaGap,
     EdgeGap,
@@ -337,6 +338,12 @@ pub enum Pill {
     /// When it starts, and its title.
     Next(i64, String),
     Idle,
+}
+impl Pill {
+    /// Whether it is there only for a moment.
+    fn passes(&self) -> bool {
+        matches!(self, Pill::Volume | Pill::Toast | Pill::Shot | Pill::Code)
+    }
 }
 
 pub struct State {
@@ -651,10 +658,25 @@ impl State {
             own
         }
     }
+    /// Whether the pill of an upright bar lies down over the windows, to say all of what is there only for a moment. What
+    /// goes on for longer is a sign and a number.
+    pub fn pill_lies(&self) -> bool {
+        self.cfg.bar.edge.upright() && self.pill().passes()
+    }
     pub fn pill(&self) -> Pill {
+        self.pill_of(true)
+    }
+    /// What goes on for longer, under whatever has just come in.
+    pub fn pill_rest(&self) -> Pill {
+        self.pill_of(false)
+    }
+    fn pill_of(&self, passing: bool) -> Pill {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
+        if !passing {
+            return self.lasting();
+        }
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
@@ -664,7 +686,12 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.timer.is_some() {
+        } else {
+            self.lasting()
+        }
+    }
+    fn lasting(&self) -> Pill {
+        if self.timer.is_some() {
             Pill::Timer
         } else if self.cfg.home.media_pill && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media

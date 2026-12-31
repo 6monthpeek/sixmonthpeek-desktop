@@ -6,7 +6,7 @@ use crate::{layout, views};
 use smooth_compose::{Bitmap, Gfx, Painter};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::{Agents, Config, Island};
+use smooth_core::config::{Agents, Config, Edge, Island};
 use smooth_core::date::Date;
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Sky, Town, Weather};
@@ -49,6 +49,13 @@ pub fn run(args: &[String]) -> Result<()> {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
         st.cfg.bar.locked = has("locked");
+        if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
+            st.cfg.bar.edge = e.1;
+        }
+        if let Some(v) = args.iter().find_map(|a| a.strip_prefix("corners=")?.parse::<f32>().ok()) {
+            st.cfg.look.corners = v;
+        }
+        smooth_compose::painter::set_corners(st.cfg.look.corners / 100.0);
         st.cfg.bar.battery = if has("ring") { smooth_core::config::BatteryLook::Ring } else if has("rounded") { smooth_core::config::BatteryLook::Rounded } else { Default::default() };
         let name = args.first().map_or("bar", |s| s.as_str());
         if name=="snip" {
@@ -412,6 +419,8 @@ fn agent(title: &str, phase: Phase) -> Agent {
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
+    // The painter makes corners less round by itself.
+    let radius = radius / smooth_compose::painter::corners().max(0.01);
     for i in (1..=14).rev() {
         let g = i as f32 * 1.6;
         p.fill(rect(r.x - g, r.y - g + 2.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.011 } else { 0.005 }));
@@ -470,6 +479,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
+        // The whole length of the bar, and what is next to it.
+        None if st.cfg.bar.edge.upright() => (430.0, 1080.0),
         None => (1920.0, 130.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -486,7 +497,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 for (i, r) in all {
-                    let r = r.offset(0.0, h - ctx.h);
+                    let r = r.offset(if st.cfg.bar.edge == Edge::Right { w - ctx.w } else { 0.0 }, if st.cfg.bar.edge == Edge::Bottom { h - ctx.h } else { 0.0 });
                     let what = What::Island(i);
                     glass(p, st, r, views::radius(&what, r));
                     view(p, st, ctx, &what, r);
