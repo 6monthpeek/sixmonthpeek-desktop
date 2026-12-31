@@ -343,6 +343,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
+            l.toggle(tr("Use the same style for date and time"), "", cfg.general.uniform_clock_style, |c| c.general.uniform_clock_style ^= true);
             let format = smooth_core::bar_clock::pattern(st.draft(Field::ClockFormat));
             l.field(tr("Custom format"), tr("Leave blank to use the clock settings above."), Field::ClockFormat, "ddd d mmm yyyy | HH:nn");
             l.clock(format);
@@ -372,6 +373,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Replace File Explorer"), &super::guests::keys(st, Guest::FilePilot), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
             guest_rows::rows(l, Guest::FilePilot);
+            if st.general().own_files && !Guest::FilePilot.chosen(&st.general()) {
+                l.pick(tr("Typing in a folder"), "", picks!(cfg.general.typing_filters, general.typing_filters; tr("Jumps to the name") => false, tr("Filters the folder") => true));
+            }
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
                 if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
@@ -449,6 +453,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Start"), "", picks!(cfg.bar.start_far, bar.start_far; tr("Beside the pill") => false, tr("Opposite side") => true));
+            l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; tr("From the pill") => false, tr("From its button") => true));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
@@ -462,6 +467,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Different islands on each screen"), tr("Choose them for each screen further down"), cfg.bar.per_screen, |c| c.bar.per_screen ^= true);
             }
             l.toggle(tr("Lock the islands"), tr("They keep their places and cannot be dragged"), cfg.bar.locked, |c| c.bar.locked ^= true);
+            l.toggle(tr("Show the pill only during media playback"), "", cfg.bar.pill_only_playing, |c| c.bar.pill_only_playing ^= true);
             l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
             if cfg.bar.edge.upright() {
                 l.note(tr("Beside an upright bar panels always float."));
@@ -523,6 +529,7 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("The pill, the apps and the clock have to be on one of them."));
                 l.section(tr("Islands"));
             }
+            l.toggle(tr("Keyboard layout"), tr("Beside the clock. A click switches to the next one"), cfg.bar.layout, |c| c.bar.layout ^= true);
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
             l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));
@@ -564,7 +571,9 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.previews {
                 l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
             }
+            l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
@@ -594,6 +603,10 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            if cfg.search.files {
+                let there = !cfg.search.everything || smooth_platform::everything::runs();
+                l.toggle(tr("Find them with Everything"), tr(if there { "For those who have this program: it knows every disk" } else { "Everything does not run, so Windows is asked" }), cfg.search.everything, |c| c.search.everything ^= true);
+            }
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
@@ -629,7 +642,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Your own shortcuts"));
-            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied")].into_iter().enumerate() {
+            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot")].into_iter().enumerate() {
                 let keys = if st.recording == Some(i) { tr("Press the new keys…").to_string() } else { st.chord(i) };
                 l.button(name, "", &keys, Act::Record(i));
             }
@@ -664,6 +677,7 @@ fn rows(l: &mut List, p: Page) {
                 ("Win + N", tr("Notifications")),
                 ("Win + B", tr("Apps in the background")),
                 (st.chord(2).replace('+', " + ").as_str(), tr("What you copied")),
+                (st.chord(3).replace('+', " + ").as_str(), tr("Screenshot")),
                 ("Win + Ctrl + V", tr("Sound")),
                 ("Alt + Tab", tr("Switch windows")),
                 ("Ctrl + ↵", tr("Open a result as administrator")),

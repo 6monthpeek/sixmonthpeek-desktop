@@ -660,19 +660,23 @@ pub fn fullscreen(h: isize) -> Option<isize> {
     }
 }
 /// Does what is visible of a window reach into this part of a monitor (`left, top, right, bottom`)?
-pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> bool {
+pub fn reaches(h: isize, monitor: isize, part: (i32, i32, i32, i32)) -> bool {
+    reach(h, monitor, part).is_some()
+}
+/// The place of what is visible of a window, if it reaches into this part of a monitor.
+pub fn reach(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> Option<(i32, i32, i32, i32)> {
     unsafe {
         let w = hwnd(h);
         // A maximised window hangs a little over the edges, into the next monitor.
         if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
-            return false;
+            return None;
         }
         let mut q = RECT::default();
         // Without the invisible edges that are there to be grabbed.
         if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
-            return false;
+            return None;
         }
-        q.left < r && q.right > l && q.top < b && q.bottom > t
+        (q.left < r && q.right > l && q.top < b && q.bottom > t).then_some((q.left, q.top, q.right, q.bottom))
     }
 }
 fn is_shell_overlay(class: &str, exe: &str) -> bool {
@@ -781,6 +785,10 @@ pub enum Change {
 
 /// Something was started from the bar, and its window is waited for.
 pub static STARTING: AtomicBool = AtomicBool::new(false);
+/// The same for other threads that listen.
+pub fn is_program(h: isize) -> bool {
+    program(hwnd(h))
+}
 /// The window of a program, and not one of the many small things that programs make of windows.
 fn program(h: HWND) -> bool {
     unsafe {
@@ -795,8 +803,10 @@ fn program(h: HWND) -> bool {
 }
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
+/// The same, but only while somebody drags a window: at any other time a program has nothing to tell, and still tells a lot.
+pub static DRAGS: AtomicBool = AtomicBool::new(false);
 /// While a window is dragged it moves with every step of the mouse; this often is enough.
-const MOVES: Duration = Duration::from_millis(50);
+const MOVES: Duration = Duration::from_millis(30);
 
 thread_local! {
     static POST: RefCell<Option<Post<Change>>> = const { RefCell::new(None) };
@@ -819,13 +829,24 @@ pub fn watch(post: Post<Change>) {
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
-                follow(h);
+                follow(h, FOLLOW.load(Relaxed));
                 crate::lifted::listen(Some(hook));
                 Change::Foreground
             }
             EVENT_SYSTEM_MINIMIZESTART => Change::Minimised(id(h)),
             // It may be on another screen now, which changes the list.
-            EVENT_SYSTEM_MOVESIZEEND => Change::List,
+            EVENT_SYSTEM_MOVESIZEEND => {
+                if !FOLLOW.load(Relaxed) {
+                    follow(h, false);
+                }
+                Change::List
+            }
+            EVENT_SYSTEM_MOVESIZESTART => {
+                if DRAGS.load(Relaxed) && !FOLLOW.load(Relaxed) {
+                    follow(h, true);
+                }
+                return;
+            }
             EVENT_OBJECT_LOCATIONCHANGE => {
                 let now = Instant::now();
                 if unsafe { GetAncestor(h, GA_ROOT) } != h || MOVED.get().is_some_and(|t| now - t < MOVES) {
@@ -865,12 +886,12 @@ pub fn watch(post: Post<Change>) {
         });
     }
     /// Places are reported for everything that moves, the pointer included, so listen to one thread only.
-    fn follow(h: HWND) {
+    fn follow(h: HWND, on: bool) {
         unsafe {
             if let Some(old) = FOLLOWED.take() {
                 let _ = UnhookWinEvent(old);
             }
-            if FOLLOW.load(Relaxed) {
+            if on {
                 let thread = GetWindowThreadProcessId(h, None);
                 if thread != 0 {
                     let e = EVENT_OBJECT_LOCATIONCHANGE;
@@ -884,13 +905,13 @@ pub fn watch(post: Post<Change>) {
         for (a, b) in [
             (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW),
         ] {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
-        follow(GetForegroundWindow());
+        follow(GetForegroundWindow(), FOLLOW.load(Relaxed));
         crate::lifted::listen(Some(hook));
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {

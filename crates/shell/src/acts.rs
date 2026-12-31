@@ -1,7 +1,7 @@
 //! Doing what was asked for.
 use crate::app::{App, Tick};
 use crate::jobs;
-use crate::overlay::{grows_from, panel_owner, Slot};
+use crate::overlay::{apart, grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
@@ -89,7 +89,7 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floats() && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (apart(&self.st, &w) && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
@@ -155,6 +155,7 @@ impl App {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);
             }
+            Act::ChooseTasks => jobs::choose_tasks(&self.link),
             Act::ResetIcon(id) => self.set(|c| {
                 c.bar.icons.remove(&id);
             }),
@@ -182,6 +183,7 @@ impl App {
                 self.raise(h);
             }
             Act::ShowDesktop => self.show_desktop(),
+            Act::NextLayout => self.next_layout(false, false),
             Act::CloseWindow(h) => {
                 self.close_window(h);
                 self.st.wins.retain(|x| x.hwnd != h);
@@ -199,6 +201,14 @@ impl App {
                     if let Some(t) = &mut self.st.track {
                         (t.position, t.at, t.playing) = (t.now(), Instant::now(), !t.playing);
                         self.dirty |= topic::MEDIA;
+                    }
+                }
+                if let media::Cmd::Preview(key, b @ (media::Button::Pause | media::Button::Play)) = c {
+                    if let Some(p) = self.st.players.iter_mut().find(|p| p.key == key) {
+                        p.playing = b == media::Button::Play;
+                        self.st.pressed = Some(key);
+                        self.refresh_search();
+                        self.dirty |= topic::SEARCH | topic::PLAYERS;
                     }
                 }
                 let _ = self.to.media.send(c);
@@ -594,6 +604,11 @@ impl App {
     pub(crate) fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
+    /// The program an app's button stands for, by way of its first window. `None` when it has no window open.
+    pub(crate) fn app_exe(&self, id: &str, monitor: isize) -> Option<String> {
+        let h = *self.windows_of(id, monitor).first()?;
+        self.st.wins.iter().find(|w| w.hwnd == h).map(|w| w.exe.clone()).filter(|exe| !exe.is_empty())
+    }
     /// Bring a window to the front. With the genie effect one that is minimised comes out of the bar.
     pub(crate) fn raise(&self, h: isize) {
         if wins::minimized(h) {
@@ -611,6 +626,7 @@ impl App {
         let at = |v: f32| (v * s.scale).round() as i32;
         let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
         self.opening_out = Some(crate::goals::Start { place: (place, s.show), until: Instant::now() + Duration::from_secs(12) });
+        crate::goals::expect(Duration::from_secs(12));
         wins::STARTING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     /// A window was opened meanwhile.
@@ -618,8 +634,10 @@ impl App {
         let Some(s) = self.opening_out.take() else { return };
         wins::STARTING.store(false, std::sync::atomic::Ordering::Relaxed);
         if s.until > Instant::now() && !self.st.wins.iter().any(|w| w.hwnd == h) {
+            crate::goals::seen_enough();
             crate::goals::arrive(h, Some(s.place));
         }
+        crate::goals::expected();
     }
     /// Where every window goes when it is minimised: to its button in the bar of its screen.
     pub(crate) fn tell_goals(&self) {
@@ -631,7 +649,7 @@ impl App {
             let at = |v: f32| (v * s.scale).round() as i32;
             Some((w.hwnd, (RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show)))
         });
-        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
+        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), bars: self.screens.iter().filter(|s| s.side == crate::overlay::Side::Here).map(|s| { let (left, top, right, bottom) = s.area(&self.st); (RECT { left, top, right, bottom }, s.show) }).collect(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
     }
     /// Close a window that is in front; with the genie effect it goes into the bar.
     pub(crate) fn close_window(&self, h: isize) {
@@ -652,6 +670,7 @@ impl App {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
+                crate::goals::send(w[i]);
                 wins::minimize(w[i]);
             }
             Some(_) => {
@@ -724,7 +743,7 @@ impl App {
                 let file = smooth_platform::stats::running(&source).or(known.filter(|f| std::path::Path::new(f).exists()));
                 match file {
                     Some(f) => util::open(&f),
-                    None => !source.to_lowercase().ends_with(".exe") && apps::launch(&source, false),
+                    None => !source.to_lowercase().ends_with(".exe") && apps::launch(&source, false).is_ok(),
                 };
             });
         }
@@ -735,6 +754,7 @@ impl App {
         self.starts(&id);
         self.expects(&id);
         let part = crate::parts::instead_of(&id, &self.st.apps).filter(|p| if *p == 0 { self.st.general().own_files } else { self.st.general().own_tasks });
+        let link = self.link.clone();
         util::thread("launch", move || {
             if crate::parts::known(&id) {
                 crate::parts::launch(&id);
@@ -743,8 +763,8 @@ impl App {
             } else if part == Some(1) {
                 // by its file ours would open again
                 rtaskmgr_win32::real_taskmgr("", true);
-            } else {
-                apps::launch(&id, admin);
+            } else if let Some(why) = apps::launch(&id, admin).err().filter(|e| e.code() != windows::Win32::Foundation::ERROR_CANCELLED.to_hresult()) {
+                link.send(crate::jobs::Msg::Refused(id, why.message()));
             }
         });
     }

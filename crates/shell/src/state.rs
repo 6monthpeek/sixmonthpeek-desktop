@@ -175,12 +175,16 @@ pub enum Act {
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
+    /// Another task manager.
+    ChooseTasks,
     ResetIcon(String),
     CloseApp(String),
     EndTask(String),
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
+    /// Type with the next keyboard layout.
+    NextLayout,
     Folder(os::util::Folder),
     CloseWindow(isize),
     OpenPlayer,
@@ -386,6 +390,8 @@ pub struct State {
     pub attention: HashSet<isize>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
+    /// While an icon of the tray is dragged: how they stand at the moment. See `Bar::tray_order`.
+    pub tray_drag: Option<Vec<String>>,
     pub taskbar_pins: Vec<String>,
     /// The same pins as Windows keeps them.
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
@@ -400,6 +406,10 @@ pub struct State {
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
     pub mixer: bool,
+    /// The app whose own volume was just changed from its button, how loud it is, and whether it is muted.
+    pub louder: Option<(String, f32, bool)>,
+    /// The player that was just paused, or told to play, in the search. Its line stays and offers the opposite.
+    pub pressed: Option<u64>,
     /// Seconds the timer of the home panel would run.
     pub timer_pick: i64,
     pub timer_exact: bool,
@@ -411,6 +421,8 @@ pub struct State {
     pub mode: Option<os::power::Mode>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
+    /// What is typed with now, if the bar shows it.
+    pub layout: Option<os::layout::Layout>,
 
     pub stats: os::stats::Stats,
     pub cpu: VecDeque<f32>,
@@ -541,6 +553,7 @@ impl State {
             known: Default::default(),
             tasks: vec![],
             order: vec![],
+            tray_drag: None,
             taskbar_pins: vec![],
             shortcuts: vec![],
             icons: Default::default(),
@@ -552,6 +565,8 @@ impl State {
             levels: Default::default(),
             sound: Default::default(),
             mixer: false,
+            louder: None,
+            pressed: None,
             timer_pick: 600,
             timer_exact: false,
             focus_set: false,
@@ -561,6 +576,7 @@ impl State {
             mode: None,
             plans: vec![],
             in_use: Default::default(),
+            layout: None,
             stats: Default::default(),
             cpu: Default::default(),
             traffic: Default::default(),
@@ -712,13 +728,29 @@ impl State {
         let nowhere = i.fixed() && !self.places.iter().any(on);
         self.places.iter().find(|p| p.0 == monitor).is_none_or(on) || nowhere && self.places[0].0 == monitor
     }
+    /// What an icon of the tray is called in `Bar::tray_order`. Two of the same program have the same key.
+    pub fn tray_key(&self, i: usize) -> String {
+        let key = &self.tray[i].pin_key;
+        match self.tray[..i].iter().filter(|t| t.pin_key == *key).count() {
+            0 => key.clone(),
+            n => format!("{key}#{n}"),
+        }
+    }
+    /// Put icons of the tray into the order that was chosen for them. Those that were never moved stay as they are, at the end.
+    pub fn sort_tray(&self, icons: &mut [usize]) {
+        let order = self.tray_drag.as_ref().unwrap_or(&self.cfg.bar.tray_order);
+        if !order.is_empty() {
+            icons.sort_by_cached_key(|i| { let k = self.tray_key(*i); order.iter().position(|o| *o == k).unwrap_or(usize::MAX) });
+        }
+    }
     /// The keys of a shortcut, see `recording`.
     pub fn chord(&self, i: usize) -> String {
         let g = &self.cfg.general;
-        match ([g.find_chord, g.settings_chord, g.clips_chord][i], i, g.settings_key) {
+        match ([g.find_chord, g.settings_chord, g.clips_chord, g.snip_chord][i], i, g.settings_key) {
             (0, 0, _) => "Alt+Space".into(),
             (0, 1, 0) => smooth_core::i18n::tr("Off").into(),
             (0, 1, k) => (if k == 1 { "Win+I" } else { "Win+Shift+I" }).into(),
+            (0, 3, _) => "Win+Shift+S".into(),
             (0, ..) => "Win+V".into(),
             (c, ..) => os::keys::chord_name(c),
         }
@@ -745,6 +777,10 @@ impl State {
     /// Whether the pill of an upright bar lies down over the windows, for something that has to be read.
     pub fn pill_lies(&self) -> bool {
         self.cfg.bar.edge.upright() && self.pill().has_words()
+    }
+    /// Visibility follows playback, independently of what a timer or a notification puts in the pill.
+    pub fn pill_visible(&self) -> bool {
+        !self.cfg.bar.pill_only_playing || self.track.as_ref().is_some_and(|t| t.playing)
     }
     pub fn pill(&self) -> Pill {
         self.pill_of(true)

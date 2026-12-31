@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = {} 이용 약관
 Use the built-in ones = 내장된 것 사용
 File manager = 파일 관리자
-Built-in = 내장
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Ctrl+Alt+Del에도 쓰려면 {} 설정에서 같은 항목을 켜세요.
 Not now = 지금은 안 함
 Update {} and try again = {}을(를) 업데이트한 후 다시 시도하세요

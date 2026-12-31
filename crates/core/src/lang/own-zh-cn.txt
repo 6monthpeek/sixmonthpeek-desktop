@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = {} 的使用条款
 Use the built-in ones = 使用内置的
 File manager = 文件管理器
-Built-in = 内置
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = 若要用于 Ctrl+Alt+Del，请在 {} 的设置中开启相同选项。
 Not now = 暂不
 Update {} and try again = 请更新 {} 后重试

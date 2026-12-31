@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = Điều khoản sử dụng của {}
 Use the built-in ones = Dùng bản tích hợp sẵn
 File manager = Trình quản lý tệp
-Built-in = Tích hợp sẵn
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Với Ctrl+Alt+Del, hãy bật mục tương tự trong cài đặt của {}.
 Not now = Để sau
 Update {} and try again = Cập nhật {} rồi thử lại

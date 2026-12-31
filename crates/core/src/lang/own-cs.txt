@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = Podmínky použití {}
 Use the built-in ones = Používat vestavěné
 File manager = Správce souborů
-Built-in = Vestavěný
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Pro Ctrl+Alt+Del zapněte totéž v nastavení {}.
 Not now = Teď ne
 Update {} and try again = Aktualizujte {} a zkuste to znovu

@@ -38,7 +38,8 @@ impl Guest {
     pub fn chosen(self, g: &General) -> bool {
         match self {
             FilePilot => g.own_files && g.files_in == FilesIn::FilePilot,
-            RustWtm => g.own_tasks && g.tasks_in == TasksIn::Rustwtm,
+            // A program that somebody has picked by hand goes first.
+            RustWtm => g.own_tasks && g.tasks_in == TasksIn::Rustwtm && g.tasks_exe.is_empty(),
         }
     }
     /// It ended with this a moment after it was started. Did it fail to open? RustWTM says so with any number. What those
@@ -140,6 +141,9 @@ mod tests {
         let g = Config::parse("[general]\nfiles_in = \"built-in\"\ntasks_in = \"rustwtm\"\n").general;
         assert_eq!((g.files_in, g.tasks_in, g.own_files), (FilesIn::BuiltIn, TasksIn::Rustwtm, true));
         assert!(!FilePilot.chosen(&g) && RustWtm.chosen(&g));
+        // Another program that somebody has picked by hand is what is wanted, and nothing is offered in its place.
+        let g = Config::parse("[general]\nwelcomed = true\ntasks_exe = 'C:\\Tools\\Tasks.exe'\n").general;
+        assert!(FilePilot.chosen(&g) && !RustWtm.chosen(&g) && !offer(&g, |x| x == FilePilot));
     }
     #[test]
     fn asked_once_and_only_about_what_is_missing() {

@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = A(z) {} felhasználási feltételei
 Use the built-in ones = A beépítettek használata
 File manager = Fájlkezelő
-Built-in = Beépített
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = A Ctrl+Alt+Del billentyűkhöz kapcsold be ugyanezt a(z) {} beállításaiban.
 Not now = Most nem
 Update {} and try again = Frissítse a(z) {} programot, és próbálja újra

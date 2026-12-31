@@ -14,7 +14,19 @@ pub(super) fn rows(l: &mut List, guest: Guest) {
     let version = s.version.filter(|_| theirs).map_or(String::new(), |v| format!("{} {v}", tr("Version")));
     match guest {
         Guest::FilePilot => l.pick(tr("File manager"), &version, &[(guest.name(), theirs, Rc::new(|c: &mut Config| c.general.files_in = FilesIn::FilePilot) as Change), (tr("Built-in"), !theirs, Rc::new(|c: &mut Config| c.general.files_in = FilesIn::BuiltIn))]),
-        Guest::RustWtm => l.pick(tr("Task Manager"), &version, &[(guest.name(), theirs, Rc::new(|c: &mut Config| c.general.tasks_in = TasksIn::Rustwtm) as Change), (tr("Built-in"), !theirs, Rc::new(|c: &mut Config| c.general.tasks_in = TasksIn::BuiltIn))]),
+        Guest::RustWtm => {
+            // Any other program can do it as well.
+            let other = !g.tasks_exe.is_empty();
+            let name = if other { smooth_platform::util::file_stem(&g.tasks_exe) } else { tr("Choose").into() };
+            let to = |to: TasksIn| {
+                Act::Set(Rc::new(move |c: &mut Config| {
+                    c.general.tasks_in = to;
+                    c.general.tasks_exe.clear();
+                }))
+            };
+            let items = [(guest.name().to_string(), theirs, to(TasksIn::Rustwtm)), (tr("Built-in").to_string(), !theirs && !other, to(TasksIn::BuiltIn)), (name, other, Act::ChooseTasks)];
+            l.choose(tr("Task Manager"), &version, &items);
+        }
     }
     if !theirs {
         return;

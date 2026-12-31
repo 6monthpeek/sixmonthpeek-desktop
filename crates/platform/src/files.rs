@@ -162,6 +162,14 @@ fn pick(list: impl BufRead, query: &str, max: usize) -> Vec<Hit> {
     }
     found.into_iter().map(|f| f.1).collect()
 }
+/// The best of what another program has found, and nothing that nobody looks for.
+pub(crate) fn best(found: Vec<Hit>, query: &str, max: usize) -> Vec<Hit> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let whole = words.join(" ");
+    let mut v: Vec<(u8, Hit)> = found.into_iter().filter(|h| !of_no_use(h)).map(|h| (rank(&h.name.to_lowercase(), &whole, &words), h)).collect();
+    v.sort_by_key(|(r, h)| (*r, h.name.chars().count()));
+    v.into_iter().take(max).map(|f| f.1).collect()
+}
 /// The same question as `search`, answered from the file of names. Empty until there is one.
 pub fn quick(query: &str, max: usize) -> Vec<Hit> {
     warm();
@@ -185,6 +193,9 @@ pub fn elsewhere(query: &str, max: usize) -> Vec<Hit> {
 /// What programs keep for themselves, and shortcuts to apps, which are found as apps.
 const OF_NO_USE: [&str; 2] = [r"\AppData\", r"\Start Menu\"];
 
+fn of_no_use(h: &Hit) -> bool {
+    junk(&h.name) || h.path.contains(r"\target\") || OF_NO_USE.iter().any(|p| h.path.contains(p))
+}
 fn home() -> Option<String> {
     std::env::var("USERPROFILE").ok().filter(|h| !h.is_empty())
 }
@@ -206,7 +217,7 @@ fn find(dir: &str, filter: &str, max: usize) -> Result<Vec<Hit>> {
     Ok(items
         .into_iter()
         .filter_map(|i| Some(Hit { name: i.Name().ok()?.to_string(), path: i.Path().ok()?.to_string(), folder: i.IsOfType(StorageItemTypes::Folder).unwrap_or(false) }))
-        .filter(|h| !junk(&h.name) && !h.path.contains(r"\target\") && !h.path.is_empty() && !OF_NO_USE.iter().any(|p| h.path.contains(p)))
+        .filter(|h| !h.path.is_empty() && !of_no_use(h))
         .collect())
 }
 

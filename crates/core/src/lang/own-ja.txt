@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = {} の利用規約
 Use the built-in ones = 内蔵のものを使う
 File manager = ファイル マネージャー
-Built-in = 内蔵
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Ctrl+Alt+Del でも開くには、{} の設定で同じ項目をオンにしてください。
 Not now = 今はしない
 Update {} and try again = {} を更新してからもう一度お試しください

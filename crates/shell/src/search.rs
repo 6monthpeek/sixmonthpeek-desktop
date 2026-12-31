@@ -184,13 +184,21 @@ fn players(st: &State, q: &str) -> Vec<Hit> {
         let app = st.player_name(&p.app);
         let song = now.filter(|_| first).map(|t| if t.artist.is_empty() { t.title.clone() } else { format!("{} – {}", t.title, t.artist) });
         for (can, word, glyph, button) in [
+            // "Pause" was typed for the one that now can play, and the other way round.
             (p.can_play_pause && p.playing, "Pause", g::PAUSE, Button::Pause),
             (p.can_play_pause && !p.playing, "Play", g::PLAY, Button::Play),
             (p.can_next, "Next", g::NEXT, Button::Next),
             (p.can_prev, "Previous", g::PREV, Button::Previous),
         ] {
             let title = format!("{}: {}", tr(word), song.as_ref().unwrap_or(&app));
-            let score = [tr(word), word].iter().flat_map(|w| [search::score(q, w), search::score(q, &format!("{w} {app}"))]).flatten().max();
+            let turned = match button {
+                _ if st.pressed != Some(p.key) => None,
+                Button::Pause => Some("Play"),
+                Button::Play => Some("Pause"),
+                _ => None,
+            };
+            let app = if turned.is_some() && !p.playing { format!("{app} · {}", tr("Paused")) } else { app.clone() };
+            let score = [tr(word), word].into_iter().chain(turned.into_iter().flat_map(|w| [tr(w), w])).collect::<Vec<_>>().iter().flat_map(|w| [search::score(q, w), search::score(q, &format!("{w} {app}"))]).flatten().max();
             if let Some(s) = score.filter(|_| can) {
                 v.push(hit(&title, &app, IconRef::Glyph(glyph), tr("Music"), Act::Media(Cmd::Preview(p.key, button)), s + if first { 60 } else { 45 }));
             }
@@ -236,6 +244,11 @@ mod tests {
         st.track = Some(smooth_platform::media::Track { app: "Spotify".into(), title: "Song".into(), artist: "Band".into(), cover: None, playing: true, position: 0.0, duration: 0.0, at: std::time::Instant::now(), can_next: true, can_prev: true, can_seek: false, sources: 3 });
         assert_eq!(asked(&st, "pause")[0], (2, Button::Pause), "the one in the pill comes first");
         assert_eq!(results(&st, "pause")[0].title, "Pause: Song – Band");
+        // Paused from here, its line stays and lets it play again.
+        (st.players[1].playing, st.pressed) = (false, Some(2));
+        let first = results(&st, "pause").remove(0);
+        assert!(matches!(first.act, Act::Media(Cmd::Preview(2, Button::Play))), "{}", first.title);
+        assert_eq!((first.title.as_str(), first.sub.as_str()), ("Play: Song – Band", "Spotify · Paused"));
     }
     #[test]
     fn the_obvious_answer_comes_first() {

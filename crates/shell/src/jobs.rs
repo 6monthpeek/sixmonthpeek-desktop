@@ -19,8 +19,15 @@ use windows::Win32::Foundation::{LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 /// Everything that arrives from other threads.
+/// Where a dropped program is pinned.
+pub enum PinTo {
+    Start,
+    Bar(Option<String>),
+}
 pub enum Msg {
     Key(os::keys::Key),
+    /// Programs that were dropped, and where: in Start, or on the bar before this app. And the files that turned out to be none.
+    Pinned(Vec<smooth_core::tasks::Shortcut>, PinTo, Vec<String>),
     Gesture(smooth_core::gesture::Gesture),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),
@@ -84,6 +91,9 @@ pub enum Msg {
     /// Windows shows another picture than before.
     OtherWallpaper,
     ChosenIcon(String, String),
+    ChosenTasks(String),
+    /// An app that Windows would not start, and what it says about that.
+    Refused(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
 }
@@ -349,7 +359,8 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+/// `everything`: ask that program first, and the index of Windows only if it does not run.
+pub fn files(link: &Link, query: String, everything: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -358,6 +369,12 @@ pub fn files(link: &Link, query: String) {
         let current = || QUERY.load(SeqCst) == turn;
         if let Some(path) = os::files::typed_path(&query) {
             let hits = os::files::at(&path, MAX);
+            if current() {
+                link.send(Msg::Files(query, hits));
+            }
+            return;
+        }
+        if let Some(hits) = everything.then(|| os::everything::search(&query, MAX)).flatten() {
             if current() {
                 link.send(Msg::Files(query, hits));
             }
@@ -477,8 +494,16 @@ pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i
 pub fn choose_icon(link: &Link, id: String) {
     let link = link.clone();
     thread("icon", move || {
-        if let Some(p) = crate::pick::file() {
+        if let Some(p) = crate::pick::picture() {
             link.send(Msg::ChosenIcon(id, p));
+        }
+    });
+}
+pub fn choose_tasks(link: &Link) {
+    let link = link.clone();
+    thread("tasks", move || {
+        if let Some(p) = crate::pick::program() {
+            link.send(Msg::ChosenTasks(p));
         }
     });
 }

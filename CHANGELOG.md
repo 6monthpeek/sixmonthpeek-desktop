@@ -15,17 +15,50 @@
 - Only the state of a session is told, never a question, an answer or a command. It stays on this computer and is not written down.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.
 
-What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to the version this one started from. It was not released there yet.
+What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.11, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
+
+## 1.0.11
+
+- The panels of memory, processor, disk, network and weather open out of what you clicked and go back into it. In Permanent mode they used to be there at once.
+- The small pictures of the windows of an app appear and go a little more gently.
+- Scroll with a finger: Start, the settings and every other list of the bar and its panels move under it and run on for a moment (#63).
+- The timer in the pill has a button to end it, beside the one that pauses it (#65).
+- Volume of each app: scroll over an app on the bar to change only its own, and Ctrl + click mutes it (Settings, Bar). Off until you choose it (#38, by PSYRJT).
+- Another task manager can open instead of the built-in one, wherever it is asked for: Ctrl+Shift+Esc, Ctrl+Alt+Del and the menus, in Permanent mode too (Settings, General). If it is gone, the built-in one opens (#66, by PSYRJT).
+- Pausing music from quick search: the same line then says that it is paused, and plays it again (#69).
+- An app that does not open says why. Before that a second way to start it is tried (#68).
+- The program is a third smaller.
+
+## 1.0.10
+
+- Two folders side by side in one window of the explorer: drag a tab onto the left or the right half of the folder and let go. Each side has tabs, an address and a view of its own, the line between them can be moved, and tabs and files go from one side to the other. Close the last tab of a side and the other one has the window to itself again (#59).
+- Windows of the explorer open with the animation of Windows. They used to be there at once (#59).
+- Drag an app from Start or from what quick search found to the desktop or into a folder: that makes a shortcut to it, right where you let go. The app stays in Start (#62).
+- The keyboard layout beside the clock, such as ENG or POL. It follows the window you type in, and a click switches to the next one (Settings, Bar). Off until you choose it (#61).
+- Files can be found with Everything, if that program runs: it knows every disk (Settings, Search). Off until you choose it (#54).
+- Win+Space switches the keyboard layout in Permanent mode too.
+- Text in panels is sharp and stands still from the moment it appears. It used to be a little blurred, and to tremble, until the panel had stopped growing.
+- Network in the bar: download and upload one above the other, and beside them a graph with a line for each.
+- "Show the pill only during media playback" (Settings, Bar): it goes when the music stops, the other islands close the gap, and it comes back to its place. Off until you choose it (#64, by AugustoOM).
+- "Use the same style for date and time" (Settings, General): the date is as bold and as bright as the time. Off until you choose it (#64, by AugustoOM).
+- Panels have their colour from the first moment on. In Permanent mode it used to change shortly after they had opened, most of all along the edges.
+- With the genie effect, a program that opens is hidden the moment its window is there, however busy the computer is, and sets out sooner. That holds for programs that move or enlarge their window right after it opens, too. The corners of a window that flies are as round as those of the window itself, and the shadow of the one beneath changes once and softly.
 
 ## 1.0.9
 
+- Typing in a Smooth Explorer folder can filter it again, as before 1.0.6: Settings > General > "Typing in a folder". It jumps to the name if you change nothing (#60).
 - Windows go to their own button on the bar and come back out of it, wherever the bar stands: at the top, the left and the right as well. It works for the animation of Windows and for the genie effect (#52).
-- The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more, and the shadow of a window waits until the window has arrived. With it on, windows also come out of the bar when they are opened (#51, #52).
+- The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more, and the shadow of a window waits until the window has arrived. It starts at once and without a gap when a window is minimised, also when the computer has a lot to do, has no lines between its parts, and the shadow of an upright bar is not there twice while a window flies. A window that is called back on its way turns round where it is. With it on, windows also come out of the bar when they are opened, and are not seen before that (#51, #52).
 - The corners of islands, panels and menus are perfectly round. Windows cuts them a little unevenly, which showed as small steps. The edge of a panel follows what is behind it at once: next to a video or a page that moves it turned into a row of dots, darker or lighter than the rest.
 - The shadow under the islands can be switched on and off, and its strength, size and distance chosen (Settings, Appearance): the usual one is in the middle of each slider. It looks the same on every screen, whatever its scale, and one button brings the usual one back.
 - "Restore default settings" (Settings, General) puts everything back to how it was at first. Pinned apps, folders, your name, places and accounts stay.
-- Your own keys for quick search, settings and what you copied (Settings, Shortcuts) (#51).
+- Your own keys for quick search, settings, what you copied and a screenshot (Settings, Shortcuts) (#51).
 - Type pause, play, next or previous into quick search to control the music; with several players there is a line for each (#53).
+- Drag the icons of the tray into the order you like, on the bar and in the list of quick settings (#55).
+- Drop a program, a shortcut or a Steam game from the desktop or a folder on the bar to pin it there, right where you let go. Dropped on the Start button or in Start, which opens when you wait on its button, it is pinned in Start (#56).
+- "Start opens" (Settings, Bar): from the pill, as before, or from its own button (#57).
+- A picture or a video that is opened in the explorer lets its program go on to the files beside it, in the order they are sorted (#58).
+- "Highlight icons while pointing" (Settings, Bar) lights up the app under the pointer. Off until you choose it.
 - Each screen can have islands of its own (Settings, Bar). Off until you choose it (#18).
 - The windows of an app show when you point at it on the bar, and pointing at one of them shows the whole window above all others until you leave it. Both can be switched off (Settings, Bar) (#31).
 - Several players: scroll over the pill for the next one, and pin the one that comes first (Settings, Home panel). Off until you choose it (#16).
@@ -37,7 +70,11 @@ What follows are the changes of [Smooth Desktop](https://github.com/laroping/smo
 - Lighter at rest and at the start: the bar wakes up a third as often while nothing happens, and an open processor or memory panel needs about a third of what it did.
 - A program that was updated shows its new icon at once. The old one could stay for a week.
 - A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
+- In Permanent mode the islands show live what is behind them. Before, all of them turned to a paler picture of the wallpaper as soon as a window was behind one. Now each looks for itself, at once and not up to two seconds later.
+- A panel that grows out of an island, or goes back into it, has a clean edge all the way.
 - The light under the pointer stays inside its button in the settings, also while you hold it.
+- A panel keeps its blur until it has closed. Before, it could turn bright for a moment over something white, mostly the quick search.
+- No slightly darker box around an open panel any more.
 
 ## 1.0.8
 

@@ -162,6 +162,8 @@ pub struct General {
     /// Folders and Win+E open the file manager in here.
     #[serde(alias = "own_apps")]
     pub own_files: bool,
+    /// Typing in a folder of our file manager filters it. Otherwise it jumps to a name, as in Windows.
+    pub typing_filters: bool,
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
@@ -169,6 +171,8 @@ pub struct General {
     pub tasks_in: TasksIn,
     /// Whoever has neither has been asked whether to install them.
     pub guests_offered: bool,
+    /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
+    pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
     pub own_desktop: bool,
     /// Alt+Space opens the quick search.
@@ -178,8 +182,11 @@ pub struct General {
     pub find_chord: u16,
     pub settings_chord: u16,
     pub clips_chord: u16,
+    /// Besides Win+Shift+S.
+    pub snip_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
+    pub uniform_clock_style: bool,
     pub clock_format: String,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
@@ -278,6 +285,8 @@ pub struct Bar {
     /// Pointing at an app shows its windows, and pointing at one of those shows it as it is.
     pub previews: bool,
     pub peek: bool,
+    /// The wheel over an app on the bar changes the volume of that app, and Ctrl+click mutes it.
+    pub app_volume: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands. See `floats`.
@@ -288,6 +297,8 @@ pub struct Bar {
     pub locked_at: BTreeMap<String, f32>,
     /// The pill is no taller than the other islands.
     pub same_height: bool,
+    /// Keep the pill's place in the saved order, but only show it during media playback.
+    pub pill_only_playing: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -296,9 +307,13 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    /// An app lights up under the pointer, as everything else does.
+    pub app_glow: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
+    /// The keyboard layout stands beside the clock.
+    pub layout: bool,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -308,6 +323,8 @@ pub struct Bar {
     pub icons: BTreeMap<String, String>,
     /// Start is at the end of the apps that is away from the pill, out of which it opens. See `start_left`.
     pub start_far: bool,
+    /// Start opens out of its own button, and not out of the pill.
+    pub start_at_button: bool,
     /// How it was said until 1.0.5, before Start went along with the pill.
     #[serde(skip_serializing)]
     start_on_left: Option<bool>,
@@ -318,6 +335,17 @@ pub struct Bar {
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
+    /// The icons somebody has dragged, and those that were beside them, from left to right. All others come after them.
+    pub tray_order: Vec<String>,
+}
+
+/// Bring `key` to the place of `other`, which makes room. Icons that are not there at the moment keep theirs.
+pub fn move_key(order: &mut Vec<String>, key: &str, other: &str) {
+    let at = |o: &[String], k: &str| o.iter().position(|x| x == k);
+    if let (Some(from), Some(to)) = (at(order, key), at(order, other)) {
+        let k = order.remove(from);
+        order.insert(to, k);
+    }
 }
 
 impl Bar {
@@ -376,6 +404,8 @@ pub struct WeatherCfg {
 pub struct SearchCfg {
     pub engine: Engine,
     pub files: bool,
+    /// Ask Everything for them, where it runs.
+    pub everything: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
@@ -430,19 +460,23 @@ impl Default for General {
             clips_key: true,
             touchpad_gestures: None,
             own_files: true,
+            typing_filters: false,
             smooth_snip: None,
             own_tasks: true,
             files_in: FilesIn::FilePilot,
             tasks_in: TasksIn::Rustwtm,
             guests_offered: false,
+            tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
             settings_key: 0,
             find_chord: 0,
             settings_chord: 0,
             clips_chord: 0,
+            snip_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
+            uniform_clock_style: false,
             clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
@@ -536,9 +570,11 @@ impl Default for Bar {
             without: BTreeMap::new(),
             previews: true,
             peek: true,
+            app_volume: false,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
+            pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
@@ -547,19 +583,23 @@ impl Default for Bar {
             edge_gap: 8,
             icon_size: 26.0,
             magnify: true,
+            app_glow: false,
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
+            layout: false,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
             start_far: false,
+            start_at_button: false,
             start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            tray_order: vec![],
             all_tray_icons: false,
         }
     }
@@ -576,7 +616,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -678,7 +718,8 @@ impl Config {
         let was = std::mem::take(self);
         let (g, b) = (&mut self.general, &mut self.bar);
         (g.language, g.name, g.welcomed, g.guests_offered) = (was.general.language, was.general.name, was.general.welcomed, was.general.guests_offered);
-        (b.pins, b.hidden_apps, b.icons, b.tray_pins) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons, was.bar.tray_pins);
+        (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
+        (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
         (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
@@ -749,10 +790,20 @@ mod tests {
     fn taskbar_clock_defaults_and_round_trip() {
         let mut c = Config::parse("[general]\nclock = 'h12'");
         assert!(!c.general.show_seconds && c.general.clock_format.is_empty());
+        assert!(!c.general.uniform_clock_style);
+        c.general.uniform_clock_style = true;
         c.general.show_seconds = true;
         c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert_eq!(saved.general, c.general);
+    }
+    #[test]
+    fn pill_visibility_defaults_to_always_and_remembers_the_choice() {
+        let mut c = Config::parse("[bar]\nlocked = true");
+        assert!(!c.bar.pill_only_playing);
+        c.bar.pill_only_playing = true;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!(saved.bar, c.bar);
     }
     #[test]
     fn music_in_the_pill_keeps_the_old_default_and_remembers_the_choice() {
@@ -801,6 +852,24 @@ mod tests {
         let changed = Config::parse("[bar]\nedge_gap = 24\nwork_area_gap = 0");
         assert_eq!((changed.bar.edge_gap, changed.bar.work_area_gap), (24, 0));
         assert_eq!(Config::parse("[bar]\nedge_gap = 240").bar.edge_gap, Bar::GAP_MAX);
+    }
+
+    #[test]
+    fn a_dragged_icon_takes_the_place_of_another() {
+        let of = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let mut o = of("a gone b c");
+        move_key(&mut o, "a", "b");
+        assert_eq!(o, of("gone b a c"));
+        move_key(&mut o, "c", "b");
+        assert_eq!(o, of("gone c b a"));
+        move_key(&mut o, "c", "nobody");
+        assert_eq!(o, of("gone c b a"));
+        // It is one's own arrangement, so it stays when the settings are put back.
+        let mut c = Config::default();
+        (c.bar.tray_order, c.bar.app_glow) = (o.clone(), true);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.restore();
+        assert!(c.bar.tray_order == o && !c.bar.app_glow);
     }
 
     #[test]

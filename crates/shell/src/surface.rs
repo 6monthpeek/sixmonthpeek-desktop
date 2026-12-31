@@ -368,6 +368,8 @@ pub struct Page {
     above: ContainerVisual,
     chrome: Layer,
     size: Rect,
+    /// It stands where the glass will be, and does not come along with that.
+    fixed: bool,
     body: Option<Body>,
     hover: Option<Frame>,
     ring: Option<Frame>,
@@ -400,6 +402,7 @@ impl Page {
             above,
             chrome,
             size: Rect::default(),
+            fixed: false,
             body: None,
             hover: None,
             ring: None,
@@ -431,6 +434,10 @@ impl Page {
         Ok(())
     }
 
+    /// Stay at the place where it will be, or go along with the glass.
+    fn hold(&self, glass: &Glass, p: Rect) -> Result<()> {
+        [&self.root, &self.above].iter().try_for_each(|v| if self.fixed { glass.fix(v, p) } else { glass.pin(v, p.w, p.h) })
+    }
     /// `at`: the glass' target in units of the interface. `swap`: another list under the same
     /// chrome, so the list cross-fades and starts at its top, however alike the two lists are.
     fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect, swap: bool) -> Result<()> {
@@ -439,8 +446,7 @@ impl Page {
         let resized = (p.w, p.h) != (self.size.w, self.size.h);
         if resized {
             self.size = p;
-            glass.pin(&self.root, p.w, p.h)?;
-            glass.pin(&self.above, p.w, p.h)?;
+            self.hold(glass, p)?;
             // These are as large as the page.
             for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
                 self.drop_part(&f.visual);
@@ -689,6 +695,22 @@ impl Page {
         Ok(())
     }
 
+    /// The same anywhere on the page, above all others.
+    pub fn carry_to(&self, key: &str, (x, y): (f32, f32), k: f32) -> Result<()> {
+        if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
+            glide(&l.0, ((x - s.r.w / 2.0) * k).round(), ((y - s.r.h / 2.0) * k).round(), None)?;
+        }
+        Ok(())
+    }
+    pub fn lift(&self, key: &str) -> Result<()> {
+        if let Some(l) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) {
+            let kids = self.above.Children()?;
+            kids.Remove(&l.0)?;
+            kids.InsertAtTop(&l.0)?;
+        }
+        Ok(())
+    }
+
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
@@ -920,6 +942,15 @@ impl Page {
         }
     }
 
+    /// The same with a finger on it: at once, as the finger does the moving.
+    pub fn drag(&mut self, cx: &Cx, w: &What, by: f32) -> Result<()> {
+        self.body.as_mut().map_or(Ok(()), |b| b.go(cx, w, b.scroll + by, None))
+    }
+    /// The list on it, if there is more of it than can be seen.
+    pub fn list(&self) -> Option<Rect> {
+        self.body.as_ref().filter(|b| b.limit() > 0.0).map(|b| b.area)
+    }
+
     fn leave(&self, time: Duration) -> Result<()> {
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         fade(&self.above, None, 0.0, time, Duration::ZERO)
@@ -947,6 +978,10 @@ pub struct Surface {
     key: views::Key,
     /// The list under the chrome changed since anyone asked: places have new numbers.
     pub swapped: bool,
+    /// An island on its way to a panel, or back.
+    pub turning: bool,
+    /// It has come out of what was clicked, and showed a picture on its way. See `grow`.
+    pub grown: bool,
     /// The numbers it shows, to tell whether there is anything to paint.
     figures: Option<(String, i32)>,
     pub glass: Glass,
@@ -972,10 +1007,15 @@ impl Surface {
             glass.panel_shadow(false);
         }
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, turning: false, grown: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
+    }
+    /// The way of what is on the glass, for pictures that are drawn by another part of Windows.
+    pub fn path(&self, now: Instant) -> smooth_compose::Path {
+        let p = self.glass.path(now);
+        if self.page.fixed { smooth_compose::Path { steps: vec![], ..p } } else { p }
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
         Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r) * cx.scale }
@@ -997,8 +1037,30 @@ impl Surface {
         }
         Ok(())
     }
+    /// Open out of what was clicked, over the blur of Windows: like an island that becomes a panel. The glass has all its colour
+    /// from the start, and what is on it appears where it belongs.
+    pub fn grow(&mut self, cx: &Cx, from: Option<Shape>, time: Duration) -> Result<()> {
+        let to = self.glass.target();
+        self.page.fixed = true;
+        self.page.hold(&self.glass, self.page.size)?;
+        self.glass.live_in(to.rect.center_point(), time)?;
+        if let Some(from) = from.filter(|_| !cx.motion.reduced) {
+            self.glass.move_to(from, None)?;
+            self.glass.move_to(to, cx.motion.panel().map(|s| Spring::new(s.omega * 1.45, 0.86)))?;
+            (self.turning, self.grown) = (true, true);
+        }
+        Ok(())
+    }
     /// Go back into it. When Start itself leaves, there is none any more.
-    pub fn fold(&self, motion: Motion, icon: Option<Shape>) -> Result<()> {
+    pub fn fold(&mut self, motion: Motion, icon: Option<Shape>) -> Result<()> {
+        if self.grown && icon.is_some() && !motion.reduced {
+            // Back to the picture: the blur of Windows would not keep up.
+            self.turning = true;
+            self.glass.native_underlay(false);
+            self.page.leave(motion.content_out())?;
+            self.glass.move_to(icon.unwrap_or(self.glass.target()), motion.retreat().map(|s| Spring::new(s.omega * 1.4, s.zeta)))?;
+            return self.glass.fade_out(motion.popover().mul_f32(0.65), motion.popover().mul_f32(0.65));
+        }
         if let Some(to) = icon.filter(|_| !motion.reduced) {
             self.page.leave(motion.content_out())?;
             self.glass.move_to(to, motion.retreat())?;
@@ -1019,6 +1081,12 @@ impl Surface {
         let figures = if let What::Island(i) = what { views::bar::figures(cx.st, *i) } else { None };
         let same = figures.is_some() && figures == self.figures;
         self.figures = figures;
+        if self.page.fixed && r != self.rect && change != views::Change::Page {
+            // It has arrived and goes on to another place: from now on what is on it goes along.
+            self.page.fixed = !self.glass.settled(Instant::now());
+            let now = if self.page.fixed { px(r, cx.scale) } else { self.page.size };
+            self.page.hold(&self.glass, Rect { w: self.page.size.w, h: self.page.size.h, ..now })?;
+        }
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
             // The chrome is painted again where it stands; only the list cross-fades.
@@ -1029,25 +1097,22 @@ impl Surface {
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
             let mut next = Page::new(cx, &self.glass)?;
+            next.fixed = !matches!(what, What::Island(_));
             // The selection frame crosses over from the old page.
             if let Some(at) = ring {
                 let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.st.pal.accent)?;
                 f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
                 next.root.Children()?.InsertAtTop(&f.visual)?;
                 next.size = px(r, cx.scale);
-                self.glass.pin(&next.root, next.size.w, next.size.h)?;
-                self.glass.pin(&next.above, next.size.w, next.size.h)?;
+                next.hold(&self.glass, next.size)?;
                 next.ring = Some(f);
             }
             next.paint(cx, &self.glass, what, r, false)?;
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
             if !into.is_zero() {
-                let (ax, ay) = self.glass.anchor();
+                // The glass opens over it. It has its own size from the start: text that is scaled is not sharp.
                 for v in [&next.root, &next.above] {
                     fade(v, Some(0.0), 1.0, into, Duration::ZERO)?;
-                    // It opens up together with the glass.
-                    v.SetCenterPoint(Vector3 { X: next.size.w * ax, Y: next.size.h * ay, Z: 0.0 })?;
-                    zoom(v, Some(0.95), 1.0, into * 3)?;
                 }
             }
             let was = std::mem::replace(&mut self.page, next);

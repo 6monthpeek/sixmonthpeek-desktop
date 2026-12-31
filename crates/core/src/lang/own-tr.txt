@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = {} kullanım koşulları
 Use the built-in ones = Yerleşik olanları kullan
 File manager = Dosya yöneticisi
-Built-in = Yerleşik
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Ctrl+Alt+Del için aynısını {} ayarlarından da açın.
 Not now = Şimdi değil
 Update {} and try again = {} uygulamasını güncelleyip yeniden deneyin

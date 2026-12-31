@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = Termos de uso do {}
 Use the built-in ones = Usar os integrados
 File manager = Gerenciador de arquivos
-Built-in = Integrado
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Para Ctrl+Alt+Del, ative o mesmo nas configurações do {}.
 Not now = Agora não
 Update {} and try again = Atualize o {} e tente novamente

@@ -44,7 +44,7 @@ pub struct GlassStyle {
     pub frame: Option<CompositionBrush>,
     /// How far the blur under glass that lies on other glass goes.
     blur: f32,
-    shadows: [Shadow; 5],
+    shadows: [Shadow; 6],
 }
 
 /// The shadow of a piece of glass. Each is made for the corners of what casts it: where the two differ, it gets heavy.
@@ -77,17 +77,19 @@ impl Default for Under {
 }
 /// How far below the glass its shadow hangs, as a share of its reach.
 const DROP: f32 = 0.08;
+/// After those for each `Cast`: the one of an island, with nothing of it under the island.
+const AROUND: usize = 5;
 
 impl GlassStyle {
     pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, under: Under) -> Result<GlassStyle> {
         // Everything is measured in units times the scale of the screen, so it looks the same on every one.
-        let nine = |reach: f32, corner: f32, strength: f32, under: Under| -> Result<Shadow> {
+        let nine = |reach: f32, corner: f32, strength: f32, under: Under, around: bool| -> Result<Shadow> {
             let usual = (reach * DROP * scale).round();
             let (reach, corner) = ((reach * under.size * scale).round(), (corner * crate::painter::corners() * scale).round());
             let drop = (usual * under.drop).round();
             let inset = reach + corner;
             let n = (inset * 2.0) as u32 + 2;
-            let px = shadow_pixels(n, reach, corner, strength, usual, under);
+            let px = shadow_pixels(n, reach, corner, strength, usual, under, around);
             let layer = gfx.layer()?;
             layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
             layer.stretch()?;
@@ -95,11 +97,12 @@ impl GlassStyle {
         };
         // In the order of `Cast`.
         let shadows = [
-            nine(26.0, 27.0, strength, Under::default())?,
-            nine(16.0, 18.0, strength * 0.9, Under::default())?,
-            nine(8.0, 11.0, strength * 0.7, Under::default())?,
-            nine(26.0, 26.0, strength * 0.5, Under::default())?,
-            nine(26.0, 27.0, strength, under)?,
+            nine(26.0, 27.0, strength, Under::default(), false)?,
+            nine(16.0, 18.0, strength * 0.9, Under::default(), false)?,
+            nine(8.0, 11.0, strength * 0.7, Under::default(), false)?,
+            nine(26.0, 26.0, strength * 0.5, Under::default(), false)?,
+            nine(26.0, 27.0, strength, under, false)?,
+            nine(26.0, 27.0, strength, under, true)?,
         ];
         let blur = (20.0 * scale).round();
         if let Backdrop::Live = backdrop {
@@ -178,7 +181,7 @@ fn smooth_curve_has_no_inner_ring() {
 }
 
 /// `usual` is how far below the glass it hangs unless something else was chosen.
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, usual: f32, under: Under) -> Vec<u8> {
+fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, usual: f32, under: Under, around: bool) -> Vec<u8> {
     let drop = (usual * under.drop).round();
     // One that hangs lower is seen further in, and gets darker up to there: an even plate with an edge would show otherwise.
     let deep = (drop - usual).max(0.0);
@@ -191,7 +194,8 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, usual: f32, und
         for x in 0..n {
             let (px, py) = ((x as f32 + 0.5 - half).abs(), (y as f32 + 0.5 - half).abs());
             let (qx, qy) = (px - edge + corner, py - edge + corner);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
+            let far = |qx: f32, qy: f32| qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
+            let d = far(qx, qy);
             // It only ever gets lighter, slower and slower, so there is no place where it is seen to end.
             let soft = (1.0 - ((d + deep) / (reach + deep)).clamp(0.0, 1.0)).powi(3) * 0.44;
             // Less light is missing around a corner than along an edge.
@@ -200,7 +204,12 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, usual: f32, und
             // Nothing in the middle: while the glass fades, it would show through as a dark plate. The
             // shadow hangs a little lower than the glass, and so far in it is still needed.
             let inside = drop + 1.0;
-            let hollow = (d + inside + 1.0).clamp(0.0, 1.0);
+            let hollow = if around {
+                // The glass itself lies that much higher.
+                (far(qx, (y as f32 + 0.5 - half + drop).abs() - edge + corner) + 0.5).clamp(0.0, 1.0)
+            } else {
+                (d + inside + 1.0).clamp(0.0, 1.0)
+            };
             // Stronger is like several on top of each other, which never ends in plain black.
             let a = (1.0 - (1.0 - (soft * round * strength).clamp(0.0, 1.0)).powf(under.strength)) * hollow;
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
@@ -231,6 +240,8 @@ pub struct Glass {
     all: Cell<(f32, f32)>,
     masked: RefCell<Option<(ContainerVisual, SpriteVisual)>>,
     clip: CompositionClip,
+    /// The same on whole pixels, for the content.
+    sharp: CompositionClip,
     mask_radius: Cell<u32>,
     /// What gives each layer of a live glass its corners, see `smooth_layers`.
     edges: RefCell<Vec<CompositionMaskBrush>>,
@@ -239,6 +250,8 @@ pub struct Glass {
     /// Its layers get their corners one by one, see `smooth_layers`.
     layered: Cell<bool>,
     /// Clipped to the shape; its origin is the overlay's origin.
+    /// The layers of the glass, and what is on it.
+    body: ContainerVisual,
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
@@ -250,8 +263,10 @@ pub struct Glass {
     /// Which shadow, and how much larger than usual.
     cast: Cell<(Cast, f32)>,
     /// Those there are, from the style.
-    shadows: RefCell<Option<[Shadow; 5]>>,
+    shadows: RefCell<Option<[Shadow; 6]>>,
     fade_until: Cell<Option<Instant>>,
+    /// How long that takes.
+    gone_in: Cell<Duration>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
     /// Lies over the live backdrop while the glass is calm.
@@ -259,9 +274,13 @@ pub struct Glass {
     calm: Cell<bool>,
     limited_host: Cell<bool>,
     native: Cell<bool>,
+    /// Until when the picture of the wallpaper comes back over the blur beneath it.
+    covering: Cell<Option<Instant>>,
     /// Around open live glass: see `wake`.
     halo: SpriteVisual,
     awake: Cell<bool>,
+    /// What is on it is scaled the other way, see `steady`.
+    steady: Cell<bool>,
     live: Cell<bool>,
     /// Until when it is fading in.
     coming: Cell<Option<Instant>>,
@@ -308,21 +327,24 @@ impl Glass {
         // Keep the content and the blur on the same subpixel boundary.
         body.SetBorderMode(CompositionBorderMode::Soft)?;
         // The clip of Windows 11 has smooth corners, also around the blur; a shape has steps there.
-        let smooth = || -> Result<CompositionClip> {
+        let smooth = |how: &str| -> Result<CompositionClip> {
             let clip = c.CreateRectangleClip()?;
-            clip.StartAnimation(h!("Left"), &expr(h!("g.px - g.w * g.ax"))?)?;
-            clip.StartAnimation(h!("Top"), &expr(h!("g.py - g.h * g.ay"))?)?;
-            clip.StartAnimation(h!("Right"), &expr(h!("g.px - g.w * g.ax + g.w"))?)?;
-            clip.StartAnimation(h!("Bottom"), &expr(h!("g.py - g.h * g.ay + g.h"))?)?;
+            let edge = |e: &str| expr(&HSTRING::from(format!("{how}({e})")));
+            clip.StartAnimation(h!("Left"), &edge("g.px - g.w * g.ax")?)?;
+            clip.StartAnimation(h!("Top"), &edge("g.py - g.h * g.ay")?)?;
+            clip.StartAnimation(h!("Right"), &edge("g.px - g.w * g.ax + g.w")?)?;
+            clip.StartAnimation(h!("Bottom"), &edge("g.py - g.h * g.ay + g.h")?)?;
             for corner in [h!("TopLeftRadius"), h!("TopRightRadius"), h!("BottomLeftRadius"), h!("BottomRightRadius")] {
                 clip.StartAnimation(corner, &radius)?;
             }
             clip.cast()
         };
-        let clip = match smooth() {
+        let clip = match smooth("") {
             Ok(clip) => clip,
             Err(_) => c.CreateGeometricClipWithGeometry(&geo)?.cast()?,
         };
+        // What is on the glass is drawn from where its clip begins: between two pixels all of its text would be blurred.
+        let sharp = smooth("Round").unwrap_or_else(|_| clip.clone());
         body.SetClip(&clip)?;
         let (backdrop, tint) = (c.CreateSpriteVisual()?, c.CreateSpriteVisual()?);
         for v in [&backdrop, &tint] {
@@ -362,11 +384,13 @@ impl Glass {
             line,
             all: Cell::new(overlay),
             clip,
+            sharp,
             masked: RefCell::new(None),
             mask_radius: Cell::new(0),
             edges: Default::default(),
             host: Cell::new(false),
             layered: Cell::new(false),
+            body,
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -377,13 +401,16 @@ impl Glass {
             cast: Cell::new((Cast::Panel, 1.0)),
             shadows: RefCell::new(None),
             fade_until: Cell::new(None),
+            gone_in: Cell::new(Duration::ZERO),
             frost: RefCell::new(None),
             still,
             calm: Cell::new(false),
             limited_host: Cell::new(false),
             native: Cell::new(false),
+            covering: Cell::new(None),
             halo,
             awake: Cell::new(false),
+            steady: Cell::new(false),
             live: Cell::new(false),
             coming: Cell::new(None),
             colours: Cell::new(None),
@@ -463,7 +490,7 @@ impl Glass {
 
     fn smooth_panel(&self, radius: u32) -> Result<()> {
         let c = &self.gfx.compositor;
-        let body = self.content.Parent()?;
+        let body = self.body.clone();
         let size = self.expr(h!("Vector2(Max(g.w, 1), Max(g.h, 1))"))?;
         let surface = c.CreateVisualSurface()?;
         surface.SetSourceVisual(&body)?;
@@ -479,6 +506,10 @@ impl Glass {
         let children = self.root.Children()?;
         children.InsertAbove(&output, &body)?;
         children.Remove(&body)?;
+        // Not in the picture of the glass, which is taken between the pixels while it moves: text would be blurred there.
+        body.Children()?.Remove(&self.content)?;
+        children.InsertAbove(&self.content, &output)?;
+        self.content.SetClip(&self.sharp)?;
         self.masked.replace(Some((body.clone(), output)));
         body.SetClip(None::<&CompositionClip>)?;
         Ok(())
@@ -505,8 +536,8 @@ impl Glass {
                 v.SetBrush(m)?;
             }
             self.edges.replace(edges.into_iter().map(|e| e.1).collect());
-            self.content.Parent()?.SetClip(None::<&CompositionClip>)?;
-            self.content.SetClip(&self.clip)?;
+            self.body.SetClip(None::<&CompositionClip>)?;
+            self.content.SetClip(&self.sharp)?;
             return Ok(());
         }
         self.edges.borrow().iter().try_for_each(|m| m.SetMask(&grid))
@@ -531,11 +562,14 @@ impl Glass {
     fn restore_panel(&self) -> Result<()> {
         if !self.edges.take().is_empty() {
             self.content.SetClip(None::<&CompositionClip>)?;
-            self.content.Parent()?.SetClip(&self.clip)?;
+            self.body.SetClip(&self.clip)?;
         }
         if let Some((body, output)) = self.masked.borrow_mut().take() {
             body.SetClip(&self.clip)?;
             let children = self.root.Children()?;
+            children.Remove(&self.content)?;
+            self.content.SetClip(None::<&CompositionClip>)?;
+            body.Children()?.InsertAtTop(&self.content)?;
             children.InsertAbove(&body, &output)?;
             children.Remove(&output)?;
         }
@@ -677,7 +711,9 @@ impl Glass {
     fn shade(&self) -> Result<()> {
         let (cast, size) = self.cast.get();
         let shadows = self.shadows.borrow();
-        let Some((picture, reach, inset, drop)) = shadows.as_ref().map(|s| &s[cast as usize]) else { return Ok(()) };
+        // Over a blur of its own only the shadow around it, or it would darken that along the edge.
+        let which = if self.native.get() && matches!(cast, Cast::Island) { AROUND } else { cast as usize };
+        let Some((picture, reach, inset, drop)) = shadows.as_ref().map(|s| &s[which]) else { return Ok(()) };
         let shadow = self.gfx.compositor.CreateNineGridBrush()?;
         shadow.SetInsets(*inset)?;
         shadow.SetInsetScales(size)?;
@@ -705,7 +741,7 @@ impl Glass {
         let s = Vector2 { X: w, Y: h };
         self.all.set((w, h));
         self.still.SetSize(s)?;
-        self.content.Parent()?.cast::<Visual>()?.SetSize(s)
+        self.body.SetSize(s)
     }
 
     /// Tie content of size `w`×`h` to the resting point: while the glass grows from its bottom
@@ -715,6 +751,14 @@ impl Glass {
         let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(g.px - {w} * g.ax, g.py - {h} * g.ay, 0)")))?;
         x.SetReferenceParameter(h!("g"), &self.props)?;
         v.StartAnimation(h!("Offset"), &x)
+    }
+
+    /// Put content where it will be when the glass has arrived, and let the glass uncover it there. What moves along with a spring
+    /// lies between the pixels most of the time: its text is blurred, and trembles until all is at rest.
+    pub fn fix(&self, v: &ContainerVisual, to: Rect) -> Result<()> {
+        v.StopAnimation(h!("Offset"))?;
+        v.SetSize(Vector2 { X: to.w, Y: to.h })?;
+        v.SetOffset(Vector3 { X: to.x.round(), Y: to.y.round(), Z: 0.0 })
     }
 
     fn numbers(&self, s: Shape) -> [f32; 5] {
@@ -820,28 +864,70 @@ impl Glass {
     }
 
     pub fn native_underlay(&self, on: bool) {
-        if self.native.replace(on) == on { return; }
+        let back = self.covering.take().is_some();
+        if self.native.replace(on) == on && !(on && back) { return; }
+        let _ = self.shade();
         self.update_mask(self.corner());
         let _ = self.backdrop.StopAnimation(h!("Opacity"));
         let _ = self.backdrop.SetOpacity(if on { 0.0 } else { self.host_alpha() });
+        // Windows would blur for it even though nothing of it is to be seen, and it needs no surrounding that is always repainted.
+        let _ = self.backdrop.SetIsVisible(!on);
+        if self.awake.get() { let _ = self.stir(!on); }
+    }
+
+    /// There is a blur beneath an island now: what it showed instead fades.
+    pub fn uncover(&self, time: Duration) {
+        let back = self.covering.take().is_some();
+        if self.native.replace(true) && !back { return; }
+        // Evenly: a fade that begins fast is seen as a jump.
+        let _ = (|| {
+            let a = self.gfx.compositor.CreateScalarKeyFrameAnimation()?;
+            a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &self.gfx.compositor.CreateLinearEasingFunction()?)?;
+            a.SetDuration(span(time))?;
+            self.backdrop.StartAnimation(h!("Opacity"), &a)
+        })();
+        if !back {
+            self.update_mask(self.corner());
+            let _ = self.shade();
+        }
+    }
+    /// It shows that again. As long as this says so, the blur beneath it is still needed.
+    pub fn covered(&self, now: Instant, time: Duration) -> bool {
+        if !self.native.get() { return false; }
+        // A panel that closes is an island again first.
+        if !self.settled(now) { return true; }
+        let until = self.covering.get().unwrap_or_else(|| {
+            let _ = self.backdrop.SetIsVisible(true);
+            let _ = fade(&self.backdrop, Some(0.0), self.host_alpha(), time, Duration::ZERO);
+            self.covering.set(Some(now + time));
+            now + time
+        });
+        now < until
     }
 
     pub fn live_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
         self.show()?;
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
         if time.is_zero() { return Ok(()); }
-        // Keep the native blur aligned. Move the page and its highlights together.
-        let r = self.target().rect;
-        let pivot = Vector3 {
-            X: from.0.clamp(r.x, r.right()),
-            Y: from.1.clamp(r.y, r.bottom()),
-            Z: 0.0,
-        };
-        let start = 1.0 - (24.0 / r.w.max(r.h).max(1.0)).min(0.09);
-        for layer in [&self.content, &self.above] {
-            layer.SetCenterPoint(pivot)?;
-            fade(layer, Some(0.0), 1.0, time.mul_f32(0.8), Duration::ZERO)?;
-            zoom(layer, Some(start), 1.0, time)?;
+        // The blur beneath it is there at once. What is on the glass appears where it belongs: text that is scaled is not sharp.
+        [&self.content, &self.above].iter().try_for_each(|v| fade(*v, Some(0.0), 1.0, time.mul_f32(0.8), Duration::ZERO))
+    }
+    /// While the glass is scaled around a point, what is on it keeps its size, or its text would be blurred until the end.
+    fn steady(&self, on: bool) -> Result<()> {
+        if self.steady.replace(on) == on && !on {
+            return Ok(());
+        }
+        for v in [&self.content, &self.above] {
+            if !on {
+                SIDES.iter().try_for_each(|n| put(v, n, 1.0))?;
+                continue;
+            }
+            v.SetCenterPoint(self.root.CenterPoint()?)?;
+            for (n, how) in SIDES.iter().zip([h!("1 / g.Scale.X"), h!("1 / g.Scale.Y")]) {
+                let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(how)?;
+                x.SetReferenceParameter(h!("g"), &self.root)?;
+                v.StartAnimation(n, &x)?;
+            }
         }
         Ok(())
     }
@@ -856,6 +942,7 @@ impl Glass {
         self.fade_until.set(None);
         self.root.SetIsVisible(true)?;
         self.dim(None, 1.0, Duration::ZERO, Duration::ZERO)?;
+        self.steady(false)?;
         scale(&self.root, None, 1.0, None, Duration::ZERO)
     }
     pub fn hide(&self) -> Result<()> {
@@ -908,13 +995,17 @@ impl Glass {
         if self.awake.replace(on) == on {
             return Ok(());
         }
+        self.stir(on && !self.native.get())
+    }
+    fn stir(&self, on: bool) -> Result<()> {
         self.halo.SetIsVisible(on)?;
         if !on {
             return self.halo.StopAnimation(h!("Opacity"));
         }
         let c = &self.gfx.compositor;
         let (a, line) = (c.CreateScalarKeyFrameAnimation()?, c.CreateLinearEasingFunction()?);
-        for (t, v) in [(0.0, 0.5), (0.5, 1.0), (1.0, 0.5)] {
+        // Always less than half a step of a colour, or it would be seen as a slightly darker box around the glass.
+        for (t, v) in [(0.0, 0.2), (0.5, 0.4), (1.0, 0.2)] {
             a.InsertKeyFrameWithEasingFunction(t, v, &line)?;
         }
         a.SetDuration(span(Duration::from_secs(1)))?;
@@ -931,8 +1022,18 @@ impl Glass {
             return Ok(());
         }
         let r = self.target().rect;
-        self.root.SetCenterPoint(Vector3 { X: r.cx(), Y: r.cy(), Z: 0.0 })?;
-        scale(&self.root, None, if down { 0.955 } else { 1.0 }, on, Duration::ZERO)
+        let (middle, to) = (Vector3 { X: r.cx(), Y: r.cy(), Z: 0.0 }, if down { 0.955 } else { 1.0 });
+        let own = !(down && self.native.get());
+        if !down || !own {
+            // A blur beneath it does not give way: only what is on the glass.
+            for v in [&self.content, &self.above] {
+                v.SetCenterPoint(middle)?;
+                scale(v, None, to, on, Duration::ZERO)?;
+            }
+        }
+        if !own { return Ok(()); }
+        self.root.SetCenterPoint(middle)?;
+        scale(&self.root, None, to, on, Duration::ZERO)
     }
     /// Rise towards the pointer by `dy` pixels; 0 to lie down again.
     pub fn lift(&self, dy: f32, on: Option<Spring>) -> Result<()> {
@@ -975,6 +1076,7 @@ impl Glass {
             }
             self.tint.StartAnimation(h!("Opacity"), &a)?;
         }
+        self.steady(true)?;
         zoom(&self.root, Some(0.93), 1.0, time + wait)
     }
     /// Fade all of it. A half transparent group is drawn on its own first, and in there live glass does
@@ -1002,10 +1104,33 @@ impl Glass {
         if time.is_zero() || !self.visible() {
             return self.hide();
         }
-        self.visible.set(false);
-        self.fade_until.set(Some(Instant::now() + time));
-        self.dim(None, 0.0, time, Duration::ZERO)?;
+        self.fade_out(time, Duration::ZERO)?;
+        if self.native.get() {
+            // The blur beneath it is a window of its own and keeps its size.
+            return Ok(());
+        }
+        self.steady(true)?;
         zoom(&self.root, None, 0.96, time)
+    }
+    /// Only that it fades, after `wait`: for one that goes back into what it came out of, which is to be seen.
+    pub fn fade_out(&self, time: Duration, wait: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + wait + time));
+        self.gone_in.set(time);
+        self.dim(None, 0.0, time, wait)
+    }
+    /// How much of it is still to be seen on its way out, for the blur beneath it.
+    pub fn strength(&self, now: Instant) -> f32 {
+        match self.fade_until.get() {
+            Some(t) => {
+                let left = t.saturating_duration_since(now).as_secs_f64() / self.gone_in.get().as_secs_f64().max(0.001);
+                1.0 - crate::thumbs::eased(1.0 - left.min(1.0)) as f32
+            }
+            None => 1.0,
+        }
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

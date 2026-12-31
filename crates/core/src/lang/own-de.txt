@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = Nutzungsbedingungen von {}
 Use the built-in ones = Die eingebauten verwenden
 File manager = Dateimanager
-Built-in = Eingebaut
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Für Strg+Alt+Entf dasselbe in den Einstellungen von {} einschalten.
 Not now = Jetzt nicht
 Update {} and try again = {} aktualisieren und erneut versuchen

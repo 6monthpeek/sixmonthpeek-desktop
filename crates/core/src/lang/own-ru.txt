@@ -16,7 +16,6 @@ They come straight from their makers, and open in place of the built-in file man
 Terms of use of {} = Условия использования {}
 Use the built-in ones = Использовать встроенные
 File manager = Файловый менеджер
-Built-in = Встроенный
 For Ctrl+Alt+Del, switch on the same in the settings of {}. = Для Ctrl+Alt+Del включите то же самое в настройках {}.
 Not now = Не сейчас
 Update {} and try again = Обновите {} и повторите попытку
