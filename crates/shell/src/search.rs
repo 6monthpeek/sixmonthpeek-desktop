@@ -247,7 +247,7 @@ mod tests {
         // Paused from here, its line stays and lets it play again.
         (st.players[1].playing, st.pressed) = (false, Some(2));
         let first = results(&st, "pause").remove(0);
-        assert!(matches!(first.act, Act::Media(Cmd::Preview(2, Button::Play))), "{first:?}");
+        assert!(matches!(first.act, Act::Media(Cmd::Preview(2, Button::Play))), "{}", first.title);
         assert_eq!((first.title.as_str(), first.sub.as_str()), ("Play: Song – Band", "Spotify · Paused"));
     }
     #[test]
