@@ -1778,7 +1778,8 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         // Live glass shows the wallpaper while nothing else is behind the bar, so it has to know at once when something is.
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.hide == Hide::Never && c.look.glass == Glass::Live, Relaxed);
+        wins::DRAGS.store(c.bar.hide == Hide::Never && c.look.glass == Glass::Live, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && self.st.general().replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
