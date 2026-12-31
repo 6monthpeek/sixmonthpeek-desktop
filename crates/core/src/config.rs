@@ -555,7 +555,7 @@ impl Default for Bar {
             without: BTreeMap::new(),
             previews: true,
             peek: true,
-            app_volume: false,
+            app_volume: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,

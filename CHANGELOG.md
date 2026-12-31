@@ -6,6 +6,7 @@
 - The panels of memory, processor, disk, network and weather open right above what you clicked and no longer lie over the bar on their way. They are faster, too; with the calm animations they keep the pace they had.
 - Clicked while Start or the controls are open, they open in their right place. They used to stand beside it, because the islands were still pushed apart.
 - Quick search over something in full screen comes alone. The bar used to come along if a small window of another app lay above it.
+- Volume of each app, by scrolling over it on the bar, is on from the start. Where 1.0.11 has already written down that it is off, it stays off (Settings, Bar).
 
 ## 1.0.11
 
