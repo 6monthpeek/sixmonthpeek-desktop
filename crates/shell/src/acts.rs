@@ -602,6 +602,7 @@ impl App {
         let at = |v: f32| (v * s.scale).round() as i32;
         let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
         self.opening_out = Some(crate::goals::Start { place: (place, s.show), until: Instant::now() + Duration::from_secs(12) });
+        crate::goals::expect(Duration::from_secs(12));
         wins::STARTING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     /// A window was opened meanwhile.
@@ -611,6 +612,7 @@ impl App {
         if s.until > Instant::now() && !self.st.wins.iter().any(|w| w.hwnd == h) {
             crate::goals::arrive(h, Some(s.place));
         }
+        crate::goals::expected();
     }
     /// Where every window goes when it is minimised: to its button in the bar of its screen.
     pub(crate) fn tell_goals(&self) {
