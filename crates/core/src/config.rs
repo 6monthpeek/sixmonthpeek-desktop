@@ -197,8 +197,10 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
-    /// The islands stay where they are: the pill in the middle, one that grows moves only those outside of it.
+    /// The islands stay where they are: the pill does not move, and one that grows moves only those outside of it.
     pub locked: bool,
+    /// How far from the middle of the screen the pill stood when they were locked, by the place of the screen.
+    pub locked_at: BTreeMap<String, f32>,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -228,10 +230,6 @@ pub struct Bar {
 }
 
 impl Bar {
-    /// Do panels open beside the bar? On one that is locked they would push the islands around.
-    pub fn floats(&self) -> bool {
-        self.floating_panels || self.locked
-    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -377,6 +375,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             locked: false,
+            locked_at: BTreeMap::new(),
             hide: Hide::Never,
             reserve_space: true,
             work_area_gap: 8,
@@ -570,6 +569,7 @@ mod tests {
         c.bar.pins = Some(vec!["a".into()]);
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         c.bar.floating_panels = true;
+        c.bar.locked_at.insert("-1920,0".into(), 156.5);
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

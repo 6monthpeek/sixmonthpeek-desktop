@@ -437,6 +437,8 @@ pub struct State {
     pub monitor: isize,
     /// The main one of the screens with a bar.
     pub main: isize,
+    /// How far from the middle of its screen the pill of a locked bar stands.
+    pub held: Vec<(isize, f32)>,
     pub autostart: bool,
     pub permanent: Permanent,
     pub own_zip: bool,
@@ -558,6 +560,7 @@ impl State {
             switch: vec![],
             monitor: 0,
             main: 0,
+            held: vec![],
             autostart: false,
             permanent: Permanent::default(),
             own_zip: true,

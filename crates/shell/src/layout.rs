@@ -47,7 +47,10 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
     let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
     let lay = |items: &[Item<Island>]| match items.iter().position(|i| i.kind == Island::Pill).filter(|_| st.cfg.bar.locked) {
-        Some(at) => row_around(items, at, bar::rest(st, sh), ctx.w, GAP, MARGIN),
+        Some(at) => {
+            let off = st.held.iter().find(|h| h.0 == ctx.monitor).map_or(0.0, |h| h.1);
+            row_around(items, at, off, bar::rest(st, sh), ctx.w, GAP, MARGIN)
+        }
         None => row(items, ctx.w, GAP),
     };
     let mut placed = lay(&items);
@@ -152,6 +155,28 @@ mod tests {
             for _ in 1..60 {
                 st.now += 1;
                 assert_eq!(islands(&st, &sh, &mut ctx, None), original, "{format} at {}", st.now);
+            }
+        }
+    }
+    #[test]
+    fn locking_the_islands_moves_none_of_them() {
+        let sh = shared();
+        for w in [1366.0, 1707.0, 1920.0, 2560.0] {
+            let (mut ctx, mut st) = screen(w, 1080.0);
+            for order in [st.cfg.bar.order.clone(), vec![Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Pill, Island::Status]] {
+                st.cfg.bar.order = order;
+                st.cfg.bar.locked = false;
+                let free = islands(&st, &sh, &mut ctx, None);
+                let open = islands(&st, &sh, &mut ctx, Some((Island::Pill, (640.0, 700.0))));
+                let pill = free.iter().find(|p| p.0 == Island::Pill).unwrap().1;
+                st.cfg.bar.locked = true;
+                st.held = vec![(ctx.monitor, pill.cx() - ctx.w / 2.0)];
+                assert_eq!(islands(&st, &sh, &mut ctx, None), free);
+                assert_eq!(islands(&st, &sh, &mut ctx, Some((Island::Pill, (640.0, 700.0)))), open, "panels open as ever");
+                // One island less: the pill stays.
+                st.cfg.bar.order.retain(|i| *i != Island::Disk);
+                let less = islands(&st, &sh, &mut ctx, None);
+                assert_eq!(less.iter().find(|p| p.0 == Island::Pill).unwrap().1, pill);
             }
         }
     }

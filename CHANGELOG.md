@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.8
+
+- Locking the islands no longer moves them: they stay exactly where they are, also after Windows starts again. Start and the other panels open out of the pill as ever, and "Floating panels" is a choice of its own.
+- A panel closes when you go on in another program right after a screenshot. It could stay open over everything.
+- The days in Screen time light up evenly on all sides.
+
 ## 1.0.7
 
 - Fixed: taking a screenshot could end the whole program, and in Permanent mode bring Windows Explorer back. Should the bar ever crash there, it now simply starts again.

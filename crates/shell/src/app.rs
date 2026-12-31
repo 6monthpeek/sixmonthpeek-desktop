@@ -50,6 +50,8 @@ const SETTLES: Duration = Duration::from_millis(130);
 pub enum Tick {
     /// The window in front has been there for a moment.
     Front,
+    /// A screenshot is being taken while something is open.
+    Snipped,
     Minute,
     BarClock,
     /// The brightness in the pill is on its way.
@@ -267,6 +269,8 @@ pub struct App {
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
+    /// What takes a screenshot was in front the last time anyone looked.
+    snipping: bool,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
@@ -394,6 +398,7 @@ impl App {
             bubble: Default::default(),
             sketch: None,
             taking: None,
+            snipping: false,
             reveal: false,
             apps_at: None,
             apps_again: vec![],
@@ -901,11 +906,43 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::Snipped => self.snipped(),
         }
     }
 
     // What the system says.
 
+    /// The keyboard has gone from this window of ours to another program.
+    fn left(&mut self, h: isize) {
+        let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
+        // What is in the middle of the screen is a window of its own, and stays next to the others.
+        if !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(|p| in_the_middle(p) && *p != What::Find) {
+            return self.close(false);
+        }
+        if here(&self.shown.menu) {
+            self.close_menu();
+        }
+        if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
+            // What is typed now goes elsewhere.
+            self.set_field(None);
+        }
+    }
+    /// Is the picture taken? Then either the keyboard is back at what is open, or that closes.
+    fn snipped(&mut self) {
+        let front = wins::foreground();
+        let taking = wins::is_screenshot_tool(front);
+        if self.snipping && !taking {
+            keys::snip_over();
+        }
+        self.snipping = taking;
+        if front == 0 || wins::screenshot_in_progress() {
+            self.after(Tick::Snipped, 80);
+        } else if !self.screens.iter().any(|s| s.input == front) {
+            for h in self.screens.iter().map(|s| s.input).collect::<Vec<_>>() {
+                self.left(h);
+            }
+        }
+    }
     fn event(&mut self, e: Ev) {
         match e {
             Ev::Active(h, on) => {
@@ -918,7 +955,11 @@ impl App {
                     return;
                 }
                 // Leave Start and Settings visible and let the clipping UI take focus.
-                if !on && wins::screenshot_in_progress() { return; }
+                if !on && wins::screenshot_in_progress() {
+                    // Windows says this once. Whoever goes on in another program afterwards has left what is open.
+                    self.after(Tick::Snipped, 80);
+                    return;
+                }
                 // The first click on an icon may bring its program forward; the second one still needs the icon.
                 if !on && self.tray_click.is_some() {
                     return;
@@ -932,19 +973,8 @@ impl App {
                     win::focus(h);
                     return;
                 }
-                // What is in the middle of the screen is a window of its own, and stays next to the others.
-                // Screenshot/snipping overlays take focus transiently so the user can capture Start and menus.
-                let shooting = wins::screenshot_in_progress();
-                if !on && !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(|p| in_the_middle(p) && *p != What::Find) && !shooting {
-                    self.close(false);
-                } else if !on && !shooting {
-                    if here(&self.shown.menu) {
-                        self.close_menu();
-                    }
-                    if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
-                        // What is typed now goes elsewhere.
-                        self.set_field(None);
-                    }
+                if !on {
+                    self.left(h);
                 }
             }
             Ev::Shell(code, h) => self.shell(code, h),
@@ -1532,6 +1562,7 @@ impl App {
         }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
+        self.hold();
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -1541,6 +1572,11 @@ impl App {
         let _ = self.to.light.send(power::Cmd::Refresh);
         let _ = self.to.power.send(power::Pick::Refresh);
         Ok(())
+    }
+    /// Where the pill of each screen stands on a locked bar.
+    fn hold(&mut self) {
+        let at = &self.st.cfg.bar.locked_at;
+        self.st.held = self.screens.iter().filter_map(|s| Some((s.m.id, *at.get(&s.m.place())?))).collect();
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
@@ -2005,13 +2041,13 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather | What::Quick(_) => Island::Status,
-            What::Start if self.st.cfg.bar.floats() => Island::Apps,
+            What::Start if self.st.cfg.bar.floating_panels => Island::Apps,
             What::Windows(_) => Island::Apps,
             _ => Island::Pill,
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
-            if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
+            if !self.st.cfg.bar.floating_panels || crate::overlay::panel_owner(&what).is_none() {
                 return s.island(island).or_else(|| s.island(Island::Pill));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
@@ -2517,6 +2553,15 @@ impl App {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.st.cfg.repair();
+        if self.st.cfg.bar.locked && !was.bar.locked {
+            // Locked, they stay exactly where they are.
+            for s in &self.screens {
+                if let Some(x) = s.pill() {
+                    self.st.cfg.bar.locked_at.insert(s.m.place(), x);
+                }
+            }
+            self.hold();
+        }
         let now = self.st.cfg.clone();
         if was == now {
             return;
