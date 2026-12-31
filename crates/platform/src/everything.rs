@@ -1,6 +1,7 @@
 //! Finding files with Everything, for those who have it. It has the names of all files in memory, and answers other programs
 //! by messages between windows. Nothing of it comes with us: if it does not run, there is no answer.
 use crate::files::{self, Hit};
+use smooth_core::search::Only;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -69,14 +70,20 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 /// The best `max` answers. `None`: it does not run, or says nothing.
-pub fn search(query: &str, max: usize) -> Option<Vec<Hit>> {
+pub fn search(only: &Only, query: &str, max: usize) -> Option<Vec<Hit>> {
     let to = window()?;
+    let asked = match only {
+        Only::All | Only::Apps => query.to_string(),
+        Only::Files => format!("file: {query}"),
+        Only::Folders => format!("folder: {query}"),
+        Only::Ending(e) => format!("ext:{} {query}", e.rsplit('.').next().unwrap_or(e)),
+    };
     unsafe {
         let class = WNDCLASSW { lpfnWndProc: Some(proc), lpszClassName: w!("SmoothEverything"), ..Default::default() };
         RegisterClassW(&class);
         let me = CreateWindowExW(Default::default(), class.lpszClassName, None, Default::default(), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok()?;
         HEARD.set(None);
-        let mut q = question(me.0 as usize as u32, query);
+        let mut q = question(me.0 as usize as u32, &asked);
         let c = COPYDATASTRUCT { dwData: QUERY, cbData: q.len() as u32, lpData: q.as_mut_ptr() as _ };
         let since = Instant::now();
         let mut taken = 0usize;
@@ -90,7 +97,7 @@ pub fn search(query: &str, max: usize) -> Option<Vec<Hit>> {
         }
         let _ = DestroyWindow(me);
     }
-    HEARD.take().map(|found| files::best(found, query, max))
+    HEARD.take().map(|found| files::best(found, only, query, max))
 }
 
 #[cfg(test)]
@@ -134,7 +141,7 @@ mod tests {
     #[ignore = "asks the Everything of this PC"]
     fn it_answers() {
         let since = Instant::now();
-        println!("runs {} {:?} in {:?}", runs(), search("smooth", 8), since.elapsed());
+        println!("runs {} {:?} in {:?}", runs(), search(&Only::All, "smooth", 8), since.elapsed());
     }
     #[test]
     fn a_question_says_who_asks() {

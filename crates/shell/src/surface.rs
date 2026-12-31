@@ -168,7 +168,9 @@ impl Body {
         let from = (((self.scroll - tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let to = (((self.scroll + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let kids = self.scroller.Children()?;
-        for i in from..=to {
+        // In a list of results those that are kept next to the view must not show the answers from before.
+        let near: Vec<i32> = if again && matches!(w, What::Start | What::Find) { self.strips.keys().copied().filter(|i| *i == from - 1 || *i == to + 1).filter(|i| *i <= last).collect() } else { vec![] };
+        for i in (from..=to).chain(near) {
             if self.strips.contains_key(&i) && !again {
                 continue;
             }
@@ -927,8 +929,9 @@ impl Page {
     }
 
     /// Bring what is selected in the scrolled part into view.
-    pub fn reveal(&mut self, cx: &Cx, w: &What) -> Result<()> {
-        match self.body.as_mut().and_then(|b| Some((b.out.ring?.0, b))) {
+    pub fn reveal(&mut self, cx: &Cx, w: &What, glide: bool) -> Result<()> {
+        match self.body.as_mut().and_then(|b| Some((b.out.chosen.or(b.out.ring.map(|r| r.0))?, b))) {
+            Some((_, b)) if !glide => b.resume(cx, w, 0.0),
             Some((r, b)) => b.show(cx, w, r),
             None => Ok(()),
         }

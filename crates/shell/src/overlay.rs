@@ -50,6 +50,18 @@ fn narrow(s: Shape, part: f32) -> Shape {
     let w = (s.rect.w * part).max(s.radius * 2.0);
     Shape { rect: rect(s.rect.cx() - w / 2.0, s.rect.y, w, s.rect.h), ..s }
 }
+/// Move the islands of the group of the apps along the bar until the apps begin at `at` again, as far as there is room.
+fn keep_still(places: &mut [(Island, Rect)], edge: Edge, screen: (f32, f32), at: f32, with: impl Fn(Island) -> bool) {
+    let ends = |r: Rect| { let s = edge.seat(screen, r); (s.at, s.end()) };
+    let Some(now) = places.iter().find(|p| p.0 == Island::Apps).map(|p| ends(p.1).0) else { return };
+    let (lo, hi) = places.iter().filter(|p| with(p.0)).map(|p| ends(p.1)).fold((f32::MAX, f32::MIN), |a, e| (a.0.min(e.0), a.1.max(e.1)));
+    let (mut low, mut high) = (layout::MARGIN, edge.turn(screen).0 - layout::MARGIN);
+    for (a, b) in places.iter().filter(|p| !with(p.0)).map(|p| ends(p.1)) {
+        if b <= lo { low = low.max(b + layout::GAP) } else { high = high.min(a - layout::GAP) }
+    }
+    let by = (at - now).min((high - hi).max(0.0)).max((low - lo).min(0.0));
+    places.iter_mut().filter(|p| with(p.0)).for_each(|p| p.1 = edge.slide(p.1, ends(p.1).0 + by));
+}
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
     if apart(st, w) || matches!(w, What::Start) && !st.general().replace_taskbar {
@@ -150,6 +162,8 @@ pub struct Shown {
     pub picker: Option<Panel>,
     /// An island under the pointer while it is being dragged, and the pointer's place.
     pub held: Option<(Island, f32)>,
+    /// On this screen the wheel turns an app: it stays under the pointer, however wide the pill gets.
+    pub still: Option<isize>,
     pub cargo: Option<Cargo>,
 }
 
@@ -402,22 +416,29 @@ impl Overlay {
 
     /// Keep maximised windows off the bar.
     pub fn reserve(&mut self, st: &State, on: bool) {
-        if !on {
+        let (deep, gap) = self.kept_free(st);
+        if !on || deep + gap == 0 {
             self.strip = None;
             self.strip_at = None;
             return;
         }
-        let deep = (layout::reserved_depth(st) * self.scale).round() as i32;
-        self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, self.edge, deep);
+        self.strip.get_or_insert_with(|| Strip::new(self.show, win::STRIP)).set(&self.m, self.edge, deep, gap);
         self.strip_at = Some(Instant::now());
+    }
+    /// How much maximised windows leave free at the edge of the bar, and at the others.
+    fn kept_free(&self, st: &State) -> (i32, i32) {
+        let bar = &st.cfg.bar;
+        let px = |v: f32| (v * self.scale).round() as i32;
+        let gap = if bar.gap_around { px(f32::from(bar.work_area_gap)) } else { 0 };
+        (if bar.reserve_space && bar.hide == Hide::Never { px(layout::reserved_depth(st)) } else { gap }, gap)
     }
     /// Re-apply the reserved strip if Explorer dropped it from this screen's work area.
     pub fn check_strip(&mut self, st: &State) {
         if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
-        let deep = (layout::reserved_depth(st) * self.scale).round() as i32;
-        if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, self.edge, deep)) {
+        let (deep, gap) = self.kept_free(st);
+        if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::uncovered(w, &self.m, self.edge, deep, gap)) {
             self.reserve(st, true);
         }
     }
@@ -477,6 +498,11 @@ impl Overlay {
                     }
                     *i == Island::Status || (r.x >= layout::MARGIN && r.right() <= self.ctx.w - layout::MARGIN)
                 });
+            }
+        }
+        if shown.still == Some(self.m.id) && grown.is_none() {
+            if let Some(old) = self.surface(Slot::Bar(Island::Apps)).map(|s| self.seat(s.rect)) {
+                keep_still(&mut places, self.edge, (self.ctx.w, self.ctx.h), old.at, |i| st.cfg.bar.stand(i) == st.cfg.bar.stand(Island::Apps));
             }
         }
         if self.alone && st.cfg.bar.stand(Island::Pill) == Stand::Row {
@@ -1363,6 +1389,24 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_apps_stay_under_the_pointer() {
+        let bar = |pill: f32| {
+            let x = 500.0 - pill / 2.0;
+            vec![(Island::Apps, rect(x - 208.0, 700.0, 200.0, 40.0)), (Island::Pill, rect(x, 700.0, pill, 40.0)), (Island::Status, rect(x + pill + 8.0, 700.0, 100.0, 40.0))]
+        };
+        let still = |mut v: Vec<(Island, Rect)>, w: f32, row: &dyn Fn(Island) -> bool| {
+            keep_still(&mut v, Edge::Bottom, (w, 748.0), bar(100.0)[0].1.x, row);
+            v
+        };
+        let v = still(bar(160.0), 1000.0, &|_| true);
+        assert_eq!(v[0].1, bar(100.0)[0].1);
+        assert!(v.windows(2).all(|p| p[1].1.x - p[0].1.right() == 8.0));
+        // Not over the end of the screen, nor over what stands there.
+        assert_eq!(still(bar(160.0), 700.0, &|_| true)[2].1.right(), 692.0);
+        let end = |mut v: Vec<(Island, Rect)>| { v.push((Island::Tray, rect(700.0, 700.0, 200.0, 40.0))); v };
+        assert_eq!(still(end(bar(160.0)), 1000.0, &|i| i != Island::Tray)[2].1.right(), 692.0);
+    }
     #[test]
     fn floating_panels_leave_their_islands_in_place() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

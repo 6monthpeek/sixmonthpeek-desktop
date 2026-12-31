@@ -358,7 +358,10 @@ pub fn files(link: &Link, query: String, everything: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
-        const MAX: usize = 8;
+        // The list can be scrolled.
+        const MAX: usize = 100;
+        /// So many are enough not to ask the index of Windows while somebody is still typing.
+        const ENOUGH: usize = 8;
         // Something else may be typed in the meantime.
         let current = || QUERY.load(SeqCst) == turn;
         if let Some(path) = os::files::typed_path(&query) {
@@ -368,19 +371,24 @@ pub fn files(link: &Link, query: String, everything: bool) {
             }
             return;
         }
-        if let Some(hits) = everything.then(|| os::everything::search(&query, MAX)).flatten() {
+        let (only, words) = smooth_core::search::only(&query);
+        if only == smooth_core::search::Only::Apps {
+            return;
+        }
+        let words = words.to_string();
+        if let Some(hits) = everything.then(|| os::everything::search(&only, &words, MAX)).flatten() {
             if current() {
                 link.send(Msg::Files(query, hits));
             }
             return;
         }
         // What is in memory first, then what only the index of Windows knows.
-        let mut hits = os::files::quick(&query, MAX);
+        let mut hits = os::files::quick(&only, &words, MAX);
         if !hits.is_empty() && current() {
             link.send(Msg::Files(query.clone(), hits.clone()));
         }
-        if hits.len() < MAX && current() {
-            for h in os::files::search(&query, MAX).unwrap_or_default() {
+        if hits.len() < ENOUGH && current() {
+            for h in os::files::search(&only, &words, MAX).unwrap_or_default() {
                 if hits.len() < MAX && !hits.iter().any(|x| x.path.eq_ignore_ascii_case(&h.path)) {
                     hits.push(h);
                 }
@@ -389,8 +397,11 @@ pub fn files(link: &Link, query: String, everything: bool) {
                 link.send(Msg::Files(query.clone(), hits.clone()));
             }
         }
+        if (ENOUGH..MAX).contains(&hits.len()) {
+            std::thread::sleep(Duration::from_millis(250));
+        }
         if hits.len() < MAX && current() {
-            let more = os::files::elsewhere(&query, MAX - hits.len());
+            let more = os::files::elsewhere(&only, &words, MAX - hits.len());
             if !more.is_empty() && current() {
                 hits.extend(more);
                 link.send(Msg::Files(query, hits));

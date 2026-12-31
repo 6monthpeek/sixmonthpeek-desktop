@@ -62,7 +62,7 @@ pub enum Grab {
 }
 
 /// As long as the pill shows a volume, and a little more.
-const WHEELED: Duration = Duration::from_millis(1800);
+pub const WHEELED: Duration = Duration::from_millis(1800);
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 /// How long an app rests on another one before the folder of the two shows.
@@ -1010,7 +1010,7 @@ impl App {
             let steps = self.turned / 60;
             if steps != 0 {
                 self.turned -= steps * 60;
-                self.volume(steps);
+                self.volume(self.louder(steps));
             }
             return;
         }
@@ -1032,7 +1032,11 @@ impl App {
         }
         self.turned -= steps * 60;
         let Some(exe) = self.app_exe(id, monitor) else { return };
-        let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, steps));
+        let _ = self.to.audio.send(audio::Cmd::SessionStep(exe, self.louder(steps)));
+    }
+    /// What the wheel over the bar means for a volume.
+    fn louder(&self, steps: i32) -> i32 {
+        if self.st.cfg.bar.wheel_reversed { -steps } else { steps }
     }
     /// A list stays under the finger that moves it.
     fn pan(&mut self, h: isize, by: i32, sx: i32, sy: i32) {
@@ -1202,6 +1206,7 @@ impl App {
         match f {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                (self.reveal, self.from_top) = (true, true);
                 self.later(Tick::Files, 40);
                 self.dirty |= topic::SEARCH;
                 self.st.pressed = None;
@@ -1272,16 +1277,17 @@ impl App {
             }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
-            VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+            VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
+                let n = self.st.results.len();
+                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { crate::views::start::ROWS - 1 });
                 if self.panel() == Some(&What::Find) {
-                    self.st.selected = crate::views::find::step(&self.st.results, self.st.selected, k == VK_DOWN);
-                    self.dirty |= topic::SEARCH;
+                    self.st.selected = (0..by).fold(self.st.selected, |at, _| crate::views::find::step(&self.st.results, at, down));
                 } else if n > 0 {
                     // It stops at both ends: a key held down would otherwise jump round and round.
-                    self.st.selected = if k == VK_UP { self.st.selected.saturating_sub(1) } else { (self.st.selected + 1).min(n - 1) };
-                    self.dirty |= topic::SEARCH;
+                    self.st.selected = if down { (self.st.selected + by).min(n - 1) } else { self.st.selected.saturating_sub(by) };
                 }
+                self.reveal = true;
+                self.dirty |= topic::SEARCH;
                 return;
             }
             VK_RETURN if self.focus.is_none() => {
