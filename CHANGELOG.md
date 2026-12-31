@@ -13,6 +13,10 @@
 - What File Pilot cannot show, like the Recycle Bin, This PC and phones, opens in File Explorer.
 - [Hermes Agent](https://hermes-agent.nousresearch.com/docs), Claude Code and Codex tell the bar how they stand, as T3 Code did before: at work, waiting for an answer or a permission, done, or stopped by an error. A click opens the session in Hermes, and brings the terminal of the others to the front. Settings, Notifications, Agents connects each of them with a click and disconnects it again.
 - Only the state of a session is told, never a question, an answer or a command. It stays on this computer and is not written down.
+- A dock: a second row of islands at another edge of the screen, while the bar stays where it is. The apps begin there, and any island can be dragged from one row to the other. Each row hides and keeps its space on its own, panels open at the row they belong to, and neither lies on the other. Off until you choose it (Settings, Layout).
+- A page to arrange the islands in (Settings, Layout): drag them in a small picture of your screen, from the bar to the dock or off the screen. There are three ready-made ways to begin with, every step can be taken back, and all of it goes by keyboard or from the menu of an island, too.
+- A panel with all agents: who waits for you, who is at work and since when, with how many helpers, what stopped them and until when a limit lasts. A click leads to the session or its window. It opens from the pill when more than one of them wants something, from a line in the home panel, and from an island of its own (Settings, Layout or Bar).
+- An island at the end of the bar stays there when you let go of it where it was. It used to join the others in the middle.
 - Quick search opens in the upper part of the screen, as before, or in the middle, and can be smaller or larger (Settings, Start and search).
 - Pointing at the quick settings on the bar says which network it is, what the sound comes out of and how long the battery lasts.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.

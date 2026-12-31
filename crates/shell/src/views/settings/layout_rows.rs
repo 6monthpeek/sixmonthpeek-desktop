@@ -13,6 +13,7 @@ fn sign(i: Island) -> char {
         Island::Tray => g::UP,
         Island::Pill => g::HOME,
         Island::Apps => g::APPS,
+        Island::Agents => g::ROBOT,
         Island::Memory => g::MEMORY,
         Island::Cpu => g::CPU,
         Island::Disk => g::DISK,

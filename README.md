@@ -21,14 +21,14 @@ one place for the tools you already like and the AI agents that work for you.
 - Your agents on the bar: [Hermes Agent](https://hermes-agent.nousresearch.com/docs), Claude Code and Codex, beside T3 Code. The pill says who is at work, who waits for you and who is done,
   and a click leads to the session or its window. *Settings, Notifications, Agents* connects them, with one click each. That adds a small plugin, which tells only how a session stands and
   never what it is about, and nothing of it leaves the computer.
+- A panel with all of them: who waits, who works and since when, with how many helpers, what stopped them and when a limit ends. It opens from the pill, the home panel, or an island of its own.
+- A dock: a second row of islands at another edge, while the bar stays where it is. Each hides and keeps its space on its own. Off until you want it.
+- A page where you arrange both by dragging, on a picture of your screen (*Settings, Layout*), with ready-made ways to begin with and every step to be taken back.
 
 ## Planned
 
-In this order:
-
-1. A panel with all agents: since when, with how many helpers, and what stopped them.
-2. A dock at the bottom while the bar stays at the top.
-3. A page where you arrange all of it by dragging, on a picture of your screen.
+1. A list in Start beside the grid, and more ways to sort it.
+2. Answering an agent from the bar.
 
 ## Trying it
 
@@ -39,7 +39,7 @@ cargo build --locked -p smooth-shell --profile fast
 target\fast\sixmonthpeek-desktop.exe --try
 ```
 
-`--try` starts it beside the Windows taskbar: nothing is hidden and no keys are taken. The file still has its old name. Without `--try` it takes the place of the
+`--try` starts it beside the Windows taskbar: nothing is hidden and no keys are taken. Without `--try` it takes the place of the
 taskbar, and `--quit` gives everything back at once. If the taskbar should ever stay hidden, `--restore` brings it back.
 
 [docs/DESIGN.md](docs/DESIGN.md) explains how it works and why, [CONTRIBUTING.md](CONTRIBUTING.md) how to change it.
@@ -47,7 +47,8 @@ taskbar, and `--quit` gives everything back at once. If the taskbar should ever 
 ## Türkçe
 
 Windows 11 için masaüstü kabuğu. Smooth Desktop'ın üzerine kuruludur. Klasörler File Pilot'ta, görevler RustWTM'de açılır; Hermes Agent, Claude Code ve Codex'in
-durumu barda görünür. Sırada ajan paneli ve üst bar kalırken alta ayrı bir dock var. Henüz yayınlanmış sürüm yok, kaynaktan derlenir.
+durumu barda ve kendi panelinde görünür. Bar yerinde kalırken başka bir kenarda ayrı bir dock açılabilir; adalar *Ayarlar, Yerleşim* sayfasında ekranın küçük bir resminde
+sürüklenir. Henüz yayınlanmış sürüm yok, kaynaktan derlenir.
 
 ## Licence and thanks
 

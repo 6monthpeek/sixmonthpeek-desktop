@@ -311,6 +311,7 @@ impl App {
                     self.act(Act::Url(link), at);
                 }
             }
+            Act::AgentsClear => self.agents_clear(),
             Act::NoteOpen(id) => {
                 let note = self.st.notes.iter().find(|n| n.id == id).or(self.st.toast.as_ref().map(|t| &t.note)).cloned();
                 self.dismiss(id);

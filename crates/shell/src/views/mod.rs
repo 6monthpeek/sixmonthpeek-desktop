@@ -1,4 +1,5 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
+pub mod agents;
 pub mod bar;
 pub mod clips;
 pub mod find;
@@ -35,6 +36,7 @@ pub mod topic {
     pub const LISTS: u32 = 1 << 12;
     pub const TIMER: u32 = 1 << 13;
     pub const SEARCH: u32 = 1 << 14;
+    pub const AGENTS: u32 = 1 << 15;
     pub const GITHUB: u32 = 1 << 16;
     pub const SCREEN: u32 = 1 << 17;
     pub const WALL: u32 = 1 << 18;
@@ -47,7 +49,7 @@ pub mod topic {
     pub const BAR_CLOCK: u32 = 1 << 25;
     pub const ALL: u32 = u32::MAX;
     /// What comes by itself and not from the user.
-    pub const NEWS: u32 = CLOCK | BAR_CLOCK | MEDIA | STATS | NOTES | WEATHER | AGENDA | LISTS | TIMER | GITHUB | SCREEN;
+    pub const NEWS: u32 = CLOCK | BAR_CLOCK | MEDIA | STATS | NOTES | WEATHER | AGENDA | LISTS | TIMER | GITHUB | SCREEN | AGENTS;
 }
 
 /// What a surface is called, for those who cannot see it.
@@ -87,10 +89,12 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Memory | I::Cpu | I::Disk | I::Network) => STATS,
         What::Widget(I::Memory | I::Cpu | I::Disk | I::Network) => STATS | ICONS,
         What::Island(I::Github) | What::Widget(I::Github) => GITHUB,
+        What::Island(I::Agents) => AGENTS,
+        What::Widget(I::Agents) => AGENTS | ICONS | CLOCK,
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS,
         What::Widget(_) => VIEW,
-        What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW,
+        What::Home => MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | AGENTS,
         What::Start | What::StartFolder(_) => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Find => SEARCH | ICONS | EDIT | VIEW,
         What::Code => PILL | VIEW,

@@ -59,6 +59,11 @@ pub fn run(args: &[String]) -> Result<()> {
             let seen = |on, asks| Seen { here: true, on, asks, stage: Stage::Idle };
             st.links = [seen(true, false), seen(false, false), seen(true, true)];
         }
+        if has("with-agents") {
+            st.agents = Some(agents(6));
+            let at = st.cfg.bar.order.iter().position(|i| *i == Island::Memory).unwrap_or(0);
+            st.cfg.bar.order.insert(at, Island::Agents);
+        }
         if has("network") {
             st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github));
             st.cfg.bar.order.insert(0, Island::Network);
@@ -323,6 +328,18 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 What::Menu(Menu::Bar)
             }
             Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("agents", many)) => {
+                st.links[0].on = true;
+                st.agents = Some(match many {
+                    "none" => vec![],
+                    "off" => {
+                        st.links = Default::default();
+                        vec![]
+                    }
+                    _ => agents(many.parse().ok()?),
+                });
+                What::Widget(Island::Agents)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -491,8 +508,24 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
     Ok(())
 }
 
+/// One in each state, and then more of them at work.
+fn agents(many: usize) -> Vec<Agent> {
+    let now = os::util::now();
+    let one = |id: &str, title: &str, phase, min: i64| Agent { id: id.into(), title: title.into(), phase, since: now - min * 60, ..Default::default() };
+    let mut all = vec![
+        Agent { helpers: 3, model: "nous/hermes-5".into(), place: "telegram".into(), ..one("hermes:1", "Hermes Agent", Phase::Approval, 4) },
+        Agent { model: "gpt-6.3-astra".into(), project: "work".into(), helpers: 2, ..one("hermes:2", "Hermes Agent", Phase::Working, 12) },
+        Agent { model: "claude-opus-5-6".into(), ..one("claude-code:1", "Claude Code", Phase::Question, 1) },
+        Agent { error: "rate_limit".into(), resets: now + 5400, ..one("codex:1", "Codex", Phase::Failed, 26) },
+        Agent { model: "claude-sonnet-5".into(), ..one("claude-code:2", "Claude Code", Phase::Done, 47) },
+        Agent { place: "cli".into(), ..one("hermes:3", "Hermes Agent", Phase::Idle, 190) },
+    ];
+    all.extend((all.len()..many).map(|i| one(&format!("codex:{i}"), "Codex", Phase::Working, i as i64)));
+    all.truncate(many);
+    all
+}
 fn agent(title: &str, phase: Phase) -> Agent {
-    Agent { id: title.into(), title: title.into(), project: "Notes".into(), run: String::new(), phase }
+    Agent { id: title.into(), title: title.into(), project: "Notes".into(), phase, ..Default::default() }
 }
 
 fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
@@ -834,7 +867,7 @@ mod tests {
         };
         let gfx = Gfx::new().unwrap();
         let sh = &gfx.shared;
-        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 guests pill-toast pill-agent pill-shot pill-code pill-timer pill-music"
+        let mut names: Vec<String> = "home home-exact month notes start search search:file code clips clips-pictures clips-search shot switcher windows media-preview quick tray-quick tray-pins wifi bluetooth mixer sound power weather menu menu-language menu-start menu-uninstall welcome0 welcome1 welcome2 guests pill-toast pill-agent pill-shot pill-code pill-timer pill-music agents-6 agents-none agents-off"
             .split(' ')
             .map(String::from)
             .collect();

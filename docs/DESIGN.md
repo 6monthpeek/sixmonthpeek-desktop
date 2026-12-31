@@ -45,6 +45,20 @@ windows under the desktop count as out of the way. Minimising the windows oursel
 
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
 
+## Two rows
+
+The bar and the dock are two such pairs on the same screen (`Overlay`, with a `Row`), and neither knows of the other. All that has to be known of both is in `shell/rows.rs`: which row an island is in, where a
+panel opens, and what the other row leaves of the screen. Panels, menus and the row itself are laid out in that rest, so nothing of one row ever lies on the other. The corners belong to the bar.
+
+- `core/dock.rs` decides who is where. `bar.order` goes on naming every island, and the dock names those it has taken, so an older version still finds all of them, and without the dock they are back in their places.
+- The dock is there as long as it has something to show on that screen. While something is dragged it stays, for its window has the pointer.
+- Each row hides by its own rule. What is to be kept free is told for all four edges at once (`taskbar::Kept`): Windows has one work area for a screen, and whoever sets it for one row has to leave room for the other.
+- The pill grows into Start only where the apps are in the same row. Otherwise Start opens at its own button.
+
+**Arranging** (*Settings, Layout*). `core/picture.rs` turns the settings into a small screen with two strips and a box for each island, and a point in it back into a place. `core/arrange.rs` carries that out,
+knows the ready-made ways, and has the part of the settings that is an arrangement, so one step back never touches anything else. The islands on the screen follow at once, and what is on the pointer counts
+as one step when it is let go of. Islands off the screen wait in the middle of it: one that only passes there on its way to the other row is not hidden before it is let go of.
+
 ## Glass
 
 A `Glass` is a backdrop, a tint, a rim, a shadow and content. All of them are tied by expressions to **five numbers in one property
@@ -244,6 +258,9 @@ Some things nobody tells:
   move the time before it is closed.
 - *Which window.* For a process at a console Windows knows the window, or the terminal around it. One process of Codex works for all of its windows. When somebody has just typed into one of
   several, it is that one, and otherwise the bar does not guess. In a terminal with several tabs it is the window, not the tab.
+
+**The panel** (`views/agents.rs`) lists them by how much they matter (`agents::listed`). Since when somebody is at work is counted from the first word about it, not read anywhere, so nobody knows it of a thread
+of T3 Code that was there before the bar. What is over leaves after twelve hours, or with *Clear finished*. No clock runs for the times in it: they are painted with the minute, while the panel is open.
 
 A click leads to that window, for Hermes to the session (`hermes://open/<session>?profile=<name>`). An app that sends its own message about the same thing is not repeated for five seconds.
 

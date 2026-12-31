@@ -1573,7 +1573,7 @@ impl App {
                 self.dirty |= topic::GITHUB;
             }
             Msg::Agents(now) => {
-                st.known.t3 = now;
+                st.known.threads(now);
                 self.tell_agents();
             }
             Msg::AgentsLeft(pid) => self.agents_left(pid),
@@ -2755,7 +2755,7 @@ impl App {
     /// Agents have moved on. What matters most is told, unless the user is looking at their app anyway.
     pub(crate) fn agents(&mut self, now: Option<Vec<Agent>>) {
         let was = std::mem::replace(&mut self.st.agents, now);
-        self.dirty |= topic::APPS | topic::PILL;
+        self.dirty |= topic::APPS | topic::PILL | topic::AGENTS;
         let (Some(was), Some(now)) = (was, &self.st.agents) else { return };
         let mut news = smooth_core::agents::news(&was, now);
         news.retain(|a| a.phase.wanted(self.st.cfg.alerts.agents));

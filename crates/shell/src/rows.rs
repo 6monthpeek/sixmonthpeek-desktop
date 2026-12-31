@@ -28,7 +28,11 @@ pub fn owner(st: &State, w: &What) -> Option<Island> {
 }
 /// The row a panel opens at. What stands in the middle of the screen is with the bar.
 pub fn of(st: &State, monitor: isize, w: &What) -> Row {
-    let row = owner(st, w).and_then(|i| st.cfg.row_of(i)).unwrap_or(Row::Bar);
+    let place = |i: Island| st.cfg.row_of(i).filter(|_| st.shows_on(monitor, i));
+    // Their panel is also for those without their island. It is with the pill then.
+    let agents = *w == What::Widget(Island::Agents) && place(Island::Agents).is_none();
+    let owner = if agents { Some(Island::Pill) } else { owner(st, w) };
+    let row = owner.and_then(|i| st.cfg.row_of(i)).unwrap_or(Row::Bar);
     if there(st, monitor, row) { row } else { Row::Bar }
 }
 /// The row that shows what is dragged across the screen: only one of them, and the one most of it comes from.

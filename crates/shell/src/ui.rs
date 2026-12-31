@@ -90,6 +90,9 @@ pub mod g {
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
     pub const UNDO: char = '\u{E7A7}';
+    pub const ROBOT: char = '\u{E99A}';
+    pub const QUESTION: char = '\u{E9CE}';
+    pub const WARNING: char = '\u{E7BA}';
     pub const DOCK: char = '\u{E90E}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';

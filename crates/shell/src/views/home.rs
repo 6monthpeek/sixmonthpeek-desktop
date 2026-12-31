@@ -44,6 +44,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     if h.media && st.track.is_some() {
         y += 116.0 + 10.0;
     }
+    y += super::agents::line_height(st);
     if h.timer {
         y += timer_height(st) + 10.0;
     }
@@ -77,6 +78,10 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
+    }
+    let agents = super::agents::line_height(st);
+    if agents > 0.0 {
+        super::agents::line(ui, a.cut_top(agents));
     }
     if h.timer {
         timer(ui, a.cut_top(timer_height(st)));

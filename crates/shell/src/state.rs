@@ -223,6 +223,8 @@ pub enum Act {
     NoteOpen(u32),
     /// Show a thread of T3 Code.
     Agent(String),
+    /// Those that are over leave the panel.
+    AgentsClear,
     NoteDismiss(u32),
     NotesClear,
     CopyCode,
@@ -853,6 +855,10 @@ impl State {
         } else {
             waiting
         }
+    }
+    /// Is there a way to this one: its window, or an app that can show it?
+    pub fn leads(&self, id: &str) -> bool {
+        crate::told::source(id).is_none() || self.known.window(id).is_some() || self.known.link(id).is_some() && crate::told::home(id, &self.apps).1.is_some()
     }
     /// The app of the first of them that has one.
     pub fn app_of(&self, agents: &[&Agent]) -> Option<&os::apps::App> {

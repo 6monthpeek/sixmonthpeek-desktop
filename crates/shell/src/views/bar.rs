@@ -227,6 +227,7 @@ fn detail(st: &State, i: Island) -> String {
         }),
         Island::Network => format!("{} {}, {} {}", tr("Download"), speed(s.down), tr("Upload"), speed(s.up)),
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Agents => super::agents::summary(st).unwrap_or_else(|| tr("Nobody is at work").into()),
         _ => String::new(),
     }
 }
@@ -264,13 +265,14 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             }
             Pill::Agents => match st.busy_agents()[..] {
                 [a] => (format!("{}: {}", a.title, doing(a.phase)), Act::Agent(a.id.clone())),
-                ref all => (several(all), st.app_of(all).map_or(Act::Toggle(What::Home), |a| Act::App(a.id.clone()))),
+                ref all => (several(all), Act::Toggle(What::Widget(Island::Agents))),
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
+        Island::Agents => w("Agents"),
         Island::Memory => w("Memory"),
         Island::Cpu => w("Processor"),
         Island::Disk => w("Disks"),
@@ -616,6 +618,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
         }
+        Island::Agents => agents(f, st),
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
@@ -653,6 +656,23 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         _ => {}
     }
     f.gap(14.0);
+}
+
+/// How many are at work, and how many wait: those have a sign of their own as well as a colour.
+fn agents(f: &mut Flow, st: &State) {
+    let c = f.c;
+    let (waits, works) = smooth_core::agents::count(st.agents.as_deref().unwrap_or_default());
+    f.icon(g::ROBOT, 16.0, if waits + works > 0 { c.text } else { c.dim });
+    if works > 0 {
+        f.step(7.0);
+        f.text(&works.to_string(), TEXT, 600, c.text);
+    }
+    if waits > 0 {
+        f.gap(if f.down { 5.0 } else { 9.0 });
+        f.icon(g::QUESTION, 14.0, c.warn);
+        f.step(4.0);
+        f.text(&waits.to_string(), TEXT, 600, c.warn);
+    }
 }
 
 /// The same on an upright bar: a sign, and the number that matters most below it.
@@ -697,6 +717,7 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
                 f.text(unit, 10.0, 400, c.dim);
             }
         }
+        Island::Agents => agents(f, st),
         Island::Github => {
             let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
             f.icon(g::CODE, 14.0, c.dim);
@@ -1273,22 +1294,23 @@ mod tests {
         st.apps = vec![app("T3 Code"), app("Hermes")];
         st.cfg.alerts.agents = smooth_core::config::Agents::All;
         st.cfg.alerts.in_pill = true;
-        let agent = |id: &str, title: &str, phase| smooth_core::agents::Agent { id: id.into(), title: title.into(), project: String::new(), run: String::new(), phase };
+        let agent = |id: &str, title: &str, phase| smooth_core::agents::Agent { id: id.into(), title: title.into(), phase, ..Default::default() };
         let mut says = |all: Vec<smooth_core::agents::Agent>| {
             st.agents = Some(all);
             let Some((name, act)) = whole(&st, Island::Pill) else { panic!() };
             let to = match act {
-                Act::App(id) | Act::Agent(id) => id,
-                _ => "home".into(),
+                Act::Agent(id) => id,
+                Act::Toggle(w) => format!("{w:?}"),
+                _ => String::new(),
             };
             (name, to)
         };
         let (thread, hermes, claude) = (|p| agent("0b1c", "Dark theme", p), |p| agent("hermes:1", "Hermes Agent", p), |p| agent("claude-code:1", "Claude Code", p));
         assert_eq!(says(vec![hermes(Phase::Approval)]), (format!("Hermes Agent: {}", super::doing(Phase::Approval)), "hermes:1".into()));
-        // Several are counted, and a click leads to the app of the first one that has any.
-        assert_eq!(says(vec![thread(Phase::Working), hermes(Phase::Working)]), ("2 agents at work".into(), "t3 code".into()));
-        assert_eq!(says(vec![claude(Phase::Question), hermes(Phase::Approval), thread(Phase::Working)]), ("2 agents wait for you".into(), "hermes".into()));
-        assert_eq!(says(vec![claude(Phase::Working), claude(Phase::Working)]), ("2 agents at work".into(), "home".into()));
+        // Several are counted, and a click shows all of them.
+        let all = || "Widget(Agents)".to_string();
+        assert_eq!(says(vec![thread(Phase::Working), hermes(Phase::Working)]), ("2 agents at work".into(), all()));
+        assert_eq!(says(vec![claude(Phase::Question), hermes(Phase::Approval), thread(Phase::Working)]), ("2 agents wait for you".into(), all()));
         // Music plays on without anybody. An agent that waits does nothing before it has an answer.
         st.track = Some(smooth_platform::media::Track {
             app: String::new(),

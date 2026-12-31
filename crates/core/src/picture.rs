@@ -57,7 +57,7 @@ fn gap(e: Edge) -> f32 {
 }
 /// Upright rows need more room to be arranged in.
 pub fn height(c: &Config) -> f32 {
-    if c.edge(Row::Bar).upright() || c.edge(Row::Dock).upright() { 290.0 } else { 214.0 }
+    if c.edge(Row::Bar).upright() || c.edge(Row::Dock).upright() { 316.0 } else { 214.0 }
 }
 
 impl Picture {

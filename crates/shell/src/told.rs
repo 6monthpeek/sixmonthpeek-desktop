@@ -77,6 +77,18 @@ impl Known {
     pub fn just_told(&self, app: &str) -> bool {
         !app.is_empty() && self.said.as_ref().is_some_and(|(a, at)| a == app && at.elapsed() < AGAIN)
     }
+    /// T3 Code has been asked again. It does not say since when a thread is as it is.
+    pub fn threads(&mut self, now: Option<Vec<Agent>>) {
+        let was = std::mem::replace(&mut self.t3, now);
+        if let Some(now) = &mut self.t3 {
+            smooth_core::agents::since(was.as_deref(), now, self::now());
+        }
+    }
+    /// Those that are over are of no interest any more.
+    fn clear(&mut self) {
+        self.roster.clear();
+        self.t3.iter_mut().flatten().filter(|a| a.phase.over()).for_each(|a| a.since = 0);
+    }
     fn all(&self) -> Option<Vec<Agent>> {
         let told = self.roster.agents();
         if self.t3.is_none() && told.is_empty() {
@@ -109,7 +121,7 @@ impl App {
             return;
         }
         if window == self.st.active {
-            self.st.known.roster.seen(window as i64);
+            self.st.known.roster.seen(window as i64, now());
         }
         if pid != 0 && !self.st.known.watched.contains(&pid) {
             self.st.known.watched.push(pid);
@@ -123,9 +135,13 @@ impl App {
     }
     /// This window has come to the front.
     pub(crate) fn agents_seen(&mut self, window: isize) {
-        if self.st.known.roster.seen(window as i64) {
+        if self.st.known.roster.seen(window as i64, now()) {
             self.tell_agents();
         }
+    }
+    pub(crate) fn agents_clear(&mut self) {
+        self.st.known.clear();
+        self.tell_agents();
     }
     /// Somebody has disconnected this one, or connected it again.
     pub(crate) fn agents_muted(&mut self, source: Source, mute: bool) {
@@ -201,7 +217,7 @@ mod tests {
         assert_eq!(k.all(), None);
         k.roster.hear(Word { session: "s".into(), phase: Some(Phase::Working), ..Word::new(Source::Hermes) }, 0);
         assert_eq!(k.all().unwrap().len(), 1);
-        k.t3 = Some(vec![Agent { id: "t".into(), title: "A thread".into(), project: String::new(), run: String::new(), phase: Phase::Done }]);
+        k.t3 = Some(vec![Agent { id: "t".into(), title: "A thread".into(), phase: Phase::Done, ..Default::default() }]);
         assert_eq!(k.all().unwrap().iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["t", "hermes:s"]);
     }
 }

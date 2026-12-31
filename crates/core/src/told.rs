@@ -9,7 +9,7 @@ pub const LARGEST: usize = 4096;
 /// One that nobody can watch and that says nothing for so many seconds has been ended without a word.
 const SILENCE: i64 = 3 * 3600;
 /// One that is done is of interest for the day.
-const KEPT: i64 = 12 * 3600;
+const KEPT: i64 = crate::agents::KEPT;
 const MOST: usize = 64;
 /// How often to look whether one that is at work and says nothing still writes. No command may take longer in Claude Code than
 /// 10 minutes, and that is less than two looks.
@@ -201,13 +201,22 @@ pub fn which(windows: &[i64], typed: Option<i64>) -> i64 {
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     word: Word,
+    /// Since when it is in that state.
+    since: i64,
     heard: i64,
     /// When its file was looked at last, and how large it was. `None`: something was said since.
     looked: Option<(i64, u64)>,
 }
 impl Entry {
     fn over(&self) -> bool {
-        matches!(self.word.phase, Some(Phase::Done | Phase::Failed | Phase::Idle))
+        self.word.phase.is_some_and(Phase::over)
+    }
+    /// As with T3 Code: it is not done while a helper goes on.
+    fn phase(&self) -> Phase {
+        match self.word.phase {
+            Some(Phase::Done) if self.word.helpers > 0 => Phase::Working,
+            p => p.unwrap_or_default(),
+        }
     }
     /// When to look at its file. `None`: it has none, or is not at work.
     fn look(&self) -> Option<i64> {
@@ -246,7 +255,7 @@ impl Roster {
                 let oldest = (0..MOST).min_by_key(|i| self.0[*i].heard).unwrap_or(0);
                 self.0.remove(oldest);
             }
-            self.0.push(Entry { word: w, heard: now, looked: None });
+            self.0.push(Entry { word: w, since: now, heard: now, looked: None });
             return true;
         };
         // Messages can overtake each other. Without a time, a turn that is over does not begin again.
@@ -266,7 +275,10 @@ impl Roster {
             w.file.clone_from(&e.word.file);
         }
         let changed = Word { at: w.at, ..e.word.clone() } != w;
-        e.word = w;
+        let was = (e.phase(), std::mem::replace(&mut e.word, w).turn);
+        if was != (e.phase(), e.word.turn.clone()) {
+            e.since = now;
+        }
         changed
     }
     /// A process has ended, and whatever ran in it.
@@ -282,7 +294,7 @@ impl Roster {
         for e in self.0.iter_mut().filter(|e| e.look().is_some_and(|t| t <= now)) {
             match size(&e.word.file) {
                 // Not every one of them tells that somebody has stopped it, or that it has come to a limit.
-                Some(s) if e.looked.is_some_and(|l| l.1 == s) => (e.word.phase, any) = (Some(Phase::Idle), true),
+                Some(s) if e.looked.is_some_and(|l| l.1 == s) => (e.word.phase, e.since, any) = (Some(Phase::Idle), now, true),
                 Some(s) => e.looked = Some((now, s)),
                 None => e.word.file.clear(),
             }
@@ -292,14 +304,20 @@ impl Roster {
         (any || self.0.len() != before, self.0.iter().filter_map(Entry::until).min())
     }
     /// Somebody is looking at this window, and so at what the agents in it ask. It is not to be said any longer that they wait.
-    pub fn seen(&mut self, window: i64) -> bool {
+    pub fn seen(&mut self, window: i64, now: i64) -> bool {
         let mut any = false;
-        for w in self.0.iter_mut().map(|e| &mut e.word).filter(|w| window != 0 && w.window == window && !w.source.tells_answers()) {
-            if w.phase.is_some_and(Phase::waits) {
-                (w.phase, any) = (Some(Phase::Working), true);
+        for e in self.0.iter_mut().filter(|e| window != 0 && e.word.window == window && !e.word.source.tells_answers()) {
+            if e.word.phase.is_some_and(Phase::waits) {
+                (e.word.phase, e.since, any) = (Some(Phase::Working), now, true);
             }
         }
         any
+    }
+    /// Somebody wants to see no more of those that are over. Whether there were any.
+    pub fn clear(&mut self) -> bool {
+        let before = self.0.len();
+        self.0.retain(|e| !e.phase().over());
+        self.0.len() != before
     }
     /// Somebody has disconnected this one, or connected it again. Whether some of it was there.
     pub fn mute(&mut self, source: Source, mute: bool) -> bool {
@@ -330,12 +348,23 @@ impl Roster {
         Some(format!("hermes://open/{}{}", encode(session), profile.map_or(String::new(), |p| format!("?profile={p}"))))
     }
     pub fn agents(&self) -> Vec<Agent> {
-        let phase = |w: &Word| match w.phase {
-            // As with T3 Code: it is not done while a helper goes on.
-            Some(Phase::Done) if w.helpers > 0 => Phase::Working,
-            p => p.unwrap_or(Phase::Idle),
+        let agent = |e: &Entry| {
+            let w = &e.word;
+            Agent {
+                id: format!("{}:{}", w.source.id(), w.session),
+                title: w.source.name().into(),
+                project: if w.profile == "default" { String::new() } else { w.profile.clone() },
+                run: w.turn.clone(),
+                phase: e.phase(),
+                since: e.since,
+                helpers: w.helpers,
+                model: w.model.clone(),
+                place: w.platform.clone(),
+                error: w.error.clone(),
+                resets: w.resets,
+            }
         };
-        self.0.iter().map(|Entry { word: w, .. }| Agent { id: format!("{}:{}", w.source.id(), w.session), title: w.source.name().into(), project: if w.profile == "default" { String::new() } else { w.profile.clone() }, run: w.turn.clone(), phase: phase(w) }).collect()
+        self.0.iter().map(agent).collect()
     }
 }
 
@@ -527,7 +556,7 @@ mod tests {
         r.hear(claude("b", 6, Phase::Question), 0);
         r.hear(claude("c", 5, Phase::Done), 0);
         r.hear(Word { window: 5, ..word("d", Phase::Approval) }, 0);
-        assert!(!r.seen(0) && !r.seen(7) && r.seen(5) && !r.seen(5));
+        assert!(!r.seen(0, 9) && !r.seen(7, 9) && r.seen(5, 9) && !r.seen(5, 9));
         // Nobody says that a permission was given, and the command may take an hour. Hermes does say so.
         assert_eq!(r.agents().iter().map(|a| a.phase).collect::<Vec<_>>(), [Phase::Working, Phase::Question, Phase::Done, Phase::Approval]);
         assert!(r.hear(claude("a", 5, Phase::Approval), 1), "it asks again");
@@ -585,6 +614,41 @@ mod tests {
         }
         assert!(r.ended(7) && !r.ended(7) && !r.ended(0));
         assert_eq!(phases(&r), [of("c", Phase::Working)]);
+    }
+    #[test]
+    fn since_when_and_what_else_is_known() {
+        let mut r = Roster::default();
+        let say = |phase: Phase, turn: &str, helpers: u32| Word { session: "s".into(), phase: Some(phase), turn: turn.into(), helpers, ..Word::new(Source::Hermes) };
+        let since = |r: &Roster| r.agents()[0].since;
+        r.hear(Word { model: "m".into(), platform: "telegram".into(), profile: "work".into(), ..say(Phase::Working, "1", 0) }, 100);
+        let a = &r.agents()[0];
+        assert_eq!((a.model.as_str(), a.place.as_str(), a.project.as_str(), a.helpers, a.since), ("m", "telegram", "work", 0, 100));
+        r.hear(say(Phase::Working, "1", 2), 150);
+        assert_eq!((since(&r), r.agents()[0].helpers), (100, 2), "a helper more, and still the same work");
+        r.hear(say(Phase::Approval, "1", 2), 200);
+        assert_eq!(since(&r), 200);
+        r.hear(say(Phase::Working, "1", 2), 250);
+        r.hear(say(Phase::Done, "1", 1), 300);
+        assert_eq!((since(&r), r.agents()[0].phase), (250, Phase::Working), "one of its helpers goes on");
+        assert!(!r.clear(), "and so it is not over");
+        r.hear(say(Phase::Done, "1", 0), 350);
+        assert_eq!((since(&r), r.agents()[0].phase), (350, Phase::Done));
+        r.hear(say(Phase::Working, "2", 0), 400);
+        r.hear(say(Phase::Working, "3", 0), 450);
+        assert_eq!(since(&r), 450, "another turn");
+        r.hear(Word { error: "rate_limit".into(), resets: 9000, ..say(Phase::Failed, "3", 0) }, 500);
+        let a = &r.agents()[0];
+        assert_eq!((a.error.as_str(), a.resets, a.since), ("rate_limit", 9000, 500));
+        // Somebody has seen what one asks, and another one is silent for too long.
+        let mut c = Roster::default();
+        c.hear(Word { source: Source::Codex, window: 5, file: "f".into(), ..say(Phase::Question, "1", 0) }, 600);
+        assert!(c.seen(5, 640) && since(&c) == 640);
+        assert!(!c.tidy(640 + LOOK, |_| Some(9)).0 && c.tidy(640 + 2 * LOOK, |_| Some(9)).0);
+        assert_eq!((since(&c), c.agents()[0].phase), (640 + 2 * LOOK, Phase::Idle));
+        // Whoever is at work stays.
+        r.hear(Word { session: "other".into(), ..say(Phase::Working, "1", 0) }, 500);
+        assert!(r.clear() && !r.clear());
+        assert_eq!(r.agents().iter().map(|a| a.id.as_str()).collect::<Vec<_>>(), ["hermes:other"]);
     }
     #[test]
     fn silence_is_not_kept_for_ever() {
