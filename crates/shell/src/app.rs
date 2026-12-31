@@ -324,6 +324,7 @@ impl App {
             util::after_go(crate::install::keys_run);
         }
         st.autostart = crate::install::autostart();
+        st.installed = crate::install::installed();
         st.permanent = Permanent { on: crate::permanent::chosen(), active: shell::active(), ..Default::default() };
         stages::done("settings");
         let loader = Loader::new(&link);

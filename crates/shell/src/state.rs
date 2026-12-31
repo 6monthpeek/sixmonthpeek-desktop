@@ -250,6 +250,8 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    /// Copy the program to the user's programs, and go on from there.
+    Install,
     /// Be the shell of Windows from the next sign-in on, or not any more.
     Permanent(bool),
     PermanentLater,
@@ -455,6 +457,8 @@ pub struct State {
     /// How far from the middle of its screen the pill of a locked bar stands.
     pub held: Vec<(isize, f32)>,
     pub autostart: bool,
+    /// This is the copy that `--install` made.
+    pub installed: bool,
     pub permanent: Permanent,
     pub own_zip: bool,
     /// Cleaning up (`None`), or the memory that gave.
@@ -577,6 +581,7 @@ impl State {
             main: 0,
             held: vec![],
             autostart: false,
+            installed: false,
             permanent: Permanent::default(),
             own_zip: true,
             freed: None,

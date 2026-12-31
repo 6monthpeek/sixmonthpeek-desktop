@@ -983,7 +983,7 @@ impl Surface {
     /// Where the icon of a folder of Start is right now, if it can be seen.
     pub fn folder_icon(&self, id: u32, scale: f32) -> Option<Shape> {
         let index = self.page.body.as_ref()?.out.spots.iter().position(|s| matches!(s.act, Act::StartTile(Tile::Folder(f)) if f == id))?;
-        let icon = views::start::tile_icon(self.page.place(Place::Body(index))?);
+        let icon = views::start::folder_plate(self.page.place(Place::Body(index))?);
         self.page.in_view(icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * scale })
     }
     /// Open out of that icon.

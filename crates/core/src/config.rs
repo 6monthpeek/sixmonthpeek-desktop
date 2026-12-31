@@ -192,6 +192,15 @@ pub struct Look {
     pub steady_song: bool,
 }
 
+/// The button for the desktop: among the others, or in a corner of the screen, at the start or the end of the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DesktopAt {
+    Row,
+    Start,
+    End,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -218,6 +227,8 @@ pub struct Bar {
     pub labels: bool,
     pub battery: BatteryLook,
     pub disk: DiskShows,
+    /// Where the button for the desktop stands, once that has been said. See `desktop_at`.
+    pub show_desktop: Option<DesktopAt>,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -380,6 +391,12 @@ impl Bar {
         self.floating_panels || self.edge.upright()
     }
 }
+impl Bar {
+    /// At the end of the row it goes to the corner, where Windows has its own, unless another place was chosen.
+    pub fn desktop_at(&self) -> DesktopAt {
+        self.show_desktop.unwrap_or(if self.order.last() == Some(&Island::ShowDesktop) { DesktopAt::End } else { DesktopAt::Row })
+    }
+}
 impl Default for Bar {
     fn default() -> Self {
         use Island::*;
@@ -400,6 +417,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
+            show_desktop: None,
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
@@ -591,7 +609,11 @@ mod tests {
         c.bar.floating_panels = true;
         c.bar.locked_at.insert("-1920,0".into(), 156.5);
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
+        assert_eq!(c.bar.desktop_at(), DesktopAt::Row);
         c.bar.order.push(Island::ShowDesktop);
+        assert_eq!(c.bar.desktop_at(), DesktopAt::End);
+        c.bar.show_desktop = Some(DesktopAt::Start);
+        assert_eq!(c.bar.desktop_at(), DesktopAt::Start);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 

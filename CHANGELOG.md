@@ -5,6 +5,8 @@
 - The bar can stand at the left or the right edge of the screen too (Settings, Bar, "Place on the screen"). Everything on it goes from top to bottom, login codes included, and panels open beside it (after Smooth 0.7).
 - Folders in Start as in Smooth 0.7: drop a pinned app on another one and they become a folder, which you can name, open and take apart again. Drag pins into the order you like, also out of a folder. Ctrl with an arrow moves one from the keyboard, and the menu of an app makes folders too. The folders you have stay (#28, #29).
 - One slider for the corners of islands, buttons, panels, menus and windows, from round to square (Settings, Look). They stay as they are until you move it.
+- "Install Smooth Desktop" (Settings, General) copies the program to your programs and adds it to Start and to Installed apps, from where it can be removed again. It has nothing to do with Permanent mode (after Smooth 0.7).
+- The button for the desktop can stand in the row or in either corner of the screen (Settings, Bar).
 - Locking the islands no longer moves them: they stay exactly where they are, also after Windows starts again. Start and the other panels open out of the pill as ever, and "Floating panels" is a choice of its own.
 - A panel closes when you go on in another program right after a screenshot. It could stay open over everything.
 - The days in Screen time light up evenly on all sides.
