@@ -104,6 +104,7 @@ fn look() -> home::Look {
         tint: cfg.look.tint,
         square: square(&cfg.look),
         typing_filters: cfg.general.typing_filters,
+        flies: cfg.look.genie,
         lang: Lang::parse(smooth_core::i18n::resolve(&cfg.general.language, sys.language)),
     }
 }
