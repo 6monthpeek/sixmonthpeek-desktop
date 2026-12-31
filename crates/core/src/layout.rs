@@ -223,14 +223,27 @@ pub fn held<K: Copy + PartialEq>(line: &[(K, Seat, Stand)], own: K, x: f32, free
     // The ends are places of their own only where the row leaves them room. On a full bar it is first or last in the row there.
     let row = (others(Stand::Row).map(|s| s.at).fold(f32::MAX, f32::min), others(Stand::Row).map(Seat::end).fold(f32::MIN, f32::max));
     let room = half * 2.0 + gap * 3.0;
-    let stand = if front <= first && row.0 - first >= room {
+    // Who stands there already has its place, and gives it up when it is clearly taken away.
+    let (_, seat, stood) = line[at];
+    let start = if stood == Stand::Start { front <= first.max(seat.at) + half } else { front <= first && row.0 - first >= room };
+    let end = if stood == Stand::End { back >= last.min(seat.end()) - half } else { back >= last && last - row.1 >= room };
+    let stand = if start {
         Stand::Start
-    } else if back >= last && last - row.1 >= room {
+    } else if end {
         Stand::End
     } else {
         Stand::Row
     };
     (next, stand)
+}
+
+/// The same for one that may come from elsewhere: then it comes in where the pointer is, `len` long.
+pub fn brought<K: Copy + PartialEq>(mut line: Vec<(K, Seat, Stand)>, own: K, len: f32, x: f32, free: (f32, f32), gap: f32) -> (Option<K>, Stand) {
+    if !line.iter().any(|l| l.0 == own) {
+        let at = line.iter().position(|l| l.1.middle() > x).unwrap_or(line.len());
+        line.insert(at, (own, Seat { at: x - len / 2.0, len, ..Default::default() }, Stand::Row));
+    }
+    held(&line, own, x, free, gap)
 }
 
 #[cfg(test)]
@@ -251,6 +264,12 @@ mod tests {
         let l = line(8, 60.0);
         assert_eq!(held(&l, 7, 50.0, (12.0, 1000.0), 10.0), (Some(0), Stand::Row));
         assert_eq!(held(&l, 0, 990.0, (12.0, 1000.0), 10.0), (None, Stand::Row));
+        // Those who stand at an end of it already stay there, unless they are taken to the others.
+        let mut l = line(8, 60.0);
+        (l[0].2, l[1].2, l[7].2) = (Stand::Start, Stand::Start, Stand::End);
+        let at = |k: usize, x: f32| held(&l, k, x, (12.0, 1000.0), 10.0);
+        assert_eq!((at(0, 110.0), at(1, 220.0), at(7, 880.0)), ((Some(1), Stand::Start), (Some(2), Stand::Start), (None, Stand::End)));
+        assert_eq!((at(1, 110.0), at(0, 400.0), at(2, 110.0)), ((Some(0), Stand::Start), (Some(4), Stand::Row), (Some(0), Stand::Row)));
     }
     use super::*;
     #[test]

@@ -3,6 +3,7 @@
 use crate::icons::FACE;
 use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
+use crate::rows::{self, Row};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
 use crate::update::{Answer, Stage};
@@ -44,6 +45,8 @@ pub(crate) enum DragTarget {
 
 /// How long a panel takes to open: as long as its spring moves it by more than a pixel or so.
 const OPENS: Duration = Duration::from_millis(450);
+/// So many changes of the arrangement can be taken back.
+const STEPS: usize = 30;
 /// How long a window has to be in front before the bar says so.
 const SETTLES: Duration = Duration::from_millis(130);
 
@@ -224,6 +227,8 @@ pub struct App {
     pub tapped: Option<Instant>,
     /// The last click into a text field: where, when, and which of a row it was.
     pub text_click: Option<(Field, Instant, f32, u8)>,
+    /// How the islands were arranged when one of them was taken. Only while it is on the pointer.
+    pub taken_from: Option<smooth_core::arrange::Arrangement>,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -263,10 +268,10 @@ pub struct App {
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
     // The world outside.
-    /// Screens covered by something that is full screen, and those where a window reaches the bar.
+    /// Screens covered by something that is full screen, and the rows that a window reaches, by the window they are in.
     pub covered: Vec<isize>,
     reached: Vec<isize>,
-    /// The screen where the pointer called the bar back.
+    /// The row that the pointer called back.
     pub revealed: Option<isize>,
     pub game: bool,
     visible: bool,
@@ -388,6 +393,7 @@ impl App {
             filed: None,
             tapped: None,
             text_click: None,
+            taken_from: None,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),
@@ -862,7 +868,7 @@ impl App {
             Tick::Reveal => {
                 if self.game { return; }
                 if let Some(s) = self.screens.iter().filter(|_| !self.off()).find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
-                    self.revealed = Some(s.m.id);
+                    self.revealed = Some(s.input);
                     self.look_around();
                 }
             }
@@ -985,7 +991,7 @@ impl App {
 
     /// The keyboard has gone from this window of ours to another program.
     fn left(&mut self, h: isize) {
-        let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
+        let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.holder(p).is_none_or(|s| s.input == h));
         // What is in the middle of the screen is a window of its own, and stays next to the others.
         if !self.soft && here(&self.shown.panel) && !self.panel().is_some_and(|p| in_the_middle(p) && *p != What::Find) {
             return self.close(false);
@@ -1036,7 +1042,7 @@ impl App {
                     return;
                 }
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
-                let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
+                let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.holder(p).is_none_or(|s| s.input == h));
                 // A program that is just starting puts its window in front by itself. Nobody chose to leave what was opened a
                 // moment ago, so it stays. Some programs try more than once.
                 if !on && !self.soft && !self.run.hands_off && (here(&self.shown.panel) || here(&self.shown.menu)) && self.opened.0.elapsed() < STAYS && self.opened.1 < 6 && !win::left_by_hand() {
@@ -1699,7 +1705,7 @@ impl App {
     }
     pub fn wallpaper(&self) {
         // Live glass needs it too, for the bar.
-        let v = if self.st.cfg.look.glass != Glass::Solid { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = if self.st.cfg.look.glass != Glass::Solid { self.bars().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
     }
@@ -1714,12 +1720,14 @@ impl App {
     }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
-        for m in self.monitors() {
-            self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
+        let all = self.monitors();
+        self.st.places = all.iter().map(|m| (m.id, m.place())).collect();
+        for m in all {
+            let bar = Overlay::new(&self.gfx, &self.st, &m, Row::Bar)?;
+            crate::drop::accept(bar.input);
+            self.screens.push(bar);
         }
-        for s in &self.screens {
-            crate::drop::accept(s.input);
-        }
+        self.docks()?;
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
         self.hold();
@@ -1735,9 +1743,9 @@ impl App {
     }
     /// Where the pill of each screen stands on a locked bar.
     fn hold(&mut self) {
-        self.st.places = self.screens.iter().map(|s| (s.m.id, s.m.place())).collect();
+        self.st.places = self.bars().map(|s| (s.m.id, s.m.place())).collect();
         let at = &self.st.cfg.bar.locked_at;
-        self.st.held = self.screens.iter().filter_map(|s| Some((s.m.id, *at.get(&s.m.place())?))).collect();
+        self.st.held = self.bars().filter_map(|s| Some((s.m.id, *at.get(&s.m.place())?))).collect();
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
@@ -1748,7 +1756,7 @@ impl App {
         }
         let same = {
             let now = self.monitors();
-            now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
+            now.len() == self.bars().count() && now.iter().zip(self.bars()).all(|(a, b)| *a == b.m)
         };
         if same {
             if self.gfx.recover() {
@@ -1771,6 +1779,7 @@ impl App {
     pub fn start_over(&mut self) {
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
+        self.taken_from = None;
         self.gfx.recover();
         if self.build().is_ok() {
             if self.failed >= GIVE_BACK {
@@ -1898,8 +1907,8 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         // Live glass shows the wallpaper while nothing else is behind the bar, so it has to know at once when something is.
-        wins::DRAGS.store(c.bar.hide == Hide::Never && c.look.glass == Glass::Live, Relaxed);
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::DRAGS.store(c.hides(Hide::Never) && c.look.glass == Glass::Live, Relaxed);
+        wins::FOLLOW.store(c.hides(Hide::Covered), Relaxed);
         let on = self.st.general().replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2031,8 +2040,11 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st)) && seen(w);
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
-                self.reached.push(s.m.id);
+            if self.st.cfg.hide(s.row) == Hide::Covered && self.st.wins.iter().any(reaches) {
+                self.reached.push(s.input);
+            }
+            if covered.contains(&s.m.id) {
+                continue;
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && seen(w)).map(|w| w.hwnd);
@@ -2069,9 +2081,9 @@ impl App {
             }
             self.dirty |= topic::CLOCK;
         }
-        if let Some(m) = self.revealed {
+        if let Some(h) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let near = self.screens.iter().any(|s| s.input == h && !covered.contains(&s.m.id) && self.near(s));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
@@ -2106,32 +2118,33 @@ impl App {
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
         for n in 0..self.screens.len() {
-            let id = self.screens[n].m.id;
+            let (id, row, own) = (self.screens[n].m.id, self.screens[n].row, self.screens[n].input);
+            let mine = |p: &&Panel| p.monitor == id && p.row == row;
             let full = self.off() || self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.st.cfg.hide(row) == Hide::Always || self.reached.contains(&own);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
-                self.revealed = Some(id);
+                self.revealed = Some(own);
                 self.after(Tick::Look, 400);
             }
             let s = &self.screens[n];
-            let panel = self.shown.panel.as_ref().filter(|p| p.monitor == id).map(|p| {
+            let panel = self.shown.panel.as_ref().filter(mine).map(|p| {
                 in_the_middle(&p.what) || self.off() && p.what == What::Start
             });
-            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
-            let menu = self.shown.menu.as_ref().is_some_and(|p| p.monitor == id);
+            let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(&self.st, c)) || self.taking.as_ref().is_some_and(|t| s.carries(&self.st) && s.touches(t.size, t.at));
+            let menu = self.shown.menu.as_ref().filter(mine).is_some();
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
             let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
-            let guarded = self.game && full;
+            let guarded = self.game && full || self.st.cfg.row_of(Island::Pill) != Some(row);
             let side = Side::of(Scene {
                 away,
-                revealed: !full && self.revealed == Some(id),
+                revealed: !full && self.revealed == Some(own),
                 used: panel == Some(false) && !shot || panel.is_none() && menu,
-                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().is_some_and(|p| p.monitor == id),
+                middle: panel == Some(true) || cargo || self.shown.picker.as_ref().filter(mine).is_some(),
                 news: !guarded && (shot || self.st.pill_visible() && (pointed || self.news(full))),
             });
             if s.side != side {
@@ -2223,18 +2236,62 @@ impl App {
     pub fn screen(&self, id: isize) -> Option<&Overlay> {
         self.screens.iter().find(|s| s.m.id == id)
     }
+    /// One for each screen.
+    fn bars(&self) -> impl Iterator<Item = &Overlay> {
+        self.screens.iter().filter(|s| s.row == Row::Bar)
+    }
+    /// That row of a screen, or the bar if it has no such row.
+    pub fn row(&self, monitor: isize, row: Row) -> Option<&Overlay> {
+        self.screens.iter().find(|s| s.m.id == monitor && s.row == row).or_else(|| self.screen(monitor))
+    }
+    /// What shows this panel.
+    pub fn holder(&self, p: &Panel) -> Option<&Overlay> {
+        self.row(p.monitor, p.row)
+    }
+    /// Add a dock where one is to be and there is none, and take it away where it is not. Says whether anything changed.
+    fn docks(&mut self) -> Result<bool> {
+        let mut changed = false;
+        for m in self.bars().map(|s| s.m.clone()).collect::<Vec<_>>() {
+            let wanted = rows::there(&self.st, m.id, Row::Dock);
+            let mut at = self.screens.iter().position(|s| s.m.id == m.id && s.row == Row::Dock);
+            // At another edge it is a new one.
+            if let Some(n) = at.take_if(|n| !wanted || self.screens[*n].edge != self.st.cfg.dock.edge) {
+                self.screens.remove(n);
+                changed = true;
+            }
+            if wanted && at.is_none() {
+                let next = self.screens.iter().rposition(|s| s.m.id == m.id).map_or(0, |n| n + 1);
+                let dock = Overlay::new(&self.gfx, &self.st, &m, Row::Dock)?;
+                crate::drop::accept(dock.input);
+                self.screens.insert(next, dock);
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+    /// A dock may have got its first island, or lost the last one.
+    pub fn fit_rows(&mut self) {
+        // While something is dragged, the row it comes from has the pointer. So that stays until it is let go of.
+        if !matches!(self.grab, crate::input::Grab::None) {
+            return;
+        }
+        self.st.cfg.settle();
+        match self.docks() {
+            Ok(false) => {}
+            Ok(true) => {
+                self.restyle();
+                self.reserve();
+                self.look_around();
+            }
+            Err(_) => self.start_over(),
+        }
+    }
 
     /// What a panel belongs to that nobody clicked for.
     fn place_for(&self, what: &What, monitor: isize) -> Option<Rect> {
         let apart = crate::overlay::apart(&self.st, what);
-        let island = match what {
-            What::Widget(i) => *i,
-            What::Weather | What::Quick(_) => Island::Status,
-            What::Start if apart => Island::Apps,
-            What::Windows(_) => Island::Apps,
-            _ => Island::Pill,
-        };
-        let s = self.screen(monitor)?;
+        let island = rows::owner(&self.st, what).unwrap_or(Island::Pill);
+        let s = self.row(monitor, rows::of(&self.st, monitor, what))?;
         if !apart || crate::overlay::panel_owner(what).is_none() {
             return s.island(island).or_else(|| s.island(Island::Pill)).or_else(|| s.bar.first().map(|b| b.1.rect));
         }
@@ -2255,21 +2312,22 @@ impl App {
             None => self.here(),
         });
         let mut from = from.or_else(|| self.place_for(&what, monitor));
+        let row = rows::of(&self.st, monitor, &what);
         // Start or another panel of the bar closes for it, and what it belongs to goes back to its place.
-        if crate::overlay::grows_from(&self.st, &what).is_none() && self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && crate::overlay::grows_from(&self.st, &p.what).is_some()) {
+        if crate::overlay::grows_from(&self.st, &what).is_none() && self.shown.panel.as_ref().is_some_and(|p| (p.monitor, p.row) == (monitor, row) && crate::overlay::grows_from(&self.st, &p.what).is_some()) {
             let island = match &what {
                 What::Widget(i) => Some(*i),
                 What::Weather => Some(Island::Status),
                 What::Windows(_) => Some(Island::Apps),
                 _ => None,
             };
-            if let (Some(r), Some(i), Some(s)) = (from.as_mut(), island, self.screen(monitor)) {
+            if let (Some(r), Some(i), Some(s)) = (from.as_mut(), island, self.row(monitor, row)) {
                 let (dx, dy) = s.way_back(&self.st, i);
                 (r.x, r.y) = (r.x + dx, r.y + dy);
             }
         }
         if self.game && matches!(what, What::Start | What::Switcher) {
-            if let Some(screen) = self.screen(monitor) {
+            if let Some(screen) = self.row(monitor, row) {
                 screen.vanish(false);
             }
         }
@@ -2281,7 +2339,8 @@ impl App {
         self.clear_tray_menu();
         self.take_handing();
         self.just_opened();
-        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.shown.panel = Some(Panel { what: what.clone(), monitor, row, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
+        self.over_the_other(monitor, row);
         self.passing = None;
         self.shown.tip = None;
         self.st.monitor = monitor;
@@ -2297,7 +2356,7 @@ impl App {
         // A game can keep recentering the pointer until it loses foreground focus.
         let switcher = what == What::Switcher;
         if !self.run.hands_off && (!switcher || self.game || wins::fullscreen(wins::foreground()).is_some() || win::cursor_confined()) {
-            if let Some(h) = self.screen(monitor).map(|s| s.input) {
+            if let Some(h) = self.row(monitor, row).map(|s| s.input) {
                 let front = wins::foreground();
                 if front != h {
                     if !self.screens.iter().any(|s| s.input == front) {
@@ -2319,11 +2378,19 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
-        self.shown.panel = Some(Panel { what, monitor, from });
+        let row = rows::of(&self.st, monitor, &what);
+        self.shown.panel = Some(Panel { what, monitor, row, from });
+        self.over_the_other(monitor, row);
         self.sort_top();
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
+    }
+    /// What opens at one row lies over the other.
+    fn over_the_other(&self, monitor: isize, row: Row) {
+        if let Some(s) = self.row(monitor, row).filter(|_| self.screens.iter().any(|s| s.m.id == monitor && s.row != row)) {
+            s.raise();
+        }
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
@@ -2457,7 +2524,7 @@ impl App {
         }
         self.before = 0;
         if self.game {
-            if let Some(screen) = self.screen(p.monitor) {
+            if let Some(screen) = self.holder(&p) {
                 screen.vanish(true);
             }
         }
@@ -2495,17 +2562,18 @@ impl App {
             self.dirty |= topic::VIEW;
         }
     }
-    pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
+    pub fn open_menu(&mut self, what: What, (monitor, row): (isize, Row), x: f32, y: f32) {
         self.clear_tray_menu();
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
         self.take_handing();
         self.just_opened();
-        self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
+        self.shown.menu = Some(Panel { what, monitor, row, from: rect(x, y, 0.0, 0.0) });
+        self.over_the_other(monitor, row);
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
-            if let Some(h) = self.screen(monitor).map(|s| s.input) {
+            if let Some(h) = self.row(monitor, row).map(|s| s.input) {
                 if wins::foreground() != h {
                     self.before = wins::foreground();
                     win::focus(h);
@@ -2805,6 +2873,21 @@ impl App {
     }
 
     /// Change the settings and do whatever follows from the change.
+    /// The islands were arranged like that. If they are not any more, that is a step to go back.
+    pub fn remember(&mut self, was: smooth_core::arrange::Arrangement) {
+        if was != self.st.cfg.arrangement() {
+            self.st.undo.push(was);
+            let more = self.st.undo.len().saturating_sub(STEPS);
+            self.st.undo.drain(..more);
+            self.dirty |= topic::VIEW;
+        }
+    }
+    pub fn undo(&mut self) {
+        let Some(was) = self.st.undo.pop() else { return };
+        let steps = self.st.undo.len();
+        self.set(|c| c.arrange(was));
+        self.st.undo.truncate(steps);
+    }
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
@@ -2818,7 +2901,7 @@ impl App {
             }
             self.hold();
         }
-        if was.bar.edge.upright() != self.st.cfg.bar.edge.upright() {
+        if was.edge_of(Island::Pill).upright() != self.st.cfg.edge_of(Island::Pill).upright() {
             // Those are places on a bar of another length.
             self.st.cfg.bar.locked_at.clear();
             self.hold();
@@ -2849,13 +2932,24 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        // What is on the pointer has not arrived yet: it counts once, when it is let go of.
+        if self.taken_from.is_none() {
+            self.remember(was.arrangement());
+        }
+        let moved = |c: &Config| (c.bar.edge, c.bar.all_screens);
+        if was.general.size != now.general.size || moved(&was) != moved(&now) {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
             if let Some(p) = open {
                 self.open(p.what, Some(p.monitor), None);
             }
+        } else {
+            self.fit_rows();
+        }
+        if let Some(p) = &mut self.shown.panel {
+            // What it belongs to may be in the other row now.
+            p.row = rows::of(&self.st, p.monitor, &p.what);
         }
         let g = |c: &Config| {
             let g = &c.general;
@@ -2863,6 +2957,9 @@ impl App {
         };
         if g(&was) != g(&now) {
             self.take_over();
+            self.look_around();
+        } else if was.dock != now.dock || was.bar.without != now.bar.without || was.kept_free(1.0, |_| true) != now.kept_free(1.0, |_| true) {
+            self.reserve();
             self.look_around();
         } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap {
             self.reserve();

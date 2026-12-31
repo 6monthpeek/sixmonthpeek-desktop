@@ -75,6 +75,11 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }
+        // The bar and the dock, on a whole screen.
+        if let Some(e) = val("dock").and_then(|v| Edge::ALL.iter().find(|e| format!("{e:?}").eq_ignore_ascii_case(v))) {
+            st.cfg.set_edge(crate::rows::Row::Dock, *e);
+            st.cfg.switch_dock(true);
+        }
         if has("apart") {
             use smooth_core::config::Stand;
             for (i, to) in [(Island::Status, Stand::End), (Island::ShowDesktop, Stand::Row), (Island::Memory, Stand::Start), (Island::Disk, Stand::Start)] {
@@ -425,7 +430,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
             }
             _ => {}
         }
-        let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+        let mut ctx = Ctx { apps: 10, monitor: 1, row: crate::rows::Row::Bar, w: 1920.0, h: 1080.0 };
         let whole = list.is_empty();
         let parts: Vec<(What, Rect)> = if whole {
             layout::islands(&st, sh, &mut ctx, None).into_iter().map(|(i, r)| (What::Island(i), r)).collect()
@@ -557,8 +562,9 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
 }
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
-    let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let mut ctx = Ctx { apps: 10, monitor: 1, row: crate::rows::Row::Bar, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
+        None if st.cfg.dock.on => (ctx.w, ctx.h),
         // The whole length of the bar, and what is next to it.
         None if st.cfg.bar.edge.upright() => (430.0, 1080.0),
         None => (1920.0, 130.0),
@@ -574,6 +580,16 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             None => p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true),
         }
         match list.first() {
+            None if st.cfg.dock.on => {
+                for row in crate::rows::Row::ALL {
+                    ctx.row = row;
+                    for (i, r) in layout::islands(st, sh, &mut ctx, None) {
+                        let what = What::Island(i);
+                        glass(p, st, r, views::radius(&what, r));
+                        view(p, st, ctx, &what, r);
+                    }
+                }
+            }
             None => {
                 let all = layout::islands(st, sh, &mut ctx, None);
                 for (i, r) in all {
@@ -794,7 +810,7 @@ mod tests {
         for edge in [Edge::Bottom, Edge::Left] {
             let mut st = demo(true, None, None);
             st.cfg.bar.edge = edge;
-            let (what, ctx) = (What::Island(Island::Status), Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 });
+            let (what, ctx) = (What::Island(Island::Status), Ctx { apps: 10, monitor: 1, row: crate::rows::Row::Bar, w: 1920.0, h: 1080.0 });
             let (w, h) = views::size(&st, &gfx.shared, ctx, &what);
             let mut tips = vec![];
             gfx.offscreen(w as u32, h as u32, 1.0, |p| {
@@ -835,7 +851,7 @@ mod tests {
                 st.results = vec![crate::search::file_hit(&f)];
                 st.selected = 0;
             }
-            let ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+            let ctx = Ctx { apps: 10, monitor: 1, row: crate::rows::Row::Bar, w: 1920.0, h: 1080.0 };
             let (w, h) = views::size(&st, sh, ctx, what);
             let mut all = vec![];
             gfx.offscreen(w as u32, h as u32, 1.0, |p| {

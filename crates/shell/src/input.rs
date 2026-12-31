@@ -3,6 +3,7 @@ use crate::acts::At;
 use crate::app::{App, Tick};
 use crate::peek::Peek;
 use crate::overlay::{Cargo, Panel, Side, Slot};
+use crate::rows::Row;
 use crate::state::*;
 use crate::surface::{DragIcon, Place, Poke};
 use crate::ui::{Role, Spot};
@@ -57,6 +58,8 @@ pub enum Grab {
     Tray(String, isize, Slot),
     /// How far from its middle it was taken.
     Island(Island, f32),
+    /// The same in the picture of the screen in the settings, and the window that is in.
+    Chip(Island, isize),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -203,8 +206,24 @@ impl App {
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
                         let off = self.off_middle(n, i, from);
+                        self.taken_from = Some(self.st.cfg.arrangement());
                         self.grab = Grab::Island(i, off);
-                        self.drag_island(n, i, along - off);
+                        self.drag_island(n, i, off);
+                    }
+                    (Slot::Sheet, Some(key)) if far > APP_DRAG => {
+                        let Some(i) = Island::ALL.iter().copied().find(|i| crate::views::settings::layout_rows::key(*i) == key) else { return };
+                        let place = *place;
+                        self.hide_tip();
+                        self.feel(n, Slot::Sheet, place, None);
+                        self.unlight(n, Slot::Sheet);
+                        let _ = self.screens[n].with(&self.st, self.motion, Slot::Sheet, |_, s| {
+                            let up = s.page.lift(&key);
+                            s.page.held = Some(key);
+                            up
+                        });
+                        self.taken_from = Some(self.st.cfg.arrangement());
+                        self.grab = Grab::Chip(i, h);
+                        self.drag_chip(n, i, x, y, false);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
@@ -237,7 +256,13 @@ impl App {
             Grab::Tray(..) => self.drag_tray(n, x, y),
             Grab::Island(i, off) => {
                 let (i, off) = (*i, *off);
-                self.drag_island(n, i, along - off);
+                self.drag_island(n, i, off);
+            }
+            Grab::Chip(i, win) => {
+                let i = *i;
+                if *win == h {
+                    self.drag_chip(n, i, x, y, false);
+                }
             }
             Grab::Window => {}
         }
@@ -374,7 +399,7 @@ impl App {
             self.peeked.push(p);
             self.later(Tick::Peeked, time.as_millis() as u64 + 30);
         }
-        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| s.lowest());
+        let over = self.shown.panel.as_ref().and_then(|p| self.holder(p)).map(|s| s.lowest());
         self.peeking = h.zip(over).and_then(|(h, over)| Peek::new(h, over, time));
     }
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {
@@ -444,7 +469,7 @@ impl App {
             if self.soft {
                 self.close(false);
             }
-            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from: r });
+            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, row: self.screens[n].row, from: r });
             self.dirty |= topic::VIEW;
         }
     }
@@ -492,7 +517,7 @@ impl App {
             }
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
-                self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
+                self.open_menu(What::Menu(Menu::Bar), (self.screens[n].m.id, self.screens[n].row), x, y);
             } else {
                 self.set_field(self.home_field());
             }
@@ -598,7 +623,7 @@ impl App {
             self.moved(h, sx, sy);
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
-        let monitor = self.screens[n].m.id;
+        let (monitor, row) = (self.screens[n].m.id, self.screens[n].row);
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
         match grab {
@@ -611,7 +636,7 @@ impl App {
                 if hit != Some((slot, Some(place))) || spot.label != label {
                     return;
                 }
-                let at = At { monitor, slot, from, x, y };
+                let at = At { monitor, row, slot, from, x, y };
                 match button {
                     // Done already, when it was pressed.
                     Button::Left if matches!(spot.act, Act::TimerPick(_)) => {}
@@ -670,12 +695,20 @@ impl App {
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
+                self.arranged();
+            }
+            Grab::Chip(i, win) => {
+                if win == h {
+                    self.drag_chip(n, i, x, y, true);
+                }
+                self.drop_chip(win);
+                self.arranged();
             }
             Grab::Window => self.drop_window(),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
-        if let Some(n) = self.screens.iter().position(|s| s.m.id == monitor) {
+        if let Some(n) = self.screens.iter().position(|s| (s.m.id, s.row) == (monitor, row)) {
             self.point(n, Some((x, y)));
         }
     }
@@ -699,6 +732,15 @@ impl App {
             Grab::Island(..) => {
                 self.shown.held = None;
                 self.dirty |= topic::VIEW;
+                self.arranged();
+            }
+            Grab::Chip(_, win) => {
+                // Never mind: all are where they were.
+                if let Some(was) = self.taken_from.clone() {
+                    self.set(|c| c.arrange(was));
+                }
+                self.drop_chip(win);
+                self.arranged();
             }
             Grab::Window => {
                 self.shown.cargo = None;
@@ -933,29 +975,96 @@ impl App {
             self.set(|c| c.bar.tray_order = order);
         }
     }
+    /// An island of the picture follows the pointer, and those in the rows make room for it. In the middle of the screen it is
+    /// taken away, but only once it is let go of: on the way from one row to the other it passes there.
+    fn drag_chip(&mut self, n: usize, i: Island, x: f32, y: f32, done: bool) {
+        use crate::views::settings::layout_rows::{bring, key};
+        let scale = self.screens[n].scale;
+        let Some((at, to)) = self.screens[n].surface(Slot::Sheet).and_then(|s| {
+            let at = (x - s.rect.x, y - s.rect.y);
+            Some((at, s.page.out.picture.as_ref()?.drop(&self.st.cfg, i, at.0, at.1)))
+        }) else { return };
+        let _ = self.screens[n].with(&self.st, self.motion, Slot::Sheet, |_, s| s.page.carry_to(&key(i), at, scale));
+        let f = bring(&self.st, i, to);
+        if to != smooth_core::arrange::Drop::Off {
+            self.set(|c| f(c));
+        } else if done {
+            // The others are where they were, whomever it has passed. So is one that has to stay.
+            let was = self.taken_from.clone();
+            self.set(|c| {
+                if let Some(was) = was {
+                    c.arrange(was);
+                }
+                f(c);
+            });
+        }
+    }
+    fn drop_chip(&mut self, win: isize) {
+        if let Some(n) = self.index(win) {
+            let _ = self.screens[n].with(&self.st, self.motion, Slot::Sheet, |_, s| s.page.held = None);
+        }
+        self.dirty |= topic::VIEW;
+    }
+    /// What was dragged has been let go of.
+    fn arranged(&mut self) {
+        if let Some(was) = self.taken_from.take() {
+            self.st.cfg.settle();
+            self.remember(was);
+        }
+        self.fit_rows();
+    }
+    /// What dragging does, for the keyboard: along the row with an arrow, and with one across it to the other row.
+    fn move_chip(&mut self, k: VIRTUAL_KEY) -> bool {
+        use smooth_core::config::Stand;
+        let Some((w, slot, p)) = self.focus else { return false };
+        let Some(page) = self.index(w).and_then(|n| self.screens[n].surface(slot)).map(|s| &s.page) else { return false };
+        let (Some(Act::Open(What::Menu(Menu::Island(i)))), Some(was)) = (page.spot(p).map(|s| s.act.clone()), page.out.picture.clone()) else { return false };
+        let at = |p: &smooth_core::picture::Picture| p.chips.iter().position(|c| c.island == i);
+        let Some(row) = was.chip(i).and_then(|c| c.row) else { return true };
+        let (edge, back) = (self.st.cfg.edge(row), matches!(k, VK_LEFT | VK_UP));
+        if matches!(k, VK_LEFT | VK_RIGHT) != edge.upright() {
+            if let Some(next) = self.st.cfg.beside(row, i)[usize::from(!back)] {
+                self.set(|c| c.swap(row, i, next));
+            }
+        } else {
+            let to = if row == Row::Bar { Row::Dock } else { Row::Bar };
+            let f = crate::views::settings::layout_rows::bring(&self.st, i, smooth_core::arrange::Drop::At(to, None, Stand::Row));
+            self.set(|c| f(c));
+        }
+        // The islands have their numbers in the order of the picture, so the focus goes along.
+        let own = crate::views::settings::layout_rows::own(&self.st);
+        let now = smooth_core::picture::Picture::new(&self.st.cfg, |i| own.as_ref().is_none_or(|o| self.st.shows_on(o.0, i)), was.frame);
+        if let (Place::Chrome(n), Some(a), Some(b)) = (p, at(&was), at(&now)) {
+            self.focus = Some((w, slot, Place::Chrome(n + b - a)));
+        }
+        true
+    }
     /// How far from the middle of an island a point is, along the bar.
     fn off_middle(&self, n: usize, i: Island, at: (f32, f32)) -> f32 {
         let s = &self.screens[n];
         s.island(i).map_or(0.0, |r| s.edge.turn(at).0 - s.edge.turn(r.center_point()).0)
     }
-    fn drag_island(&mut self, n: usize, i: Island, x: f32) {
+    /// It follows the pointer along its row, or over to the other one. `off`: where the pointer holds it, from its middle.
+    fn drag_island(&mut self, n: usize, i: Island, off: f32) {
+        let Some(now) = self.st.cfg.row_of(i) else { return };
+        let ((sx, sy), monitor, held_in) = (self.last, self.screens[n].m.id, self.screens[n].edge);
+        let rows = || self.screens.iter().filter(|s| s.m.id == monitor);
+        let deep = |s: &crate::overlay::Overlay| (crate::layout::bar_depth(&self.st) * s.scale) as i32;
+        let Some(s) = rows().find(|s| s.row != now && (0..deep(s)).contains(&s.depth(sx, sy))).or_else(|| rows().find(|s| s.row == now)) else { return };
+        let (cfg, row, edge, screen) = (&self.st.cfg, s.row, s.edge, (s.ctx.w, s.ctx.h));
+        let x = s.along(sx, sy) - if edge.upright() == held_in.upright() { off } else { 0.0 };
+        let line: Vec<_> = cfg.line(row).iter().filter_map(|k| s.bar.iter().find(|b| b.0 == *k)).map(|b| (b.0, edge.seat(screen, b.1.rect), cfg.stand(row, b.0))).collect();
+        let own = self.screens[n].island(i).unwrap_or_default();
+        // One that is brought to an end of the bar, or to those who stand there, stays there. In between it is one of the row.
+        let (start, end) = crate::rows::reach(&self.st, s.ctx);
+        let free = (start + crate::layout::MARGIN, end - crate::layout::MARGIN);
+        let (next, stand) = smooth_core::layout::brought(line, i, held_in.turn((own.w, own.h)).0, x, free, crate::layout::GAP);
+        let mut then = cfg.clone();
+        then.put(i, row, next, stand);
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
-        let bar = &self.st.cfg.bar;
-        let mut order = bar.in_line();
-        // One that is brought to an end of the bar, or to those who stand there, stays there. In between it is one of the row.
-        let s = &self.screens[n];
-        let screen = (s.ctx.w, s.ctx.h);
-        let line: Vec<_> = order.iter().filter_map(|k| s.bar.iter().find(|b| b.0 == *k)).map(|b| (b.0, s.edge.seat(screen, b.1.rect), bar.stand(b.0))).collect();
-        let (next, stand) = smooth_core::layout::held(&line, i, x, (crate::layout::MARGIN, s.edge.turn(screen).0 - crate::layout::MARGIN), crate::layout::GAP);
-        order.retain(|o| *o != i);
-        let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
-        order.insert(at, i);
-        if order != self.st.cfg.bar.in_line() || stand != self.st.cfg.bar.stand(i) {
-            self.set(|c| {
-                c.bar.set_stand(i, stand);
-                c.bar.order = order;
-            });
+        if then != self.st.cfg {
+            self.set(|c| *c = then);
         }
     }
 
@@ -1239,7 +1348,7 @@ impl App {
         let searching = matches!(self.panel(), Some(What::Start | What::Find)) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
-            VK_ESCAPE if matches!(self.grab, Grab::Start { .. }) => {
+            VK_ESCAPE if matches!(self.grab, Grab::Start { .. } | Grab::Chip(..)) => {
                 win::capture(None);
                 return self.let_go();
             }
@@ -1251,7 +1360,8 @@ impl App {
                 }
                 return self.show_folder(None);
             }
-            VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
+            VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && (self.move_tile(k) || self.move_chip(k)) => return,
+            VK_Z if ctrl && !menu && self.panel() == Some(&What::Settings(Page::Layout)) && self.st.draft(Field::Find).is_empty() => return self.undo(),
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
@@ -1331,14 +1441,14 @@ impl App {
     }
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
-        let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
-        At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
+        let (monitor, row) = self.shown.panel.as_ref().map_or((self.st.monitor, Row::Bar), |p| (p.monitor, p.row));
+        let r = self.screens.iter().filter(|s| s.m.id == monitor).find_map(|s| s.island(Island::Pill)).unwrap_or_default();
+        At { monitor, row, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
-        let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
+        let n = self.index(self.holder(p)?.input)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
         Some((n, slot.or_else(|| crate::overlay::grows_from(&self.st, &p.what).map(Slot::Bar))?))
     }
@@ -1430,7 +1540,7 @@ impl App {
         // Shift+F10 opens the normal menu, never the Shift+right click action (End task).
         let act = if menu { s.alt } else { s.act };
         let (x, y) = if matches!(act, Act::Tray(_) | Act::TrayMenu(_)) { r.center_point() } else { (r.x, r.bottom()) };
-        self.act(act, At { monitor: self.screens[n].m.id, slot, from: r, x, y });
+        self.act(act, At { monitor: self.screens[n].m.id, row: self.screens[n].row, slot, from: r, x, y });
     }
     /// Arrow keys on a slider change it.
     fn nudge(&mut self, by: f32) -> bool {
@@ -1912,9 +2022,11 @@ impl App {
     fn pins_at(&self) -> Option<crate::jobs::PinTo> {
         use crate::jobs::PinTo;
         let (sx, sy) = self.last;
-        let s = self.screens.iter().find(|s| s.m.id == util::monitor_at(sx, sy))?;
-        let (x, y) = s.desktop_point(sx, sy);
-        let (slot, place) = s.hit(x, y)?;
+        let monitor = util::monitor_at(sx, sy);
+        let (s, (slot, place)) = self.screens.iter().filter(|s| s.m.id == monitor).find_map(|s| {
+            let (x, y) = s.desktop_point(sx, sy);
+            Some((s, s.hit(x, y)?))
+        })?;
         let on = s.surface(slot)?;
         match &on.what {
             What::Start | What::StartFolder(_) => Some(PinTo::Start),
@@ -1974,7 +2086,7 @@ impl App {
                 self.dirty |= topic::EDIT;
                 self.edited(*f);
             }
-            _ => self.act(s.act, At { monitor: self.screens[n].m.id, slot, from: r, x: r.x, y: r.bottom() }),
+            _ => self.act(s.act, At { monitor: self.screens[n].m.id, row: self.screens[n].row, slot, from: r, x: r.x, y: r.bottom() }),
         }
     }
 
@@ -1984,7 +2096,7 @@ impl App {
         let Some(s) = self.screens.iter().find(|s| s.m.id == id) else { return };
         let (ux, uy) = s.point(x - s.m.x, y - s.m.y);
         let side = if ux + 180.0 > s.ctx.w { -90.0 } else { 90.0 };
-        self.shown.picker = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
+        self.shown.picker = Some(Panel { what: What::Tip(text), monitor: id, row: Row::Bar, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
         self.dirty |= topic::VIEW;
     }
 }

@@ -68,6 +68,8 @@ pub enum Menu {
     Uninstall(String),
     File(String),
     Bar,
+    /// Where an island could go. See `views::settings::layout_rows`.
+    Island(smooth_core::config::Island),
     /// The languages to choose from.
     Language,
     Power,
@@ -82,6 +84,7 @@ pub enum Menu {
 pub enum Page {
     General,
     Look,
+    Layout,
     Bar,
     Home,
     Search,
@@ -92,7 +95,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 10] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Layout, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -260,6 +263,10 @@ pub enum Act {
     Copy(String),
     Town(Town),
     Set(Change),
+    /// The islands go back to where they were before the last change.
+    Undo,
+    /// Which screen the picture on the layout page is of.
+    PictureOf(isize),
     Autostart(bool),
     /// Copy the program to the user's programs and go on from there, or remove that copy.
     Install(bool),
@@ -482,6 +489,10 @@ pub struct State {
     pub main: isize,
     /// How far from the middle of its screen the pill of a locked bar stands.
     pub held: Vec<(isize, f32)>,
+    /// How the islands were arranged before, the last one at the end.
+    pub undo: Vec<smooth_core::arrange::Arrangement>,
+    /// See `Act::PictureOf`.
+    pub picture_of: Option<isize>,
     /// The screens with a bar, and what they are known by in the settings.
     pub places: Vec<(isize, String)>,
     /// The next keys are the new ones for this shortcut: 0 the quick search, 1 the settings, 2 what was copied.
@@ -620,6 +631,8 @@ impl State {
             monitor: 0,
             main: 0,
             held: vec![],
+            undo: vec![],
+            picture_of: None,
             places: vec![],
             recording: None,
             restoring: false,
@@ -776,7 +789,7 @@ impl State {
     }
     /// Whether the pill of an upright bar lies down over the windows, for something that has to be read.
     pub fn pill_lies(&self) -> bool {
-        self.cfg.bar.edge.upright() && self.pill().has_words()
+        self.cfg.edge_of(smooth_core::config::Island::Pill).upright() && self.pill().has_words()
     }
     /// Visibility follows playback, independently of what a timer or a notification puts in the pill.
     pub fn pill_visible(&self) -> bool {

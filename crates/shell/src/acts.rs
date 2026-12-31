@@ -2,6 +2,7 @@
 use crate::app::{App, Tick};
 use crate::jobs;
 use crate::overlay::{apart, grows_from, panel_owner, Slot};
+use crate::rows::{self, Row};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
@@ -22,6 +23,7 @@ use windows::Win32::Foundation::RECT;
 #[derive(Clone, Copy)]
 pub struct At {
     pub monitor: isize,
+    pub row: Row,
     pub slot: Slot,
     pub from: Rect,
     pub x: f32,
@@ -77,7 +79,7 @@ impl App {
                 if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
-                self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
+                self.open_menu(What::Menu(m), (at.monitor, at.row), at.x, at.y)
             }
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
@@ -522,6 +524,11 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::Undo => self.undo(),
+            Act::PictureOf(id) => {
+                self.st.picture_of = Some(id);
+                self.dirty |= topic::VIEW;
+            }
             Act::Permanent(_) if self.st.permanent.busy => {}
             Act::Permanent(on) => self.permanent(on),
             Act::PermanentLater => {
@@ -621,7 +628,7 @@ impl App {
         if self.game || !self.st.cfg.look.genie || !self.st.look.animations {
             return;
         }
-        let Some(s) = self.screen(self.st.monitor).or(self.screens.first()) else { return };
+        let Some(s) = self.row(self.st.monitor, rows::carrier(&self.st, self.st.monitor)).or(self.screens.first()) else { return };
         let Some(r) = s.buttons().into_iter().find(|b| b.0 == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill)) else { return };
         let at = |v: f32| (v * s.scale).round() as i32;
         let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
@@ -641,7 +648,10 @@ impl App {
     }
     /// Where every window goes when it is minimised: to its button in the bar of its screen.
     pub(crate) fn tell_goals(&self) {
-        let places: Vec<_> = self.screens.iter().map(|s| (s, s.buttons())).collect();
+        // Of the two rows of a screen the one with the apps, or else the one with the pill.
+        let has = |s: &&crate::overlay::Overlay, i| s.island(i).is_some();
+        let (apps, pill): (Vec<_>, Vec<_>) = self.screens.iter().filter(|s| has(s, Island::Apps) || has(s, Island::Pill)).partition(|s| has(s, Island::Apps));
+        let places: Vec<_> = apps.into_iter().chain(pill).map(|s| (s, s.buttons())).collect();
         let windows = self.st.wins.iter().filter_map(|w| {
             let (s, buttons) = places.iter().find(|p| p.0.m.id == w.monitor).or(places.first())?;
             let id = self.st.owner.get(&w.hwnd)?;
@@ -649,7 +659,7 @@ impl App {
             let at = |v: f32| (v * s.scale).round() as i32;
             Some((w.hwnd, (RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show)))
         });
-        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), bars: self.screens.iter().filter(|s| s.side == crate::overlay::Side::Here).map(|s| { let (left, top, right, bottom) = s.area(&self.st); (RECT { left, top, right, bottom }, s.show) }).collect(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
+        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.edge_of(Island::Apps).upright(), bars: self.screens.iter().filter(|s| s.side == crate::overlay::Side::Here).map(|s| { let (left, top, right, bottom) = s.area(&self.st); (RECT { left, top, right, bottom }, s.show) }).collect(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
     }
     /// Close a window that is in front; with the genie effect it goes into the bar.
     pub(crate) fn close_window(&self, h: isize) {
@@ -788,7 +798,7 @@ impl App {
     }
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Keyboard users can have their pointer on an entirely different monitor.
-        if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.screen(at.monitor)) {
+        if let (Some(t), Some(screen)) = (self.st.tray.get(i).cloned(), self.row(at.monitor, at.row)) {
             let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
             let (x, y) = point(at.x, at.y);
             let ((left, top), (right, bottom)) = (point(at.from.x, at.from.y), point(at.from.right(), at.from.bottom()));

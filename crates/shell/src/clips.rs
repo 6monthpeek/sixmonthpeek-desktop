@@ -324,7 +324,8 @@ impl App {
         let Some(f) = self.flight.take() else { return };
         let m = util::monitor_at(f.at.0, f.at.1);
         let (st, motion) = (&self.st, self.motion);
-        let time = self.screens.iter_mut().find(|s| s.m.id == m).and_then(|s| s.fly(st, motion, &f));
+        // Only the row with the pill takes it.
+        let time = self.screens.iter_mut().filter(|s| s.m.id == m).find_map(|s| s.fly(st, motion, &f));
         // Switch from the moving picture to the thumbnail in the same compositor update.
         self.at(Tick::Land, Instant::now() + time.unwrap_or_default());
     }
@@ -409,7 +410,7 @@ impl App {
                     p.stroke(a, 12.0, 1.0, st.pal.line);
                 }
                 None => {
-                    let mut ui = Ui::new(p, st, crate::ui::Ctx { apps: 0, monitor, w, h });
+                    let mut ui = Ui::new(p, st, crate::ui::Ctx { apps: 0, monitor, row: crate::rows::Row::Bar, w, h });
                     let c = ui.c;
                     ui.p.fill(a, 13.0, if c.dark { smooth_core::color::rgb(0x26262b) } else { smooth_core::color::rgb(0xf6f6f8) });
                     let mut r = a.inset(7.0, 7.0);
@@ -435,7 +436,7 @@ impl App {
         let px = (SIZE * scale).ceil() as u32;
         let (st, monitor) = (&self.st, self.st.monitor);
         let tile = smooth_core::start::Tile::App(app.into());
-        let drawn = self.gfx.offscreen(px, px, scale, |p| crate::views::start::drag_icon(&Ui::new(p, st, crate::ui::Ctx { apps: 0, monitor, w: SIZE, h: SIZE }), &tile));
+        let drawn = self.gfx.offscreen(px, px, scale, |p| crate::views::start::drag_icon(&Ui::new(p, st, crate::ui::Ctx { apps: 0, monitor, row: crate::rows::Row::Bar, w: SIZE, h: SIZE }), &tile));
         let Ok(bgra) = drawn else { return };
         let name = self.st.app_name(app);
         // Nothing of the stash has this number.
@@ -487,7 +488,7 @@ impl App {
     }
     fn hang(&mut self) {
         let Some(t) = &self.taking else { return };
-        for s in &mut self.screens {
+        for s in self.screens.iter_mut().filter(|s| s.carries(&self.st)) {
             let _ = s.hold(self.motion, &t.look, t.size, t.at, t.lean);
         }
     }

@@ -235,10 +235,19 @@ fn whole(m: &crate::util::Monitor) -> RECT {
     RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h }
 }
 
-const EDGES: [Edge; 4] = [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right];
-/// Whether `work` still overlaps the strip of the bar or the gap at one of the other edges.
-pub fn uncovered(work: (i32, i32, i32, i32), m: &crate::util::Monitor, edge: Edge, deep: i32, gap: i32) -> bool {
-    EDGES.iter().any(|e| strip_uncovered(work, m, *e, if *e == edge { deep } else { gap }))
+/// How much is to be kept free at each edge of a screen: for the bar, the dock, or as a gap.
+pub type Kept = [(Edge, i32); 4];
+/// Whether `work` still overlaps any of that.
+pub fn uncovered(work: (i32, i32, i32, i32), m: &crate::util::Monitor, kept: &Kept) -> bool {
+    kept.iter().any(|(e, deep)| strip_uncovered(work, m, *e, *deep))
+}
+/// What all of them together leave of the monitor.
+fn left_of(m: &crate::util::Monitor, kept: &Kept) -> RECT {
+    kept.iter().fold(whole(m), |r, (e, deep)| without(r, strip_rect(m, *e, *deep), *e))
+}
+/// Those at the edges other than that one.
+fn beside(kept: &Kept, own: Edge) -> impl Iterator<Item = (Edge, i32)> + '_ {
+    kept.iter().copied().filter(move |(e, deep)| *e != own && *deep > 0)
 }
 /// Whether `work` (`left, top, right, bottom`) still overlaps the reserved edge strip.
 pub fn strip_uncovered(work: (i32, i32, i32, i32), m: &crate::util::Monitor, edge: Edge, deep: i32) -> bool {
@@ -266,8 +275,8 @@ pub struct Strip {
     hwnd: isize,
     /// Without Explorer nobody keeps count of strips: the monitor whose work area we have changed ourselves.
     own: std::cell::Cell<Option<RECT>>,
-    /// Explorer allows a window one strip. So there is one nobody sees for each of the other edges, if they are to have a gap.
-    sides: std::cell::RefCell<Vec<isize>>,
+    /// Explorer allows a window one strip. So there is one nobody sees for each of the other edges where something is kept free.
+    sides: std::cell::RefCell<Vec<(Edge, isize)>>,
 }
 /// Those there are, for when the program ends without coming to drop them.
 static STRIPS: std::sync::Mutex<Vec<(isize, Option<RECT>)>> = std::sync::Mutex::new(vec![]);
@@ -309,27 +318,27 @@ impl Strip {
         });
         Strip { hwnd, own: Default::default(), sides: Default::default() }
     }
-    /// `gap`: how much is kept free at the other edges.
-    pub fn set(&self, m: &crate::util::Monitor, edge: Edge, deep: i32, gap: i32) {
-        let rc = strip_rect(m, edge, deep);
+    /// The window itself stands for what is kept free at the edge `own`.
+    pub fn set(&self, m: &crate::util::Monitor, own: Edge, kept: &Kept) {
         if crate::shell::active() {
-            let all = whole(m);
+            let (all, left) = (whole(m), left_of(m, kept));
             self.own.set(Some(all));
             strips(|s| s.iter_mut().filter(|s| s.0 == self.hwnd).for_each(|s| s.1 = Some(all)));
-            let others = EDGES.iter().filter(|e| **e != edge).map(|e| (*e, strip_rect(m, *e, gap))).collect::<Vec<_>>();
-            let left = others.into_iter().fold(without(all, rc, edge), |r, (e, s)| without(r, s, e));
             return ask(move || crate::shell::work_area(left));
         }
-        self.at(self.hwnd, edge, rc);
+        let deep = kept.iter().find(|k| k.0 == own).map_or(0, |k| k.1);
+        self.at(self.hwnd, own, strip_rect(m, own, deep));
         let mut sides = self.sides.borrow_mut();
-        if gap <= 0 {
-            return sides.drain(..).for_each(drop_side);
+        for (_, h) in sides.extract_if(.., |s| !beside(kept, own).any(|k| k.0 == s.0)) {
+            drop_side(h);
         }
-        if sides.is_empty() {
-            sides.extend((0..EDGES.len() - 1).filter_map(|_| side()));
-        }
-        for (h, e) in sides.iter().zip(EDGES.iter().filter(|e| **e != edge)) {
-            self.at(*h, *e, strip_rect(m, *e, gap));
+        for (e, deep) in beside(kept, own) {
+            if !sides.iter().any(|s| s.0 == e) {
+                sides.extend(side().map(|h| (e, h)));
+            }
+            if let Some((_, h)) = sides.iter().find(|s| s.0 == e) {
+                self.at(*h, e, strip_rect(m, e, deep));
+            }
         }
     }
     fn at(&self, hwnd: isize, edge: Edge, rc: RECT) {
@@ -378,7 +387,7 @@ impl Drop for Strip {
     fn drop(&mut self) {
         strips(|s| s.retain(|s| s.0 != self.hwnd));
         free(self.hwnd, self.own.get());
-        self.sides.borrow_mut().drain(..).for_each(drop_side);
+        self.sides.borrow_mut().drain(..).for_each(|s| drop_side(s.1));
     }
 }
 
@@ -425,10 +434,21 @@ mod tests {
             assert!(strip_uncovered((-1920, 120, 0, 1320), &m, edge, 60) && !strip_uncovered(left, &m, edge, 60));
         }
         // With a gap on every side.
-        let r = EDGES.iter().fold(whole(&m), |r, e| without(r, strip_rect(&m, *e, if *e == Edge::Bottom { 60 } else { 8 }), *e));
+        let kept = |bottom, top, left, right| [(Edge::Bottom, bottom), (Edge::Top, top), (Edge::Left, left), (Edge::Right, right)];
+        let r = left_of(&m, &kept(60, 8, 8, 8));
         assert_eq!((r.left, r.top, r.right, r.bottom), (-1912, 128, -8, 1260));
-        assert!(!uncovered((-1912, 128, -8, 1260), &m, Edge::Bottom, 60, 8) && uncovered((-1920, 120, 0, 1260), &m, Edge::Bottom, 60, 8));
-        assert!(!uncovered((-1920, 120, 0, 1260), &m, Edge::Bottom, 60, 0));
+        assert!(!uncovered((-1912, 128, -8, 1260), &m, &kept(60, 8, 8, 8)) && uncovered((-1920, 120, 0, 1260), &m, &kept(60, 8, 8, 8)));
+        assert!(!uncovered((-1920, 120, 0, 1260), &m, &kept(60, 0, 0, 0)));
+        // A bar and a dock.
+        let both = kept(60, 54, 8, 0);
+        let r = left_of(&m, &both);
+        assert_eq!((r.left, r.top, r.right, r.bottom), (-1912, 174, 0, 1260));
+        assert!(!uncovered((-1912, 174, 0, 1260), &m, &both));
+        // Explorer has forgotten one of them.
+        assert!([(-1912, 174, 0, 1320), (-1912, 120, 0, 1260), (-1920, 174, 0, 1260)].into_iter().all(|w| uncovered(w, &m, &both)));
+        // The window of the bar stands for its own edge, and others for the rest.
+        assert_eq!(beside(&both, Edge::Top).collect::<Vec<_>>(), [(Edge::Bottom, 60), (Edge::Left, 8)]);
+        assert_eq!(beside(&kept(60, 0, 0, 0), Edge::Bottom).count(), 0);
         // Full monitor work area leaves the strip uncovered.
         assert!(strip_uncovered((-1920, 120, 0, 1320), &m, Edge::Bottom, 60));
         assert!(strip_uncovered((-1920, 120, 0, 1320), &m, Edge::Top, 60));
@@ -447,7 +467,8 @@ mod tests {
         let (deep, all) = (m.y + m.h - was.3, whole(&m));
         let strip = Strip::new(0, 0);
         for (gap, left) in [(8, (all.left + 8, all.top + 8, all.right - 8, was.3)), (0, (all.left, all.top, all.right, was.3))] {
-            strip.set(&m, Edge::Bottom, deep, gap);
+            let kept = [(Edge::Bottom, deep), (Edge::Top, gap), (Edge::Left, gap), (Edge::Right, gap)];
+            strip.set(&m, Edge::Bottom, &kept);
             finish(Duration::from_secs(5));
             std::thread::sleep(Duration::from_millis(250));
             println!("gap {gap}: {:?}", work_area(m.id));
@@ -455,7 +476,7 @@ mod tests {
             if is != left {
                 eprintln!("expected {left:?}");
             }
-            assert!(!uncovered(is, &m, Edge::Bottom, deep, gap));
+            assert!(!uncovered(is, &m, &kept));
         }
         drop(strip);
         finish(Duration::from_secs(5));

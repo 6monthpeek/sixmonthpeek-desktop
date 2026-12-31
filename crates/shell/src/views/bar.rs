@@ -42,7 +42,7 @@ struct Flow<'u, 'a, 'p> {
 impl<'a, 'p> Flow<'_, 'a, 'p> {
     /// An island that runs down is as wide as others are high, so texts have a line each.
     fn new<'u>(ui: Option<&'u mut Ui<'a, 'p>>, sh: &'u Shared, st: &State, i: Island) -> Flow<'u, 'a, 'p> {
-        let down = st.cfg.bar.edge.upright() && (i != Island::Pill || !st.pill_lies());
+        let down = st.cfg.edge_of(i).upright() && (i != Island::Pill || !st.pill_lies());
         let h = match i {
             Island::Pill if down => pill_h(st),
             Island::Pill => pill_height(st),
@@ -176,7 +176,7 @@ pub fn pill_height(st: &State) -> f32 {
 }
 /// How wide the pill is when it has nothing to say. On a locked bar that much is always kept for it.
 pub fn rest(st: &State, sh: &Shared) -> f32 {
-    if st.cfg.bar.edge.upright() {
+    if st.cfg.edge_of(Island::Pill).upright() {
         return pill_h(st);
     }
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), down: false };
@@ -199,8 +199,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             Island::ShowDesktop => Some(s.label.clone()),
             // On an upright bar there is only room for the most important number.
-            Island::Pill if st.cfg.bar.edge.upright() && !st.pill_lies() => Some(if st.pill() == Pill::Idle { greeting(st) } else { s.label.clone() }),
-            _ if st.cfg.bar.edge.upright() && i != Island::Pill => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
+            Island::Pill if st.cfg.edge_of(i).upright() && !st.pill_lies() => Some(if st.pill() == Pill::Idle { greeting(st) } else { s.label.clone() }),
+            _ if st.cfg.edge_of(i).upright() && i != Island::Pill => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
             _ => None,
         };
     }
@@ -406,7 +406,7 @@ fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
         }));
     }
     st.sort_tray(&mut pins);
-    let slots = ((st.cfg.bar.edge.turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2);
+    let slots = ((st.cfg.edge_of(Island::Tray).turn((ctx.w, ctx.h)).0 * 0.18 / 32.0) as usize).max(2);
     let visible = if pins.len() > slots { slots - 1 } else { pins.len() };
     (pins, visible)
 }
@@ -446,7 +446,7 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     }
     if visible < pins.len() {
         f.add(36.0, |ui, r| {
-            let q = cell(r, st.cfg.bar.edge, 36.0, 32.0);
+            let q = cell(r, st.cfg.edge_of(Island::Tray), 36.0, 32.0);
             ui.center(&format!("+{}", pins.len() - visible), q, 12.0, 600, ui.c.dim);
             let s = ui.spot(q, tr("In the background"), 11.0, Act::Open(What::Quick(Quick::Main)));
             s.alt = Act::Open(What::Menu(Menu::Bar));
@@ -739,7 +739,7 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
-    let edge = st.cfg.bar.edge;
+    let edge = st.cfg.edge_of(Island::Apps);
     f.gap(5.0);
     let start = |f: &mut Flow| {
         f.add(SLOT, |ui, r| {
@@ -752,7 +752,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         });
     };
     let show_start = st.permanent.active || st.cfg.general.win_key;
-    if show_start && st.cfg.bar.start_left() { start(f); }
+    if show_start && st.cfg.start_first() { start(f); }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
@@ -804,7 +804,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             s.alt = Act::Open(What::Menu(Menu::Bar));
         });
     }
-    if show_start && !st.cfg.bar.start_left() { start(f); }
+    if show_start && !st.cfg.start_first() { start(f); }
     f.gap(5.0);
 }
 
@@ -856,7 +856,7 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     // Never too close to the edges above and below.
     let high = SHOT_H.min(pill_h(st) - 2.0 * SHOT_GAP);
-    if st.cfg.bar.edge.upright() {
+    if st.cfg.edge_of(Island::Pill).upright() {
         let h = (high * p.h as f32 / p.w.max(1) as f32).clamp(high * 0.6, high).round();
         return Some(rect((pill_h(st) - high) / 2.0, SHOT_GAP + 2.0, high, h));
     }

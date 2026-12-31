@@ -24,6 +24,7 @@ mod peek;
 mod permanent;
 mod pick;
 mod render;
+mod rows;
 mod search;
 mod snip;
 mod state;

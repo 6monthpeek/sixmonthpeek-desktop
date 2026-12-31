@@ -104,6 +104,7 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         What::Settings(Page::General) => VIEW | EDIT | ICONS | CLOCK | BAR_CLOCK,
+        What::Settings(Page::Layout) => VIEW | EDIT | ICONS | CLOCK | APPS,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS,
     }
 }
@@ -162,6 +163,8 @@ pub fn key(st: &State, w: &What) -> Key {
 
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
+    // Two rows leave less of the screen than one. The row itself and the quick search go by all of it.
+    let ctx = if matches!(w, What::Island(_) | What::Find | What::Tip(_)) { ctx } else { crate::rows::inner(st, ctx) };
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),

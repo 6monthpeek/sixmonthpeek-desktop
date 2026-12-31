@@ -1,5 +1,6 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
+use crate::rows::Row;
 use crate::state::*;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
 use smooth_core::color::{Color, Palette};
@@ -88,6 +89,8 @@ pub mod g {
     pub const PICKER: char = '\u{EF3C}';
     pub const ACCESS: char = '\u{E776}';
     pub const EDIT: char = '\u{E70F}';
+    pub const UNDO: char = '\u{E7A7}';
+    pub const DOCK: char = '\u{E90E}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
     pub const VIDEO: char = '\u{E714}';
@@ -156,6 +159,17 @@ pub enum Drawn {
     Dot(Color),
     /// The mark of Start.
     Mark,
+    /// An island in the picture of a screen.
+    Chip(Chip),
+}
+#[derive(Clone, PartialEq)]
+pub struct Chip {
+    pub sign: char,
+    /// What it says there instead of its sign, and what it shows, as far as there is room.
+    pub words: String,
+    pub icons: Vec<Drawn>,
+    /// Is it shown on that screen?
+    pub on: bool,
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -164,6 +178,7 @@ impl PartialEq for Drawn {
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Chip(a), Drawn::Chip(b)) => a == b,
             _ => false,
         }
     }
@@ -195,6 +210,8 @@ pub struct Out {
     pub wave: Option<(Rect, Color)>,
     /// The places of the pins in Start, while one of them is being moved too.
     pub pin_cells: Vec<Rect>,
+    /// The picture of a screen in which islands are being arranged.
+    pub picture: Option<smooth_core::picture::Picture>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -219,6 +236,8 @@ pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
     pub monitor: isize,
+    /// Which of its rows of islands.
+    pub row: Row,
     pub w: f32,
     pub h: f32,
 }
@@ -466,6 +485,25 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Chip(chip) => {
+            p.fill(r, 11.0, c.solid.alpha(if chip.on { 0.94 } else { 0.8 }));
+            p.stroke(r, 11.0, 1.0, c.line);
+            let (long, deep, col) = (r.w.max(r.h), r.w.min(r.h), if chip.on { c.text } else { c.dim });
+            let (size, gap) = ((deep * 0.47).min(16.0), 7.0);
+            let n = chip.icons.len().min(((long - 14.0 + gap) / (size + gap)) as usize);
+            if n > 1 {
+                let from = (long - n as f32 * (size + gap) + gap) / 2.0;
+                for (k, d) in chip.icons[..n].iter().enumerate() {
+                    let at = from + k as f32 * (size + gap);
+                    let q = if r.h > r.w { rect(r.cx() - size / 2.0, r.y + at, size, size) } else { rect(r.x + at, r.cy() - size / 2.0, size, size) };
+                    draw_sprite(p, c, d, q);
+                }
+            } else if !chip.words.is_empty() && p.measure(&chip.words, 12.0, 600) <= r.w - 12.0 {
+                p.text(&chip.words, r, Ui::style(12.0, 600, col, Align::Center));
+            } else {
+                p.icon_mid(chip.sign, r, (r.h * 0.6).min(15.0), col);
+            }
+        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

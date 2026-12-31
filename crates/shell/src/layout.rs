@@ -1,4 +1,5 @@
 //! Where the islands of one screen go.
+use crate::rows;
 use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::{bar, find};
@@ -19,20 +20,22 @@ pub fn reserved_depth(st: &State) -> f32 {
     bar_depth(st) + f32::from(st.cfg.bar.work_area_gap)
 }
 
-/// Places in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
+/// Places of one row in units of the interface, on a screen of `w`×`h` such units. Fills in `ctx.apps`.
 /// `grown`: an island that has turned into a panel of that size; the others make room for it. On an upright bar they go
 /// from top to bottom.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let mut order = st.cfg.bar.in_line();
+    let mut order = st.cfg.line(ctx.row);
     order.retain(|i| st.shows_on(ctx.monitor, *i));
     let order = &order;
-    let edge = st.cfg.bar.edge;
-    let (width, grown) = (edge.turn((ctx.w, ctx.h)).0, grown.filter(|_| !edge.upright()));
+    let edge = st.cfg.edge(ctx.row);
+    let (start, end) = rows::reach(st, *ctx);
+    let (width, grown) = (end - start, grown.filter(|_| !edge.upright()));
     let long = |ctx: Ctx, i: Island| match i {
         Island::Pill if edge.upright() => bar::pill_slot(st, sh),
         _ => edge.turn(bar::size(st, sh, ctx, i)).0,
     };
-    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let at = |i: Island| order.iter().position(|o| *o == i);
+    let mid = at(Island::Pill).or(at(Island::Apps)).unwrap_or(0);
     // A panel opened by a shortcut still needs its place, even when the resting pill is hidden.
     let show_pill = st.pill_visible() || matches!(grown, Some((Island::Pill, _)));
     let mut items: Vec<_> = order.iter().copied()
@@ -58,7 +61,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         i.w = long(*ctx, Island::Apps);
     }
     // Some stand at the ends of the bar. The rest stays in the middle, and moves only as far as those need.
-    let stands = |i: Island| st.cfg.bar.stand(i);
+    let stands = |i: Island| st.cfg.stand(ctx.row, i);
     let group = |s: Stand| items.iter().copied().filter(|i| stands(i.kind) == s).collect::<Vec<_>>();
     let (first, mid_row, last) = (group(Stand::Start), group(Stand::Row), group(Stand::End));
     let from = |items: &[Item<Island>], mut x: f32| items.iter().map(|i| { let p = Placed { kind: i.kind, x, w: i.w }; x += i.w + GAP; p }).collect::<Vec<_>>();
@@ -89,7 +92,11 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
             (_, Ordering::Greater) => 0.0,
         };
         if let Some(own) = groups.iter().position(|g| g.iter().any(|p| p.kind == i)) {
-            groups[own] = grow(&groups[own], i, s.0, hold, width, GAP, MARGIN);
+            // Unlike an island, it is too deep for a corner next to the other row.
+            let free = edge.seat((ctx.w, ctx.h), rows::free(st, *ctx));
+            let by = free.at - start;
+            let row: Vec<_> = groups[own].iter().map(|p| Placed { x: p.x - by, ..*p }).collect();
+            groups[own] = grow(&row, i, s.0, hold, free.len, GAP, MARGIN).into_iter().map(|p| Placed { x: p.x + by, ..p }).collect();
             // Those of the other groups keep their places, and leave where there is no room for both.
             let (from, to) = (groups[own][0].x, groups[own].last().map_or(0.0, |p| p.x + p.w));
             for (n, g) in groups.iter_mut().enumerate().filter(|(n, _)| *n != own) {
@@ -109,7 +116,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // A taller pill, with a notification, keeps to the edge of its neighbours.
         let rest = if p.kind == Island::Pill && deep > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::H } else { rest };
         // Panels grow away from the edge.
-        (p.kind, edge.place((ctx.w, ctx.h), Seat { at: p.x, len: p.w, off: gap + (bar::pill_h(st) - rest) / 2.0, deep }))
+        (p.kind, edge.place((ctx.w, ctx.h), Seat { at: start + p.x, len: p.w, off: gap + (bar::pill_h(st) - rest) / 2.0, deep }))
     };
     let mut out: Vec<_> = placed.into_iter().map(place).collect();
     if let Some((_, r)) = out.iter_mut().find(|p| p.0 == Island::Pill && st.pill_lies()) {
@@ -124,35 +131,39 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
-    let edge = st.cfg.bar.edge;
-    let inset = f32::from(st.cfg.bar.edge_gap) + if edge.upright() || !st.pill_visible() { bar::pill_h(st) } else { bar::pill_height(st) } + gap;
-    let ((width, height), (len, deep)) = (edge.turn((ctx.w, ctx.h)), edge.turn(size));
-    let len = len.min((width - 2.0 * MARGIN).max(1.0));
-    let deep = deep.min((height - inset - MARGIN).max(1.0));
-    let at = (edge.turn(from.center_point()).0 - len / 2.0).clamp(MARGIN, (width - len - MARGIN).max(MARGIN));
+    let edge = st.cfg.edge(ctx.row);
+    let pill = !edge.upright() && st.pill_visible() && st.cfg.row_of(Island::Pill) == Some(ctx.row);
+    let inset = f32::from(st.cfg.bar.edge_gap) + if pill { bar::pill_height(st) } else { bar::pill_h(st) } + gap;
+    let free = edge.seat((ctx.w, ctx.h), rows::free(st, ctx));
+    let (len, deep) = edge.turn(size);
+    let len = len.min((free.len - 2.0 * MARGIN).max(1.0));
+    let deep = deep.min((free.far() - inset - MARGIN).max(1.0));
+    let first = free.at + MARGIN;
+    let at = (edge.turn(from.center_point()).0 - len / 2.0).clamp(first, (free.end() - len - MARGIN).max(first));
     edge.place((ctx.w, ctx.h), Seat { at, len, off: inset, deep })
 }
-/// As close to that place as the edges of the screen allow.
-fn within(ctx: Ctx, r: Rect) -> Rect {
-    let near = |at: f32, room: f32| at.clamp(MARGIN, (room - MARGIN).max(MARGIN));
-    rect(near(r.x, ctx.w - r.w), near(r.y, ctx.h - r.h), r.w, r.h)
+/// As close to that place as the edges of the screen allow, and the other row.
+fn within(st: &State, ctx: Ctx, r: Rect) -> Rect {
+    let free = rows::free(st, ctx);
+    let near = |at: f32, from: f32, to: f32| at.clamp(from + MARGIN, (to - MARGIN).max(from + MARGIN));
+    rect(near(r.x, free.x, free.right() - r.w), near(r.y, free.y, free.bottom() - r.h), r.w, r.h)
 }
 
 /// A panel of size `s` that floats next to `from`, away from the edge.
 pub fn above(st: &State, ctx: Ctx, from: Rect, s: (f32, f32), gap: f32) -> Rect {
-    let (edge, screen) = (st.cfg.bar.edge, (ctx.w, ctx.h));
+    let (edge, screen) = (st.cfg.edge(ctx.row), (ctx.w, ctx.h));
     let (from, (len, deep)) = (edge.seat(screen, from), edge.turn(s));
     let off = from.far().max(bar_depth(st) - 3.0) + gap;
-    within(ctx, edge.place(screen, Seat { at: from.middle() - len / 2.0, len, off, deep }))
+    within(st, ctx, edge.place(screen, Seat { at: from.middle() - len / 2.0, len, off, deep }))
 }
 /// A menu at a point: beside the pointer, or next to the bar, never off the screen.
 pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
-    let (edge, screen, depth) = (st.cfg.bar.edge, (ctx.w, ctx.h), reserved_depth(st));
+    let (edge, screen, depth) = (st.cfg.edge(ctx.row), (ctx.w, ctx.h), reserved_depth(st));
     let point = edge.seat(screen, rect(x, y, 0.0, 0.0));
     if point.off < depth {
         return above(st, ctx, edge.place(screen, Seat { off: depth, ..point }), s, 4.0);
     }
-    within(ctx, rect(x, if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y }, s.0, s.1))
+    within(st, ctx, rect(x, if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y }, s.0, s.1))
 }
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
@@ -163,7 +174,7 @@ pub fn quick(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
     let (line, all) = find::heights(st, ctx);
     let (y, end) = match st.cfg.search.place {
         FindAt::Top => (ctx.h * 0.2, ctx.h),
-        FindAt::Middle => ((ctx.h - line) / 2.0, if st.cfg.bar.edge == Edge::Bottom { ctx.h - bar_depth(st) } else { ctx.h }),
+        FindAt::Middle => ((ctx.h - line) / 2.0, if [Some(st.cfg.edge(ctx.row)), rows::other(st, ctx)].contains(&Some(Edge::Bottom)) { ctx.h - bar_depth(st) } else { ctx.h }),
     };
     let lowest = (end - all).min(ctx.h - s.1) - MARGIN;
     rect(((ctx.w - s.0) / 2.0).round(), y.round().min(lowest.floor()).max(MARGIN), s.0, s.1)
@@ -175,7 +186,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, monitor: 0, row: crate::rows::Row::Bar, w, h }, State::new(Default::default(), look))
     }
     fn toast() -> crate::state::Toast {
         let note = smooth_platform::notify::Note { id: 1, app: "Mail".into(), aumid: String::new(), title: "Dinner on Friday".into(), body: "Are you coming?".into(), at: 0, face: None, click: None };

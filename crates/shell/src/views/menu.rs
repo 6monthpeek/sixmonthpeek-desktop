@@ -20,7 +20,7 @@ const GAP: f32 = 9.0;
 /// Marks a line that only says something.
 const QUESTION: char = ' ';
 /// Leaves the place of the icon empty.
-const NONE: char = '\0';
+pub const NONE: char = '\0';
 
 /// Names what the uninstaller belongs to, which may be more than the app that was clicked.
 pub fn question(st: &State, id: &str) -> String {
@@ -104,6 +104,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             let mut v = vec![];
             v.extend([
                 i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
+                i(g::DOCK, tr("Layout"), Act::Open(What::Settings(Page::Layout))),
                 i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
                 None,
             ]);
@@ -116,6 +117,11 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 v.extend([None, i(g::CLOSE, tr("Quit"), Act::Quit)]);
             }
             v
+        }
+        Menu::Island(island) => {
+            let name = Item { glyph: QUESTION, label: super::settings::island_name(*island).into(), act: Act::None, bad: false };
+            let all = super::settings::layout_rows::menu(st, *island).into_iter();
+            [Some(name)].into_iter().chain(all.map(|l| l.and_then(|(glyph, label, act)| i(glyph, label, act)))).collect()
         }
         Menu::Language => {
             let now = st.cfg.general.language.as_str();

@@ -6,7 +6,7 @@
 //!
 //! The `@add_` lines are what somebody writes in that language when they add an appointment or a timer: words or phrases with
 //! commas between them. They are understood next to the English ones.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
@@ -234,7 +234,12 @@ impl Locale {
     }
     fn unpacked(&self) -> String {
         let open = |b: &[u8]| miniz_oxide::inflate::decompress_to_vec(b).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-        crate::identity::renamed(&open(self.packed)) + &open(self.own)
+        let (theirs, own) = (crate::identity::renamed(&open(self.packed)), open(self.own));
+        // What Smooth Desktop has not translated yet may be among ours. Once it has, its own words count, and the tests ask
+        // for ours to go.
+        let ours: HashSet<&str> = own.lines().filter_map(|l| Some(l.split_once(" = ")?.0)).collect();
+        let open = |l: &&str| l.split_once(" = ").is_some_and(|(k, v)| k == v && ours.contains(k));
+        theirs.split_inclusive('\n').filter(|l| !open(&l.trim_end())).chain([own.as_str()]).collect()
     }
     pub fn words(&self) -> &Words {
         &self.head().words
@@ -385,7 +390,6 @@ fn duration_units(s: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     // The language is one for the whole program, so the tests that change it take turns.
     fn alone() -> std::sync::MutexGuard<'static, ()> {
@@ -506,6 +510,20 @@ mod tests {
             let way_back = one["To recover Explorer, hold left Shift + left Ctrl at sign-in, or run rollback.bat from the Sixmonthpeek Desktop folder in Program Files."];
             assert!(way_back.contains(crate::APP), "{}: {way_back}", l.code);
         }
+    }
+    #[test]
+    fn what_was_left_in_english_is_filled_in() {
+        let l = find("tr").unwrap();
+        let theirs = String::from_utf8(miniz_oxide::inflate::decompress_to_vec(l.packed).unwrap()).unwrap();
+        let ours = |k: &str| l.texts().one.get(k).copied();
+        assert!(theirs.contains("Move left = Move left\n"), "it is translated now, so ours can go");
+        assert_eq!((ours("Move left"), ours("Reset"), ours("Bar")), (Some("Sola taşı"), Some("Sıfırla"), Some("Çubuk")));
+        // Words that are the same in both languages stay.
+        assert_eq!(ours("Plan"), Some("Plan"));
+        // Every line is there once, and none is lost.
+        let keys = |t: &str| t.lines().filter_map(|l| Some(l.split_once(" = ")?.0.to_string())).collect::<Vec<_>>();
+        let (all, whole) = (keys(&l.unpacked()), keys(&crate::identity::renamed(&theirs)));
+        assert!(whole.iter().all(|k| all.iter().filter(|x| *x == k).count() == 1));
     }
     #[test]
     fn catalogs_are_whole() {

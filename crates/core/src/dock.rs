@@ -53,6 +53,27 @@ impl Config {
             Row::Dock => self.dock.edge,
         }
     }
+    /// The edge the row of an island is at.
+    pub fn edge_of(&self, i: Island) -> Edge {
+        self.edge(self.row_of(i).unwrap_or(Row::Bar))
+    }
+    /// Is Start before the apps? It is on the side of the pill, and first where the pill is not in their row.
+    pub fn start_first(&self) -> bool {
+        let rows = (self.row_of(Island::Apps), self.row_of(Island::Pill));
+        let line = self.line(rows.0.unwrap_or(Row::Bar));
+        let at = |i| line.iter().position(|o| *o == i);
+        (rows.0 != rows.1 || at(Island::Pill) < at(Island::Apps)) != self.bar.start_far
+    }
+    pub fn hide(&self, row: Row) -> Hide {
+        match row {
+            Row::Bar => self.bar.hide,
+            Row::Dock => self.dock.hide,
+        }
+    }
+    /// Is that how any of the rows there are hides?
+    pub fn hides(&self, how: Hide) -> bool {
+        self.bar.hide == how || self.dock.on && self.dock.hide == how
+    }
     /// As `Bar::stand`, for either row.
     pub fn stand(&self, row: Row, i: Island) -> Stand {
         let (order, stands) = self.parts(row);
@@ -92,9 +113,39 @@ impl Config {
             self.dock.order.retain(|o| *o != i);
         }
     }
+    pub fn set_stand(&mut self, row: Row, i: Island, to: Stand) {
+        match row {
+            Row::Bar => self.bar.set_stand(i, to),
+            Row::Dock => drop(self.dock.stands.insert(i, to)),
+        }
+    }
+    /// One of them changes places with the next in its group.
+    pub fn swap(&mut self, row: Row, a: Island, b: Island) {
+        if row == Row::Bar {
+            return self.bar.swap(a, b);
+        }
+        // Said now, as the last place says something about the button for the desktop.
+        for i in [a, b] {
+            let stand = self.stand(row, i);
+            self.dock.stands.insert(i, stand);
+        }
+        let at = |i| self.dock.order.iter().position(|o| *o == i);
+        if let (Some(x), Some(y)) = (at(a), at(b)) {
+            self.dock.order.swap(x, y);
+        }
+    }
+    /// Those next to an island that stand where it does.
+    pub fn beside(&self, row: Row, i: Island) -> [Option<Island>; 2] {
+        let (line, stand) = (self.line(row), self.stand(row, i));
+        let at = line.iter().position(|o| *o == i);
+        [-1, 1].map(|by| at.and_then(|n| line.get(n.checked_add_signed(by)?)).copied().filter(|o| self.stand(row, *o) == stand))
+    }
     /// Without the dock its islands are back on the bar, where they were.
     pub fn switch_dock(&mut self, on: bool) {
         self.dock.on = on;
+        if on && self.line(Row::Dock).is_empty() {
+            self.dock.order = Dock::default().order;
+        }
         self.repair_dock();
     }
     /// If the other row is there, the two change places.
@@ -268,6 +319,55 @@ mod tests {
         assert_eq!((c.line(Row::Dock), c.row_of(Cpu)), (vec![Apps], None));
         c.bar.order.push(Cpu);
         assert_eq!(c.line(Row::Dock), [Cpu, Apps]);
+        sound(&c);
+    }
+    #[test]
+    fn an_island_knows_the_edge_it_is_at() {
+        let mut c = with_dock();
+        c.dock.hide = Hide::Always;
+        assert_eq!((c.edge_of(Apps), c.edge_of(Pill), c.edge_of(Github)), (Edge::Bottom, Edge::Top, Edge::Top));
+        assert_eq!((c.hide(Row::Dock), c.hide(Row::Bar)), (Hide::Always, c.bar.hide));
+        assert!(c.hides(Hide::Always) && !c.hides(Hide::Covered));
+        c.switch_dock(false);
+        assert_eq!((c.edge_of(Apps), c.hides(Hide::Always)), (Edge::Top, false));
+    }
+    #[test]
+    fn start_is_first_on_a_dock_of_its_own() {
+        for order in ["'apps', 'status', 'pill'", "'pill', 'status', 'apps'"] {
+            let mut c = Config::parse(&format!("[bar]\nedge = 'top'\norder = [{order}]"));
+            assert_eq!(c.start_first(), c.bar.start_left());
+            c.switch_dock(true);
+            assert!(c.start_first());
+            c.bar.start_far = true;
+            assert!(!c.start_first());
+            // Beside the pill again, wherever both are.
+            c.bar.start_far = false;
+            c.put(Pill, Row::Dock, None, Stand::Row);
+            assert!(!c.start_first());
+            c.put(Pill, Row::Dock, Some(Apps), Stand::Row);
+            assert!(c.start_first());
+        }
+    }
+    #[test]
+    fn neighbours_change_places_in_either_row() {
+        let mut c = with_dock();
+        for i in [Cpu, Memory, ShowDesktop] {
+            c.put(i, Row::Dock, None, if i == ShowDesktop { Stand::End } else { Stand::Row });
+        }
+        assert_eq!((c.beside(Row::Dock, Apps), c.beside(Row::Dock, Memory), c.beside(Row::Dock, ShowDesktop)), ([None, Some(Cpu)], [Some(Cpu), None], [None, None]));
+        c.swap(Row::Dock, Apps, Cpu);
+        assert_eq!(c.line(Row::Dock), [Cpu, Apps, Memory, ShowDesktop]);
+        // The last one is told where it stands, so it does not go to the middle when it is the last no more.
+        c.set_stand(Row::Dock, Memory, Stand::End);
+        assert_eq!(c.line(Row::Dock), [Cpu, Apps, Memory, ShowDesktop]);
+        c.swap(Row::Dock, Memory, ShowDesktop);
+        assert_eq!((c.line(Row::Dock), c.stand(Row::Dock, ShowDesktop)), (vec![Cpu, Apps, ShowDesktop, Memory], Stand::End));
+        // On the bar as before, whoever of the dock is between them there.
+        assert_eq!((c.line(Row::Bar), c.beside(Row::Bar, Status)), (vec![Status, Pill, Disk], [None, Some(Pill)]));
+        c.swap(Row::Bar, Status, Pill);
+        assert_eq!(c.line(Row::Bar), [Pill, Status, Disk]);
+        c.set_stand(Row::Bar, Status, Stand::Start);
+        assert_eq!((c.line(Row::Bar), c.stand(Row::Dock, Status)), (vec![Status, Pill, Disk], Stand::Row));
         sound(&c);
     }
     #[test]

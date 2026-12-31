@@ -604,7 +604,7 @@ impl Page {
     fn sprites(&mut self, cx: &Cx) -> Result<()> {
         let k = cx.scale;
         let kids = self.above.Children()?;
-        let edge = cx.st.cfg.bar.edge;
+        let edge = cx.st.cfg.edge(cx.ctx.row);
         let (long, deep) = edge.turn((self.size.w, self.size.h));
         let ground = edge.anchor();
         let list = std::mem::take(&mut self.out.sprites);
@@ -630,7 +630,7 @@ impl Page {
                     d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
                 }
                 _ => {
-                    let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
+                    let changed = live.sprite.draw != s.draw || (live.sprite.r.w, live.sprite.r.h) != (s.r.w, s.r.h);
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
@@ -649,9 +649,9 @@ impl Page {
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
-                    if fresh {
+                    if fresh || changed {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw == Drawn::Mark { (0.5, 0.5) } else { ground };
+                        let ground = if matches!(s.draw, Drawn::Mark | Drawn::Chip(..)) { (0.5, 0.5) } else { ground };
                         l.visual.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
@@ -716,7 +716,7 @@ impl Page {
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
-        let up = |by: f32| cx.st.cfg.bar.edge.inward(by * cx.scale);
+        let up = |by: f32| cx.st.cfg.edge(cx.ctx.row).inward(by * cx.scale);
         let v: Visual = l.visual.cast()?;
         match p {
             _ if cx.motion.reduced => Ok(()),
@@ -730,7 +730,7 @@ impl Page {
     }
     /// The pictures come out one after another, starting at the pointer. `at` is where along the page that is.
     pub fn emerge(&self, cx: &Cx, at: f32, after: Duration) -> Result<()> {
-        let edge = cx.st.cfg.bar.edge;
+        let edge = cx.st.cfg.edge(cx.ctx.row);
         let (x, y) = edge.inward(-30.0 * cx.scale);
         let (offset, from) = if edge.upright() { (h!("Offset.X"), x) } else { (h!("Offset.Y"), y) };
         for l in self.sprites.values().filter(|l| l.sprite.magnify) {

@@ -9,8 +9,15 @@ use smooth_core::search::mentions;
 use smooth_core::{rect, Rect};
 use std::rc::Rc;
 
+macro_rules! picks {
+    ($cur:expr, $a:ident . $b:ident; $($label:expr => $val:expr),+ $(,)?) => {
+        &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b = $val) as Change)),+]
+    };
+}
+
 mod agent_rows;
 mod guest_rows;
+pub mod layout_rows;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -23,6 +30,7 @@ fn page(p: Page) -> (char, &'static str) {
     match p {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
+        Page::Layout => (g::DOCK, tr("Layout")),
         Page::Bar => (g::APPS, tr("Bar")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
@@ -67,9 +75,21 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    let arranging = p == Page::Layout && !finding;
+    let back = (arranging && !ui.st.undo.is_empty()).then(|| {
+        head.cut_right(8.0);
+        head.cut_right(ui.p.measure(tr("Undo"), 13.0, 600) + 46.0)
+    });
     ui.text(if finding { tr("Find a setting") } else { page(p).1 }, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     a.cut_bottom(8.0);
+    if arranging {
+        layout_rows::head(ui, &mut a);
+    }
+    // After the islands, whose places keep their numbers so.
+    if let Some(r) = back {
+        ui.button(r.center(r.w, 32.0), Some(g::UNDO), tr("Undo"), Kind::Normal, Act::Undo);
+    }
     // Measure the page by laying it out without painting.
     let h = {
         let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true, viewport: None, clipped: false, find: None };
@@ -295,12 +315,6 @@ impl List<'_, '_, '_> {
     }
 }
 
-macro_rules! picks {
-    ($cur:expr, $a:ident . $b:ident; $($label:expr => $val:expr),+ $(,)?) => {
-        &[$(($label, $cur == $val, Rc::new(|c: &mut Config| c.$a.$b = $val) as Change)),+]
-    };
-}
-
 pub fn island_name(i: Island) -> &'static str {
     match i {
         Island::Status => tr("Clock and status"),
@@ -450,11 +464,12 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Animation effects are switched off in Windows, so everything appears at once here too."));
             }
         }
+        Page::Layout => layout_rows::rows(l),
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Start"), "", picks!(cfg.bar.start_far, bar.start_far; tr("Beside the pill") => false, tr("Opposite side") => true));
             l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; tr("From the pill") => false, tr("From its button") => true));
-            l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
+            layout_rows::edge(l, smooth_core::dock::Row::Bar, "");
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -519,8 +534,7 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.all_screens && cfg.bar.per_screen && st.places.len() > 1 {
                 let screens: Vec<String> = st.places.iter().map(|p| p.1.clone()).collect();
                 for (n, (id, place)) in st.places.iter().enumerate() {
-                    let name = tr("Screen {}").replace("{}", &(n + 1).to_string());
-                    l.section(&if *id == st.main { format!("{name} · {}", tr("Main screen")) } else { name });
+                    l.section(&layout_rows::screen(st, n));
                     for i in cfg.bar.in_line() {
                         let on = st.shows_on(*id, i);
                         let (place, screens) = (place.clone(), screens.clone());
@@ -534,27 +548,7 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
             l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));
-            let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
-            let places = [(first, Stand::Start), (tr("Middle"), Stand::Row), (last, Stand::End)];
-            let w = (places.iter().map(|p| l.ui.p.measure(p.0, 12.5, 600)).fold(0.0, f32::max) + 24.0).min(96.0) * 3.0;
-            let line = cfg.bar.in_line();
-            for (index, &island) in line.iter().enumerate() {
-                let Some(row) = l.row(island_name(island), "", w + 88.0) else { continue; };
-                let stand = cfg.bar.stand(island);
-                let from = l.ui.out.spots.len();
-                let choices = places.map(|(name, to)| (name.to_string(), to == stand, Act::Set(Rc::new(move |c: &mut Config| c.bar.set_stand(island, to)) as _)));
-                l.ui.segments(rect(row.right() - 84.0 - w, row.cy() - 16.0, w, 32.0), &choices);
-                l.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = island_name(island).into());
-                for (offset, glyph, label, step) in [
-                    (70.0, g::UP, tr("Move left"), -1isize),
-                    (32.0, g::DOWN, tr("Move right"), 1isize),
-                ] {
-                    let Some(&neighbor) = index.checked_add_signed(step).and_then(|i| line.get(i)).filter(|n| cfg.bar.stand(**n) == stand) else { continue; };
-                    let r = rect(row.right() - offset, row.cy() - 15.0, 32.0, 30.0);
-                    let act = Act::Set(Rc::new(move |c| c.bar.swap(island, neighbor)));
-                    l.ui.button(r, Some(glyph), "", Kind::Normal, act).detail = format!("{} · {}", island_name(island), label);
-                }
-            }
+            layout_rows::order(l);
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
