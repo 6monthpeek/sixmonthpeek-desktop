@@ -192,10 +192,10 @@ pub struct Look {
     pub steady_song: bool,
 }
 
-/// The button for the desktop: among the others, or in a corner of the screen, at the start or the end of the bar.
+/// Where an island stands: with the others in the middle, or apart from them where the bar starts or ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum DesktopAt {
+pub enum Stand {
     Row,
     Start,
     End,
@@ -227,8 +227,8 @@ pub struct Bar {
     pub labels: bool,
     pub battery: BatteryLook,
     pub disk: DiskShows,
-    /// Where the button for the desktop stands, once that has been said. See `desktop_at`.
-    pub show_desktop: Option<DesktopAt>,
+    /// Where islands stand that have been told. See `stand`.
+    pub stands: BTreeMap<Island, Stand>,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -265,7 +265,8 @@ impl Bar {
     /// Is Start at the left end of the apps? It stays on the side of the pill, wherever that is put.
     pub fn start_left(&self) -> bool { self.pill_left() != self.start_far }
     fn pill_left(&self) -> bool {
-        let at = |i| self.order.iter().position(|o| *o == i);
+        let line = self.in_line();
+        let at = |i| line.iter().position(|o| *o == i);
         at(Island::Pill) < at(Island::Apps)
     }
     pub const ICON_SIZE_MIN: f32 = 16.0;
@@ -392,9 +393,40 @@ impl Bar {
     }
 }
 impl Bar {
-    /// At the end of the row it goes to the corner, where Windows has its own, unless another place was chosen.
-    pub fn desktop_at(&self) -> DesktopAt {
-        self.show_desktop.unwrap_or(if self.order.last() == Some(&Island::ShowDesktop) { DesktopAt::End } else { DesktopAt::Row })
+    /// The button for the desktop goes from the end of the row to the corner, where Windows has its own, unless it was told
+    /// where to stand.
+    pub fn stand(&self, i: Island) -> Stand {
+        let corner = i == Island::ShowDesktop && self.order.last() == Some(&i);
+        self.stands.get(&i).copied().unwrap_or(if corner { Stand::End } else { Stand::Row })
+    }
+    pub fn set_stand(&mut self, i: Island, to: Stand) {
+        if i == Island::Pill && self.stand(i) != to {
+            // Where it was held is no place for it any more.
+            self.locked_at.clear();
+        }
+        self.stands.insert(i, to);
+    }
+    /// The islands as they are seen, from the start of the bar to its end.
+    pub fn in_line(&self) -> Vec<Island> {
+        let mut v = self.order.clone();
+        v.sort_by_key(|i| match self.stand(*i) {
+            Stand::Start => 0,
+            Stand::Row => 1,
+            Stand::End => 2,
+        });
+        v
+    }
+    /// One of them changes places with the next in its group.
+    pub fn swap(&mut self, a: Island, b: Island) {
+        // Said now, as the last place says something about the button for the desktop.
+        for i in [a, b] {
+            self.stands.insert(i, self.stand(i));
+        }
+        let mut v = self.in_line();
+        if let (Some(x), Some(y)) = (v.iter().position(|i| *i == a), v.iter().position(|i| *i == b)) {
+            v.swap(x, y);
+            self.order = v;
+        }
     }
 }
 impl Default for Bar {
@@ -417,7 +449,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
-            show_desktop: None,
+            stands: BTreeMap::new(),
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
@@ -609,11 +641,13 @@ mod tests {
         c.bar.floating_panels = true;
         c.bar.locked_at.insert("-1920,0".into(), 156.5);
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
-        assert_eq!(c.bar.desktop_at(), DesktopAt::Row);
+        assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Row);
         c.bar.order.push(Island::ShowDesktop);
-        assert_eq!(c.bar.desktop_at(), DesktopAt::End);
-        c.bar.show_desktop = Some(DesktopAt::Start);
-        assert_eq!(c.bar.desktop_at(), DesktopAt::Start);
+        assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::End);
+        c.bar.set_stand(Island::ShowDesktop, Stand::Start);
+        c.bar.set_stand(Island::Cpu, Stand::End);
+        assert_eq!((c.bar.in_line()[0], c.bar.in_line().last()), (Island::ShowDesktop, Some(&Island::Cpu)));
+        assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Start);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 

@@ -3,7 +3,7 @@ use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{DesktopAt, Island};
+use smooth_core::config::{Island, Stand};
 use smooth_core::layout::{fit_apps, grow, row, row_around, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -23,7 +23,7 @@ pub fn reserved_depth(st: &State) -> f32 {
 /// `grown`: an island that has turned into a panel of that size; the others make room for it. On an upright bar they go
 /// from top to bottom.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
-    let order = &st.cfg.bar.order;
+    let order = &st.cfg.bar.in_line();
     let edge = st.cfg.bar.edge;
     let (width, grown) = (edge.turn((ctx.w, ctx.h)).0, grown.filter(|_| !edge.upright()));
     let long = |ctx: Ctx, i: Island| match i {
@@ -51,44 +51,47 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = long(*ctx, Island::Apps);
     }
-    // The button for the desktop may stand in a corner. The rest stays in the middle.
-    let stands = st.cfg.bar.desktop_at();
-    let button = items.iter().position(|i| i.kind == Island::ShowDesktop).filter(|_| stands != DesktopAt::Row).map(|at| items.remove(at));
-    let corner = button.map(|i| Placed { kind: i.kind, x: if stands == DesktopAt::Start { MARGIN } else { (width - MARGIN - i.w).floor() }, w: i.w });
-    let room = |placed: &[Placed<Island>], c: &Placed<Island>| match stands {
-        DesktopAt::Start => placed.first().is_none_or(|p| c.x + c.w + GAP <= p.x),
-        _ => placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x),
-    };
-    let lay = |items: &[Item<Island>]| match items.iter().position(|i| i.kind == Island::Pill).filter(|_| st.cfg.bar.locked) {
+    // Some stand at the ends of the bar. The rest stays in the middle, and moves only as far as those need.
+    let stands = |i: Island| st.cfg.bar.stand(i);
+    let group = |s: Stand| items.iter().copied().filter(|i| stands(i.kind) == s).collect::<Vec<_>>();
+    let (first, mid_row, last) = (group(Stand::Start), group(Stand::Row), group(Stand::End));
+    let from = |items: &[Item<Island>], mut x: f32| items.iter().map(|i| { let p = Placed { kind: i.kind, x, w: i.w }; x += i.w + GAP; p }).collect::<Vec<_>>();
+    let first = from(&first, MARGIN);
+    let last = from(&last, (width - MARGIN + GAP - last.iter().map(|i| i.w + GAP).sum::<f32>()).floor());
+    let mut placed = match mid_row.iter().position(|i| i.kind == Island::Pill).filter(|_| st.cfg.bar.locked) {
         Some(at) => {
             let off = st.held.iter().find(|h| h.0 == ctx.monitor).map_or(0.0, |h| h.1);
-            row_around(items, at, off, bar::rest(st, sh), width, GAP, MARGIN)
+            row_around(&mid_row, at, off, bar::rest(st, sh), width, GAP, MARGIN)
         }
-        None => row(items, width, GAP),
+        None => row(&mid_row, width, GAP),
     };
-    let mut placed = lay(&items);
-    let corner = corner.filter(|c| {
-        let fits = room(&placed, c);
-        if !fits {
-            items.insert(if stands == DesktopAt::Start { 0 } else { items.len() }, Item { kind: c.kind, w: c.w });
-            placed = lay(&items);
-        }
-        fits
-    });
+    if let (Some(a), Some(b)) = (placed.first(), placed.last()) {
+        let low = first.last().map_or(MARGIN, |p| p.x + p.w + GAP);
+        let high = last.first().map_or(width - MARGIN, |p| p.x - GAP);
+        let by = if first.is_empty() && last.is_empty() { 0.0 } else { (high - b.x - b.w).min(0.0).max(low - a.x) };
+        placed.iter_mut().for_each(|p| p.x += by);
+    }
+    let mut groups = [first, placed, last];
     if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
+        // A panel stays over its island. One from the side opens away from the pill, and one at an end of the bar into the screen.
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
+        let hold = match (stands(i), at.cmp(&mid)) {
+            (Stand::Start, _) => 0.0,
+            (Stand::End, _) => 1.0,
+            (_, Ordering::Less) => 1.0,
+            (_, Ordering::Equal) => 0.5,
+            (_, Ordering::Greater) => 0.0,
         };
-        placed = grow(&placed, i, s.0, hold, width, GAP, MARGIN);
+        if let Some(own) = groups.iter().position(|g| g.iter().any(|p| p.kind == i)) {
+            groups[own] = grow(&groups[own], i, s.0, hold, width, GAP, MARGIN);
+            // Those of the other groups keep their places, and leave where there is no room for both.
+            let (from, to) = (groups[own][0].x, groups[own].last().map_or(0.0, |p| p.x + p.w));
+            for (n, g) in groups.iter_mut().enumerate().filter(|(n, _)| *n != own) {
+                g.retain(|p| if n < own { p.x + p.w + GAP <= from + 0.5 } else { to + GAP <= p.x + 0.5 });
+            }
+        }
     }
-    // Like everything next to a panel, it leaves when there is no room for both.
-    if let Some(c) = corner.filter(|c| room(&placed, c)) {
-        placed.insert(if stands == DesktopAt::Start { 0 } else { placed.len() }, c);
-    }
+    let placed = groups.concat();
     let gap = f32::from(st.cfg.bar.edge_gap);
     let place = |p: Placed<Island>| {
         let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
@@ -345,22 +348,58 @@ mod tests {
         // Where it was told to be, wherever it is in the order.
         for edge in [Edge::Bottom, Edge::Left] {
             st.cfg.bar.edge = edge;
-            for (at, corner) in [(DesktopAt::Start, MARGIN), (DesktopAt::End, edge.turn((ctx.w, ctx.h)).0 - MARGIN - bar::H)] {
-                st.cfg.bar.show_desktop = Some(at);
+            for (at, corner) in [(Stand::Start, MARGIN), (Stand::End, edge.turn((ctx.w, ctx.h)).0 - MARGIN - bar::H)] {
+                st.cfg.bar.set_stand(Island::ShowDesktop, at);
                 let v = islands(&st, &sh, &mut ctx, None);
                 let r = v.iter().find(|p| p.0 == Island::ShowDesktop).unwrap().1;
                 assert!((edge.seat((ctx.w, ctx.h), r).at - corner).abs() < 1.0, "{edge:?} {at:?} {r:?}");
-                assert_eq!(v[if at == DesktopAt::Start { 0 } else { v.len() - 1 }].0, Island::ShowDesktop, "in the order they stand in");
+                assert_eq!(v[if at == Stand::Start { 0 } else { v.len() - 1 }].0, Island::ShowDesktop, "in the order they stand in");
             }
-            st.cfg.bar.show_desktop = Some(DesktopAt::Row);
+            st.cfg.bar.set_stand(Island::ShowDesktop, Stand::Row);
             let v = islands(&st, &sh, &mut ctx, None);
             let (a, b) = (edge.seat((ctx.w, ctx.h), v[v.len() - 2].1), edge.seat((ctx.w, ctx.h), v[v.len() - 1].1));
             assert!((a.end() + GAP - b.at).abs() < 0.01);
         }
-        (st.cfg.bar.edge, st.cfg.bar.show_desktop) = (Edge::Bottom, None);
+        st.cfg.bar.edge = Edge::Bottom;
+        st.cfg.bar.stands.clear();
         let w = before.last().unwrap().1.right() - before[0].1.x + 2.0 * MARGIN + GAP + bar::H;
         let v = islands(&st, &sh, &mut screen(w, 864.0).0, None);
         assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
+    }
+    #[test]
+    fn every_island_can_stand_at_either_end() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (2560.0, 1440.0)] {
+            for edge in Edge::ALL.iter().copied() {
+                let (mut ctx, mut st) = screen(w, h);
+                (st.cfg.bar.edge, st.cfg.bar.locked) = (edge, w > 2000.0);
+                let all = edge.turn((w, h)).0;
+                for i in st.cfg.bar.order.clone() {
+                    for (stand, other) in [(Stand::Start, Stand::End), (Stand::End, Stand::Start)] {
+                        st.cfg.bar.stands.clear();
+                        st.cfg.bar.set_stand(i, stand);
+                        // One across from it as well, and one beside it.
+                        let more: Vec<_> = st.cfg.bar.order.iter().copied().filter(|x| *x != i).collect();
+                        st.cfg.bar.set_stand(more[0], other);
+                        st.cfg.bar.set_stand(more[1], stand);
+                        let v = islands(&st, &sh, &mut ctx, None);
+                        let seats: Vec<_> = v.iter().map(|p| edge.seat((w, h), p.1)).collect();
+                        assert_eq!(v.iter().map(|p| p.0).collect::<Vec<_>>(), st.cfg.bar.in_line(), "{edge:?} on {w}");
+                        assert!(seats[0].at == MARGIN && (seats.last().unwrap().end() - all + MARGIN).abs() <= 1.0, "{i:?} {stand:?} {seats:?}");
+                        assert!(seats.windows(2).all(|p| p[0].end() + GAP <= p[1].at + 0.01), "{i:?} {stand:?} {seats:?}");
+                        if edge.upright() {
+                            continue;
+                        }
+                        for who in [Island::Pill, Island::Status] {
+                            let v = islands(&st, &sh, &mut ctx, Some((who, (420.0, 500.0))));
+                            assert!(v.iter().any(|p| p.0 == who && p.1.w == 420.0));
+                            assert!(v[0].1.x >= MARGIN && v.last().unwrap().1.right() <= w - MARGIN + 0.5);
+                            assert!(v.windows(2).all(|p| p[0].1.right() + GAP <= p[1].1.x + 0.51), "{who:?} {v:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {

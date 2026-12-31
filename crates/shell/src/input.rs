@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Island, Stand};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -783,12 +783,27 @@ impl App {
         let edge = self.screens[n].edge;
         let middle = |r: &Rect| edge.turn(r.center_point()).0;
         let next = self.screens[n].bar.iter().filter(|b| b.0 != i && middle(&b.1.rect) > x).min_by(|a, b| middle(&a.1.rect).total_cmp(&middle(&b.1.rect))).map(|b| b.0);
-        let mut order = self.st.cfg.bar.order.clone();
+        let bar = &self.st.cfg.bar;
+        // One that is brought to an end of the bar, or to those who stand there, stays there. In between it is one of the row.
+        let (seats, all) = {
+            let s = &self.screens[n];
+            let screen = (s.ctx.w, s.ctx.h);
+            (s.bar.iter().map(|b| (b.0, edge.seat(screen, b.1.rect))).collect::<Vec<_>>(), edge.turn(screen).0)
+        };
+        let half = seats.iter().find(|s| s.0 == i).map_or(0.0, |s| s.1.len / 2.0);
+        let reach = |to: Stand| seats.iter().filter(move |s| s.0 != i && bar.stand(s.0) == to).map(|s| s.1);
+        let first = reach(Stand::Start).map(|s| s.end()).fold(crate::layout::MARGIN, f32::max);
+        let last = reach(Stand::End).map(|s| s.at).fold(all - crate::layout::MARGIN, f32::min);
+        let stand = if x - half <= first { Stand::Start } else if x + half >= last { Stand::End } else { Stand::Row };
+        let mut order = bar.in_line();
         order.retain(|o| *o != i);
         let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
         order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
+        if order != self.st.cfg.bar.in_line() || stand != self.st.cfg.bar.stand(i) {
+            self.set(|c| {
+                c.bar.set_stand(i, stand);
+                c.bar.order = order;
+            });
         }
     }
 

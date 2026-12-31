@@ -478,32 +478,27 @@ fn rows(l: &mut List, p: Page) {
             }
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
-            for (index, &island) in cfg.bar.order.iter().enumerate() {
-                let Some(row) = l.row(island_name(island), "", 82.0) else { continue; };
+            l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));
+            let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
+            let places = [(first, Stand::Start), (tr("Middle"), Stand::Row), (last, Stand::End)];
+            let w = (places.iter().map(|p| l.ui.p.measure(p.0, 12.5, 600)).fold(0.0, f32::max) + 24.0).min(96.0) * 3.0;
+            let line = cfg.bar.in_line();
+            for (index, &island) in line.iter().enumerate() {
+                let Some(row) = l.row(island_name(island), "", w + 88.0) else { continue; };
+                let stand = cfg.bar.stand(island);
+                let from = l.ui.out.spots.len();
+                let choices = places.map(|(name, to)| (name.to_string(), to == stand, Act::Set(Rc::new(move |c: &mut Config| c.bar.set_stand(island, to)) as _)));
+                l.ui.segments(rect(row.right() - 84.0 - w, row.cy() - 16.0, w, 32.0), &choices);
+                l.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = island_name(island).into());
                 for (offset, glyph, label, step) in [
                     (70.0, g::UP, tr("Move left"), -1isize),
                     (32.0, g::DOWN, tr("Move right"), 1isize),
                 ] {
-                    let Some(to) = index.checked_add_signed(step).filter(|&i| i < cfg.bar.order.len()) else { continue; };
+                    let Some(&neighbor) = index.checked_add_signed(step).and_then(|i| line.get(i)).filter(|n| cfg.bar.stand(**n) == stand) else { continue; };
                     let r = rect(row.right() - offset, row.cy() - 15.0, 32.0, 30.0);
-                    let neighbor = cfg.bar.order[to];
-                    let act = Act::Set(Rc::new(move |c| {
-                        if let (Some(a), Some(b)) = (c.bar.order.iter().position(|&i| i == island), c.bar.order.iter().position(|&i| i == neighbor)) {
-                            // One that leaves its corner stands in the row, where that shows.
-                            if island == Island::ShowDesktop && c.bar.desktop_at() != DesktopAt::Row {
-                                c.bar.show_desktop = Some(DesktopAt::Row);
-                            }
-                            c.bar.order.swap(a, b);
-                        }
-                    }));
+                    let act = Act::Set(Rc::new(move |c| c.bar.swap(island, neighbor)));
                     l.ui.button(r, Some(glyph), "", Kind::Normal, act).detail = format!("{} · {}", island_name(island), label);
                 }
-            }
-            if cfg.bar.order.contains(&Island::ShowDesktop) {
-                let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
-                let at = cfg.bar.desktop_at();
-                let to = |name: &str, x: DesktopAt| (name.to_string(), at == x, Act::Set(Rc::new(move |c| c.bar.show_desktop = Some(x))));
-                l.choose(tr("Show desktop"), tr("In the row, or in a corner of the screen"), &[to(first, DesktopAt::Start), to(tr("In the row"), DesktopAt::Row), to(last, DesktopAt::End)]);
             }
             if cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));

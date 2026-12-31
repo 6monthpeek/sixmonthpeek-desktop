@@ -52,6 +52,12 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }
+        if has("apart") {
+            use smooth_core::config::Stand;
+            for (i, to) in [(Island::Status, Stand::End), (Island::ShowDesktop, Stand::Row), (Island::Memory, Stand::Start), (Island::Disk, Stand::Start)] {
+                st.cfg.bar.set_stand(i, to);
+            }
+        }
         if let Some(v) = args.iter().find_map(|a| a.strip_prefix("corners=")?.parse::<f32>().ok()) {
             st.cfg.look.corners = v;
         }

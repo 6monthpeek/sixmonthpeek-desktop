@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Coming, Gfx, GlassStyle, Layer, Path, Shape, Thumbs};
-use smooth_core::config::{Edge, Hide, Island};
+use smooth_core::config::{Edge, Hide, Island, Stand};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -428,12 +428,15 @@ impl Overlay {
             if let (Some(old), Some((_, new))) = (old, places.iter().find(|p| p.0 == Island::Status)) {
                 let dx = old.rect.x - new.x;
                 places.retain_mut(|(i, r)| {
-                    r.x += dx;
+                    // Those at the ends of the bar do not move with the others.
+                    if st.cfg.bar.stand(*i) == st.cfg.bar.stand(Island::Status) {
+                        r.x += dx;
+                    }
                     *i == Island::Status || (r.x >= layout::MARGIN && r.right() <= self.ctx.w - layout::MARGIN)
                 });
             }
         }
-        if self.alone {
+        if self.alone && st.cfg.bar.stand(Island::Pill) == Stand::Row {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 let (all, len) = (self.edge.turn((self.ctx.w, self.ctx.h)).0, self.edge.turn((p.1.w, p.1.h)).0);
                 p.1 = self.edge.slide(p.1, ((all - len) / 2.0).round());
@@ -796,7 +799,7 @@ impl Overlay {
             let (l, t, r, b) = self.pills(st);
             v.push((l - self.m.x, t - self.m.y, r - self.m.x, b - self.m.y, 0));
         }
-        let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(b.0, b.1.rect)).collect();
+        let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(b.1.rect)).collect();
         for r in resting {
             let r = px(r, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
@@ -818,12 +821,12 @@ impl Overlay {
     }
 
     /// The part between the middle of an island and the edge of the screen. It belongs to the island
-    /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
-    /// desktop has all of its corner.
-    fn to_the_edge(&self, i: Island, r: Rect) -> Rect {
+    /// too: the edge is easy to hit, and the pointer is there when it has called the bar. An island at the end
+    /// of the bar has all of its corner.
+    fn to_the_edge(&self, r: Rect) -> Rect {
         let screen = (self.ctx.w, self.ctx.h);
         let (s, all) = (self.seat(r), self.edge.turn(screen).0);
-        let (first, last) = (i == Island::ShowDesktop && s.at < layout::MARGIN + 1.0, i == Island::ShowDesktop && s.end() > all - layout::MARGIN - 1.0);
+        let (first, last) = (s.at < layout::MARGIN + 1.0, s.end() > all - layout::MARGIN - 1.0);
         let (at, end) = (if first { 0.0 } else { s.at }, if last { all } else { s.end() });
         // A pill that lies on an upright bar is much deeper than the others.
         let half = if self.edge.upright() { s.deep.min(views::bar::PILL_H) } else { s.deep } / 2.0;
@@ -884,8 +887,8 @@ impl Overlay {
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
             let below = || {
-                let What::Island(i) = f.what else { return None };
-                self.to_the_edge(i, f.rect).contains(x, y).then(|| {
+                let What::Island(_) = f.what else { return None };
+                self.to_the_edge(f.rect).contains(x, y).then(|| {
                     let ((at, _), (len, deep)) = (self.edge.turn((x - f.rect.x, y - f.rect.y)), self.edge.turn((f.rect.w, f.rect.h)));
                     self.edge.turn((at.min(len - 1.0), deep / 2.0))
                 })
