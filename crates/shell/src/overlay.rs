@@ -82,6 +82,8 @@ pub fn in_the_middle(w: &What) -> bool {
 
 /// How long an island takes to turn from the picture of the wallpaper to what is really behind it, and back.
 const FADE: Duration = Duration::from_millis(160);
+/// A panel that stands turns so slowly from the picture of what is behind it to the blur of Windows that nobody sees it.
+const SETTLE: Duration = Duration::from_millis(500);
 /// How long the islands need at most to come over the edge.
 const ARRIVE: Duration = Duration::from_millis(700);
 /// Does one of these windows lie under an island at `r`, on the screen that begins at `corner`?
@@ -178,6 +180,8 @@ pub struct Overlay {
     spent: Vec<(Instant, win::Frost)>,
     frame_layer: Option<Layer>,
     panel_frame: Option<Rc<Bitmap>>,
+    /// The screen as it was before a panel opened, and where the panel is that the picture was made for.
+    panel_screen: Option<(smooth_platform::image::Pixels, Option<Rect>)>,
     lens: Lens,
     thumbs: Thumbs,
     strip: Option<Strip>,
@@ -262,6 +266,7 @@ impl Overlay {
             frame_layer: None,
             spent: vec![],
             panel_frame: None,
+            panel_screen: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
             strip: None,
@@ -438,18 +443,9 @@ impl Overlay {
         // Never sample again while our own panel is in the frame.
         let needs_frame = self.style.limited_host && (panel.is_some() || menu.is_some() || tip.is_some());
         if !needs_frame {
-            self.panel_frame = None;
-        } else if self.panel_frame.is_none() {
-            if let Some(layer) = &self.frame_layer {
-                if let Some(mut frame) = win::panel_background(self.m.x, self.m.y, self.m.w, self.m.h) {
-                    // The blur of Windows takes its place once the panel stands, and is not to be seen coming.
-                    win::as_acrylic(&mut frame.bgra);
-                    let b = Bitmap::new(frame.w, frame.h, frame.bgra);
-                    layer.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
-                    b.release_upload();
-                    self.panel_frame = Some(b);
-                }
-            }
+            (self.panel_frame, self.panel_screen) = (None, None);
+        } else if self.panel_screen.is_none() {
+            self.panel_screen = win::panel_background(self.m.x, self.m.y, self.m.w, self.m.h).map(|p| (p, None));
         }
         let grown = panel.as_ref().and_then(|p| Some((grows_from(st, &p.what).filter(|i| st.shows_on(self.m.id, *i))?, views::size(st, &sh, self.ctx, &p.what))));
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);
@@ -476,6 +472,18 @@ impl Overlay {
         if let Some((i, x)) = shown.held {
             if let Some(p) = places.iter_mut().find(|p| p.0 == i) {
                 p.1 = self.edge.slide(p.1, x - self.edge.turn((p.1.w, p.1.h)).0 / 2.0);
+            }
+        }
+        // The blur of Windows takes its place once the panel stands, and is not to be seen coming.
+        if let (Some(layer), Some((all, made))) = (&self.frame_layer, &mut self.panel_screen) {
+            let to = grown.and_then(|(i, _)| places.iter().find(|p| p.0 == i)).map(|p| p.1);
+            if self.panel_frame.is_none() || to.is_some() && *made != to {
+                let at = to.map_or([0.0; 4], |r| [r.x, r.y, r.w, r.h].map(|v| v * self.scale));
+                let frame = win::behind(all, self.m.w, at);
+                let b = Bitmap::new(frame.w, frame.h, frame.bgra);
+                layer.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0))?;
+                b.release_upload();
+                (self.panel_frame, *made) = (Some(b), to);
             }
         }
         let edge = self.edge.anchor();
@@ -1236,7 +1244,7 @@ impl Overlay {
             match frost {
                 _ if out => {}
                 Some(_) if back => {}
-                Some(_) if of_bar => s.glass.uncover(FADE),
+                Some(_) if of_bar => s.glass.uncover(if island { FADE } else { SETTLE }),
                 f => s.glass.native_underlay(f.is_some()),
             }
         }

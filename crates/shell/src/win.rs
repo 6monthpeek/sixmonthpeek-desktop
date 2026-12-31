@@ -844,10 +844,56 @@ fn acrylic_has_the_colours_it_was_seen_with() {
     }
 }
 
-/// Downsample before reading any pixels back. Only the blurred frame leaves this function.
+/// One pixel of that picture for so many of the screen: with three box passes of `SOFT` it comes closest to the blur of Windows.
+const COARSE: f32 = 6.5;
+pub const SOFT: usize = 4;
+/// What Windows will show in a panel at `at`, in pixels of a screen `wide` pixels wide, made of a small picture of all of that.
+/// Its blur takes in only what is right beneath, and goes on with the outermost colours of that at the edges.
+pub fn behind(screen: &smooth_platform::image::Pixels, wide: i32, at: [f32; 4]) -> smooth_platform::image::Pixels {
+    use smooth_platform::image::Pixels;
+    // A panel swings a little beyond its place.
+    const MORE: usize = 8;
+    let mut all = Pixels { w: screen.w, h: screen.h, bgra: screen.bgra.clone() };
+    let (w, h, k) = (screen.w as usize, screen.h as usize, screen.w as f32 / wide.max(1) as f32);
+    let near = |v: f32, n: usize| ((v * k).round().max(0.0) as usize).min(n);
+    let (l, t, r, b) = (near(at[0], w), near(at[1], h), near(at[0] + at[2], w), near(at[1] + at[3], h));
+    all.blur(SOFT);
+    if l < r && t < b {
+        // As in a mirror.
+        const FAR: usize = 3 * SOFT + MORE;
+        let fold = |i: usize, from: usize, n: usize| { let k = (i as isize - FAR as isize).rem_euclid(2 * n as isize) as usize; from + if k < n { k } else { 2 * n - 1 - k } };
+        let (pw, ph) = (r - l + 2 * FAR, b - t + 2 * FAR);
+        let mut part = Pixels { w: pw as u32, h: ph as u32, bgra: Vec::with_capacity(pw * ph * 4) };
+        for y in 0..ph {
+            for x in 0..pw {
+                part.bgra.extend_from_slice(&screen.bgra[(fold(y, t, b - t) * w + fold(x, l, r - l)) * 4..][..4]);
+            }
+        }
+        part.blur(SOFT);
+        for y in t.saturating_sub(MORE)..(b + MORE).min(h) {
+            for x in l.saturating_sub(MORE)..(r + MORE).min(w) {
+                let from = ((y + FAR - t) * pw + x + FAR - l) * 4;
+                all.bgra[(y * w + x) * 4..][..4].copy_from_slice(&part.bgra[from..][..4]);
+            }
+        }
+    }
+    as_acrylic(&mut all.bgra);
+    all
+}
+#[cfg(test)]
+#[test]
+fn the_blur_of_a_panel_knows_only_what_is_beneath_it() {
+    // White, but for what the panel lies on: nothing of the white comes in at its edges.
+    let (w, h) = (100usize, 60usize);
+    let bgra = (0..w * h).flat_map(|i| if (20..60).contains(&(i % w)) && (10..40).contains(&(i / w)) { [0, 0, 0, 255] } else { [255; 4] }).collect();
+    let all = behind(&smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra }, 200, [40.0, 20.0, 80.0, 60.0]);
+    let at = |x: usize, y: usize| all.bgra[(y * w + x) * 4];
+    assert_eq!((at(20, 10), at(59, 39)), (at(40, 25), at(40, 25)));
+    assert!(at(90, 50) > 150);
+}
+/// A small picture of a screen: made small before any of it is read back.
 pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smooth_platform::image::Pixels> {
-    // Match the opening blur to the slightly wider native acrylic kernel.
-    let sample = |n: i32| (n as f32 / 8.5).round() as i32;
+    let sample = |n: i32| (n as f32 / COARSE).round() as i32;
     let (w, h) = (sample(width), sample(height));
     if w < 1 || h < 1 { return None; }
     let mut info = BITMAPINFO::default();
@@ -878,8 +924,5 @@ pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smoot
         result?
     };
     for pixel in bgra.chunks_exact_mut(4) { pixel[3] = 255; }
-    let mut frame = smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra };
-    // Three box passes approximate a 29 px Gaussian, which is the closest to that of Windows.
-    frame.blur(3);
-    Some(frame)
+    Some(smooth_platform::image::Pixels { w: w as u32, h: h as u32, bgra })
 }

@@ -879,7 +879,13 @@ impl Glass {
     pub fn uncover(&self, time: Duration) {
         let back = self.covering.take().is_some();
         if self.native.replace(true) && !back { return; }
-        let _ = fade(&self.backdrop, None, 0.0, time, Duration::ZERO);
+        // Evenly: a fade that begins fast is seen as a jump.
+        let _ = (|| {
+            let a = self.gfx.compositor.CreateScalarKeyFrameAnimation()?;
+            a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &self.gfx.compositor.CreateLinearEasingFunction()?)?;
+            a.SetDuration(span(time))?;
+            self.backdrop.StartAnimation(h!("Opacity"), &a)
+        })();
         if !back {
             self.update_mask(self.corner());
             let _ = self.shade();
