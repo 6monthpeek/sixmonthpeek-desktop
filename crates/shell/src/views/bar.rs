@@ -366,7 +366,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let round = st.cfg.bar.round_battery;
                     f.add(if round { 18.0 } else { 17.0 }, |ui, r| battery(ui, r, b));
                     f.gap(if round { 5.0 } else { 3.0 });
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", TEXT, 400, c.dim);
+                    f.text(&smooth_core::i18n::percent(b.percent), TEXT, 400, c.dim);
                 }
             });
             let g = &st.cfg.general;
@@ -377,8 +377,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 if !custom {
                     f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), TEXT, 400, c.dim);
                     f.gap(7.0);
-                    let sample = smooth_core::bar_clock::display(22 * 3600 + 58 * 60 + 58, st.h24(), g.show_seconds, "");
-                    f.sized(&time, &sample, TEXT, 600, c.text);
+                    // All figures are equally wide, so it only ever moves with the hour. Room for a second figure
+                    // of the hour would be a hole on the right for most of the day.
+                    f.text(&time, TEXT, 600, c.text);
                 } else {
                     // Leave room for the other islands, even with a very long pattern.
                     let area = rect(f.x, 0.0, ctx.w * 0.4, f.h);
