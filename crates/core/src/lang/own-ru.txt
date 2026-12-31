@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} уже запущен и использует панель задач и клавиши. Закрыть его и продолжить?

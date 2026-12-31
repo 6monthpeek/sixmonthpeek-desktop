@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} 正在執行，並佔用工作列和按鍵。要關閉它並繼續嗎？

@@ -213,15 +213,17 @@ pub struct Locale {
     /// What the settings file and `--render` call it, such as `pl`.
     pub code: &'static str,
     top: &'static str,
-    /// The texts, packed by build.rs.
+    /// The texts, packed by build.rs: those of Smooth Desktop, and those of what came here (`own-*.txt`). They are apart, so
+    /// that its translations can be merged without a conflict.
     packed: &'static [u8],
+    own: &'static [u8],
     /// Read when they are needed: of most languages that is only the head, to find the one Windows is in.
     head: OnceLock<Head>,
     texts: OnceLock<Texts>,
 }
 impl Locale {
-    const fn new(code: &'static str, top: &'static str, packed: &'static [u8]) -> Locale {
-        Locale { code, top, packed, head: OnceLock::new(), texts: OnceLock::new() }
+    const fn new(code: &'static str, top: &'static str, packed: &'static [u8], own: &'static [u8]) -> Locale {
+        Locale { code, top, packed, own, head: OnceLock::new(), texts: OnceLock::new() }
     }
     fn head(&self) -> &Head {
         self.head.get_or_init(|| Head::parse(self.top))
@@ -231,7 +233,8 @@ impl Locale {
         self.texts.get_or_init(|| Texts::parse(String::leak(self.unpacked())))
     }
     fn unpacked(&self) -> String {
-        miniz_oxide::inflate::decompress_to_vec(self.packed).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default()
+        let open = |b: &[u8]| miniz_oxide::inflate::decompress_to_vec(b).ok().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+        crate::identity::renamed(&open(self.packed)) + &open(self.own)
     }
     pub fn words(&self) -> &Words {
         &self.head().words
@@ -244,10 +247,10 @@ impl Locale {
 
 macro_rules! languages {
     ($($code:literal)*) => {
-        static LOCALES: [Locale; [$($code),*].len()] = [$(Locale::new($code, include_str!(concat!(env!("OUT_DIR"), "/", $code, ".head")), include_bytes!(concat!(env!("OUT_DIR"), "/", $code, ".texts")))),*];
+        static LOCALES: [Locale; [$($code),*].len()] = [$(Locale::new($code, include_str!(concat!(env!("OUT_DIR"), "/", $code, ".head")), include_bytes!(concat!(env!("OUT_DIR"), "/", $code, ".texts")), include_bytes!(concat!(env!("OUT_DIR"), "/own-", $code, ".texts")))),*];
     };
 }
-// English first, then by name. A new language is added here and gets its file in `lang/`.
+// English first, then by name. A new language is added here and gets its two files in `lang/`.
 languages!("en" "cs" "de" "es" "fr" "it" "hu" "pl" "pt" "vi" "tr" "ru" "ja" "zh-cn" "zh-tw" "ko");
 
 pub fn locales() -> &'static [Locale] {
@@ -493,6 +496,16 @@ mod tests {
         set_language("fr");
         assert_eq!([plural(0, "day", "days"), plural(1, "day", "days"), plural(2, "day", "days")], ["0 jour", "1 jour", "2 jours"].map(String::from));
         set_language("en");
+    }
+    #[test]
+    fn every_language_calls_us_by_our_name() {
+        for l in LOCALES.iter().skip(1) {
+            assert!(!l.unpacked().contains(crate::ORIGIN), "{}", l.code);
+            let one = &l.texts().one;
+            assert!(one["Install Sixmonthpeek Desktop"].contains(crate::APP), "{}", l.code);
+            let way_back = one["To recover Explorer, hold left Shift + left Ctrl at sign-in, or run rollback.bat from the Sixmonthpeek Desktop folder in Program Files."];
+            assert!(way_back.contains(crate::APP), "{}: {way_back}", l.code);
+        }
     }
     #[test]
     fn catalogs_are_whole() {

@@ -49,10 +49,12 @@ enum What {
     File(String),
 }
 
-/// Us, in any of our forms. A line may name a path with short names, so the end of it counts.
+/// Us, in any of our forms, and Smooth Desktop, as there is room for one shell only. A line may name a path with short
+/// names, so the end of it counts.
 fn own(line: &str) -> bool {
+    use smooth_core::identity::{EXE, KEYS_EXE, ORIGIN_EXES, SHELL_EXE};
     let l = line.to_lowercase();
-    ["smooth-desktop", "smooth-shell", "smooth-keys"].iter().any(|n| l.contains(n))
+    [EXE, SHELL_EXE, KEYS_EXE].iter().map(|n| n.trim_end_matches(".exe")).chain(ORIGIN_EXES).any(|n| l.contains(n))
 }
 /// The program at the beginning of a line.
 fn program(line: &str) -> Option<String> {
@@ -193,6 +195,7 @@ mod tests {
     }
     #[test]
     fn we_do_not_start_ourselves() {
+        assert!(own(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-desktop.exe""#) && own(r"C:\X\Sixmonthpeek-Shell.exe"));
         assert!(own(r#""C:\Program Files\Smooth Desktop\smooth-desktop.exe""#) && own(r"C:\X\Smooth-Shell.exe") && !own(r"C:\Program Files\Smoothie\s.exe"));
         assert!(all().iter().all(|w| matches!(w, What::Line(l) | What::File(l) if !own(l))));
     }

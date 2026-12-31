@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} đang chạy và đang dùng thanh tác vụ cùng các phím. Đóng nó và tiếp tục?

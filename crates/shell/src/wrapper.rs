@@ -2,7 +2,7 @@
 //! It runs from a copy that only an administrator can change. As long as all goes well it does nothing at all; if the bar
 //! does not come up or ends in a way it should not, or if somebody holds left Shift and left Ctrl while signing in,
 //! everything is undone and Explorer takes over (`permanent.rs`).
-use crate::{guard, install, intercept, parts, permanent, win};
+use crate::{guard, intercept, parts, permanent, win};
 use smooth_core::i18n::tr;
 use smooth_platform::{shell, util};
 use std::os::windows::process::CommandExt;
@@ -285,7 +285,7 @@ fn back(why: Why) {
     }
     let clean = permanent::back();
     note(if clean { "undone" } else { "undone for this user; the rest needs an administrator" });
-    for p in winrust_common::proc::list().into_iter().filter(|(p, n)| *p != std::process::id() && (n.to_lowercase().starts_with("smooth-desktop") || n.eq_ignore_ascii_case("ShellAppRuntime.exe"))) {
+    for p in winrust_common::proc::list().into_iter().filter(|(p, n)| *p != std::process::id() && (n.to_lowercase().starts_with(smooth_core::identity::EXE.trim_end_matches(".exe")) || n.eq_ignore_ascii_case("ShellAppRuntime.exe"))) {
         winrust_common::proc::kill(p.0);
     }
     shell::release();
@@ -303,13 +303,13 @@ fn back(why: Why) {
         std::thread::sleep(Duration::from_millis(100));
     }
     smooth_core::i18n::set_language(util::system_look().language);
-    let text = tr("Smooth Desktop did not work as the desktop of Windows, so Windows Explorer is back. Permanent mode is off.");
+    let text = tr("Sixmonthpeek Desktop did not work as the desktop of Windows, so Windows Explorer is back. Permanent mode is off.");
     let _ = unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(smooth_core::APP), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND) };
 }
 
 /// Is this the copy that Windows starts as its shell?
 pub fn is_me() -> bool {
-    std::env::current_exe().is_ok_and(|e| e == install::protected("smooth-shell.exe"))
+    std::env::current_exe().is_ok_and(|e| e == permanent::wrapper())
 }
 
 #[cfg(test)]

@@ -320,8 +320,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
-pub const CLASS: PCWSTR = w!("SmoothShell");
-const HOST: PCWSTR = w!("SmoothShellHost");
+pub const CLASS: PCWSTR = w!("SixmonthpeekShell");
+const HOST: PCWSTR = w!("SixmonthpeekShellHost");
 
 const FROST: PCWSTR = w!("SmoothPanelFrost");
 /// `x, y, w, h`

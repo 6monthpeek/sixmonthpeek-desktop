@@ -90,7 +90,7 @@ fn run() {
     let starter = loop {
         let found = proc::tree().into_iter().find(|(p, _, n)| {
             let n = n.to_lowercase();
-            (n == "smooth-shell.exe" || n == "smooth-desktop.exe") && proc::cmdline(*p).is_some_and(|l| l.contains(FLAG))
+            (n == smooth_core::identity::SHELL_EXE || n == smooth_core::identity::EXE) && proc::cmdline(*p).is_some_and(|l| l.contains(FLAG))
         });
         match found {
             Some(p) => break p.0,

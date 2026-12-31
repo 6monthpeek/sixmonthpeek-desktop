@@ -1,6 +1,9 @@
 //! Where the parts of a larger program keep what they remember: one folder of that program instead of several of their own.
 use std::{ffi::OsString, path::PathBuf, sync::OnceLock};
 
+/// What that program is called (`smooth_core::APP`), for the title of a box.
+pub const APP: &str = "Sixmonthpeek Desktop";
+
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// Call it first. Without it everything stays where the separate programs have it.

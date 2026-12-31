@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {}이(가) 실행 중이며 작업 표시줄과 키를 사용하고 있습니다. 종료하고 계속할까요?

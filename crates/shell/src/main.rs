@@ -15,6 +15,7 @@ mod instead;
 mod intercept;
 mod jobs;
 mod layout;
+mod origin;
 mod overlay;
 mod parts;
 mod peek;
@@ -39,7 +40,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
-const HELP: &str = "smooth-desktop [option]
+const HELP: &str = "sixmonthpeek-desktop [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --files [path]  the file manager
@@ -141,11 +142,13 @@ fn run(trial: bool) {
     let var = |k: &str| std::env::var(k).ok();
     let screens = var("SMOOTH_SCREEN").map_or(0, |s| s.split(',').filter_map(|n| n.trim().parse::<u32>().ok()).filter(|n| *n < 32).fold(0, |bits, n| bits | 1 << n));
     let how = app::Run { trial, hands_off: var("SMOOTH_TEST").is_some(), screens };
+    install::adopt();
     if !trial && !shell::active() {
+        if !origin::make_way() {
+            return;
+        }
         // A copy that did not end properly may have left the taskbar hidden.
         taskbar::give_back(PATIENCE);
-        install::renamed();
-        std::thread::spawn(install::renamed_autostart);
         guard::start();
     }
     let before = std::panic::take_hook();

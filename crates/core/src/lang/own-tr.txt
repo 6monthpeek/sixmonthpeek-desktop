@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} çalışıyor, görev çubuğunu ve tuşları o kullanıyor. Kapatıp devam edilsin mi?

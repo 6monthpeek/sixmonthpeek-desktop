@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = A(z) {} fut, és használja a tálcát és a billentyűket. Bezárja, és folytatja?

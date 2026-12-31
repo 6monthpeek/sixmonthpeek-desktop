@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} běží a používá hlavní panel a klávesy. Ukončit ho a pokračovat?

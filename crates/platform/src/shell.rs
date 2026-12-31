@@ -13,7 +13,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The file manager and the task manager look for the same name (`winrust_common::permanent`).
-pub const MARK: &str = r"Local\SmoothDesktopShell";
+pub const MARK: &str = r"Local\SixmonthpeekDesktopShell";
 static HELD: AtomicIsize = AtomicIsize::new(0);
 
 /// Looked up anew: only for what lives for a moment, or watches.

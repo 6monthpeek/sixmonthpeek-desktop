@@ -15,7 +15,7 @@ pub const FLAG: &str = "--taskmgr";
 const OPTIONS: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
 const PROGRAM: &str = "taskmgr.exe";
 const WISH: windows::core::PCWSTR = w!("SmoothTasks");
-const CHANGED: windows::core::PCWSTR = w!(r"Local\SmoothTasksChanged");
+const CHANGED: windows::core::PCWSTR = w!(r"Local\SixmonthpeekTasksChanged");
 
 /// The bar says whether it wants this. The helper listens.
 pub fn wish(host: isize, on: bool) {
@@ -40,11 +40,11 @@ fn line() -> Option<String> {
 }
 /// Of any copy of ours. Somebody else's is left alone.
 fn ours(line: &str) -> bool {
-    line.ends_with(&format!("\" {FLAG}"))
+    line.ends_with(&format!("\" {FLAG}")) && !crate::install::of_origin(line)
 }
 /// In permanent mode the place is taken for good (`permanent.rs`), and not by the helper.
 fn fixed(line: &str) -> bool {
-    line.to_lowercase().contains(r"\smooth-shell.exe")
+    line.to_lowercase().contains(&format!(r"\{}", smooth_core::identity::SHELL_EXE))
 }
 fn take() {
     let set = util::reg_text(HKEY_LOCAL_MACHINE, &key(), "Debugger");
@@ -109,7 +109,10 @@ mod tests {
     #[test]
     fn only_our_own_is_taken_back() {
         assert!(ours(&line().unwrap()) && !fixed(&line().unwrap()));
-        assert!(fixed(r#""C:\Program Files\Smooth\smooth-shell.exe" --taskmgr"#));
+        assert!(fixed(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe" --taskmgr"#));
+        assert!(ours(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-keys.exe" --taskmgr"#));
+        // Smooth Desktop has the same helper.
+        assert!(!ours(r#""C:\Program Files\Smooth\smooth-keys.exe" --taskmgr"#) && !ours(r#""C:\Program Files\Smooth\smooth-shell.exe" --taskmgr"#));
         assert!(!ours(r#""C:\Tools\procexp64.exe""#));
         assert!(!ours(r#""C:\Tools\other.exe" --taskmgr /x"#));
     }

@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} が実行中で、タスクバーとキーを使用しています。終了して続けますか？

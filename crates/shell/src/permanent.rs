@@ -10,6 +10,7 @@
 //! which starts Explorer for every user who has not chosen this.
 use crate::install;
 use smooth_core::i18n::tr;
+use smooth_core::identity::{APP, EXE, SHELL_EXE};
 use smooth_platform::{task, util};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -32,11 +33,11 @@ const WINLOGON: &str = r"Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 const EVERYONE: &str = r"SYS:Microsoft\Windows NT\CurrentVersion\Winlogon";
 const EACH: &str = r"USR:Software\Microsoft\Windows NT\CurrentVersion\Winlogon";
 /// Ours, in the settings of the user: which program to run, and how things were before.
-const OWN: &str = r"Software\Smooth Desktop\Permanent";
+const OWN: &str = r"Software\Sixmonthpeek Desktop\Permanent";
 /// What opens a folder, for this user.
 const FOLDERS: [&str; 3] = ["Directory", "Folder", "Drive"];
-const ROLLBACK: &str = "Smooth Desktop rollback";
-const RESCUE: &str = "Smooth Desktop rescue";
+const ROLLBACK: &str = "Sixmonthpeek Desktop rollback";
+const RESCUE: &str = "Sixmonthpeek Desktop rescue";
 const INSTALL_LOG: &str = "permanent-install.log";
 
 fn log_install(message: &str) {
@@ -84,10 +85,10 @@ impl Reg {
 
 /// The copy that Windows starts.
 pub fn wrapper() -> PathBuf {
-    install::protected("smooth-shell.exe")
+    install::protected(SHELL_EXE)
 }
 fn named(line: &str) -> bool {
-    line.to_lowercase().contains(r"\smooth-shell.exe")
+    line.to_lowercase().contains(&format!(r"\{SHELL_EXE}"))
 }
 /// The program this user runs, as the copy above has to know it.
 pub fn program() -> Option<PathBuf> {
@@ -119,7 +120,7 @@ fn free(r: &Reg) -> Result<()> {
         || others(r.shell(), named)
         || others(r.debugger("explorer.exe"), named)
         // The one of the ordinary mode ends in the same word.
-        || others(r.debugger("taskmgr.exe"), |l| named(l) || l.ends_with(&format!("\" {TASKMGR}")))
+        || others(r.debugger("taskmgr.exe"), |l| named(l) || l.ends_with(&format!("\" {TASKMGR}")) && !install::of_origin(l))
     {
         return Err(Error::new(ERROR_ALREADY_ASSIGNED.to_hresult(), ""));
     }
@@ -259,7 +260,7 @@ fn script(sid: &str, exe: &Path) -> String {
         .collect();
     format!(
         "@echo off\r\n\
-         rem Smooth Desktop, permanent mode: this brings Windows Explorer and its Task Manager back.\r\n\
+         rem {APP}, permanent mode: this brings Windows Explorer and its Task Manager back.\r\n\
          rem Run it from anywhere, also from a command prompt. It changes the registry only.\r\n\
          setlocal\r\n\
          set \"PATH=%SystemRoot%\\System32;%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\"\r\n\
@@ -290,12 +291,12 @@ fn script(sid: &str, exe: &Path) -> String {
          :explorer\r\n\
          rem 4. Only now\r\n\
          if defined AUTO (\r\n\
-         \x20 shutdown /r /t 8 /c \"Smooth Desktop did not start. Windows restarts with its own desktop.\"\r\n\
+         \x20 shutdown /r /t 8 /c \"{APP} did not start. Windows restarts with its own desktop.\"\r\n\
          \x20 exit /b\r\n\
          )\r\n\
-         taskkill /f /im smooth-shell.exe >nul 2>&1\r\n\
+         taskkill /f /im {SHELL_EXE} >nul 2>&1\r\n\
          taskkill /f /im ShellAppRuntime.exe >nul 2>&1\r\n\
-         taskkill /f /im smooth-desktop.exe >nul 2>&1\r\n\
+         taskkill /f /im {EXE} >nul 2>&1\r\n\
          start \"\" \"%SystemRoot%\\explorer.exe\"\r\n\
          echo Windows Explorer is back. It is best to sign out once.\r\n"
     )
@@ -412,7 +413,7 @@ fn look(exe: &Path, seconds: u32) -> String {
          goto undo\r\n\
          :runs\r\n\
          ping -n {seconds} 127.0.0.1 >nul\r\n\
-         tasklist /nh | findstr /i /b \"smooth-shell.exe explorer.exe\" >nul && exit /b\r\n\
+         tasklist /nh | findstr /i /b \"{SHELL_EXE} explorer.exe\" >nul && exit /b\r\n\
          rem nobody is signed in any more\r\n\
          tasklist /nh | findstr /i /b \"sihost.exe\" >nul || exit /b\r\n\
          :undo\r\n"
@@ -440,7 +441,7 @@ fn undo(r: &Reg) -> bool {
 pub fn clean() {
     if !taken() {
         let _ = task::remove(ROLLBACK);
-        for f in ["smooth-shell.exe", "smooth-shell.old.exe", "rollback.bat"] {
+        for f in [SHELL_EXE, "sixmonthpeek-shell.old.exe", "rollback.bat"] {
             let _ = std::fs::remove_file(install::protected(f));
         }
     }
@@ -532,7 +533,7 @@ mod tests {
         }
     }
     fn files() -> (PathBuf, PathBuf) {
-        (r"C:\Program Files\Smooth\smooth-shell.exe".into(), r"C:\Some folder\smooth-desktop.exe".into())
+        (r"C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe".into(), r"C:\Some folder\sixmonthpeek-desktop.exe".into())
     }
 
     #[test]
@@ -548,11 +549,11 @@ mod tests {
         free(r).unwrap();
         take(r, &w, &p, true).unwrap();
         assert!(left(r));
-        assert_eq!(r.debugger("explorer.exe").as_deref(), Some(r#""C:\Program Files\Smooth\smooth-shell.exe" --intercept-explorer"#));
-        assert_eq!(r.debugger("taskmgr.exe").as_deref(), Some(r#""C:\Program Files\Smooth\smooth-shell.exe" --taskmgr"#));
-        assert_eq!(r.shell().as_deref(), Some(r#""C:\Program Files\Smooth\smooth-shell.exe""#));
+        assert_eq!(r.debugger("explorer.exe").as_deref(), Some(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe" --intercept-explorer"#));
+        assert_eq!(r.debugger("taskmgr.exe").as_deref(), Some(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe" --taskmgr"#));
+        assert_eq!(r.shell().as_deref(), Some(r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-shell.exe""#));
         assert_eq!(util::reg_text(HKEY_CURRENT_USER, &r.shell_of_all(), "Shell").as_deref(), Some("explorer.exe"), "other users keep theirs");
-        assert_eq!(util::reg_text(HKEY_CURRENT_USER, &other, "").as_deref(), Some(r#""C:\Some folder\smooth-desktop.exe" --files "%1""#));
+        assert_eq!(util::reg_text(HKEY_CURRENT_USER, &other, "").as_deref(), Some(r#""C:\Some folder\sixmonthpeek-desktop.exe" --files "%1""#));
         // Twice is as good as once: what was there before is not forgotten for it.
         free(r).unwrap();
         take(r, &w, &p, true).unwrap();
@@ -589,6 +590,7 @@ mod tests {
         let r = &s.0;
         for (key, name, value) in [
             (r.options("taskmgr.exe"), "Debugger", r#""C:\Tools\procexp64.exe""#),
+            (r.options("taskmgr.exe"), "Debugger", r#""C:\Program Files\Smooth\smooth-keys.exe" --taskmgr"#),
             (r.options("explorer.exe"), "Debugger", "x.exe"),
             (r.mine(WINLOGON), "Shell", "cairo.exe"),
             (r.shell_of_all(), "Shell", "kiosk.exe"),
@@ -606,7 +608,7 @@ mod tests {
             }
         }
         // Ours from the ordinary mode is no obstacle.
-        util::reg_set_text(HKEY_CURRENT_USER, &r.options("taskmgr.exe"), "Debugger", r#""C:\Program Files\Smooth\smooth-keys.exe" --taskmgr"#).unwrap();
+        util::reg_set_text(HKEY_CURRENT_USER, &r.options("taskmgr.exe"), "Debugger", r#""C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-keys.exe" --taskmgr"#).unwrap();
         free(r).unwrap();
     }
     #[test]
@@ -647,6 +649,6 @@ mod tests {
     #[test]
     fn who_we_are() {
         assert!(user().is_some_and(|s| s.starts_with("S-1-5-")));
-        assert!(!named(r"C:\Program Files\Smooth\smooth-keys.exe") && named(r#""C:\Program Files\Smooth\Smooth-Shell.exe" --x"#));
+        assert!(!named(r"C:\Program Files\Sixmonthpeek Desktop\sixmonthpeek-keys.exe") && named(r#""C:\Program Files\Sixmonthpeek Desktop\Sixmonthpeek-Shell.exe" --x"#));
     }
 }

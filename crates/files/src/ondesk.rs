@@ -13,7 +13,7 @@ use windows::Win32::UI::Accessibility::{AccessibleObjectFromWindow, IAccessible}
 use windows::Win32::UI::Shell::{FOLDERFLAGS, FVM_ICON, FWF_AUTOARRANGE, FWF_NOICONS, FWF_SNAPTOGRID, IFolderView2, IShellBrowser, IShellItem, IShellItemArray, IShellView, IShellWindows, SID_STopLevelBrowser, SIGDN_FILESYSPATH, SORTCOLUMN, SORT_ASCENDING, SORT_DESCENDING, SVGIO_ALLVIEW, SVGIO_SELECTION, SVSI_DESELECTOTHERS, SVSI_EDIT, SVSI_ENSUREVISIBLE, SVSI_FOCUSED, SVSI_POSITIONITEM, SVSI_SELECT, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows};
 
 pub(crate) const ARG: &str = "--on-desktop";
-const CLASS: &str = "SmoothDeskHost";
+const CLASS: &str = "SixmonthpeekDeskHost";
 const STAYS: Duration = Duration::from_secs(300); // without the bar; with it, for as long as the bar is there
 const FRESH: Duration = Duration::from_secs(1800); // how long the entries of other programs are good for
 static ON: AtomicBool = AtomicBool::new(false);
@@ -41,7 +41,7 @@ pub(crate) unsafe fn start(inst: HINSTANCE) -> HWND {
     let h = CreateWindowExW(WS_EX_TOOLWINDOW, class.as_ptr(), ptr::null(), WS_POPUP | WS_CLIPCHILDREN, 0, 0, 800, 600, 0 as _, 0 as _, inst, ptr::null());
     LAST.set(Some(Instant::now()));
     windows_sys::Win32::UI::Shell::SetWindowSubclass(h, Some(message), 1, 0);
-    BAR.set(FindWindowW(w("SmoothShellHost").as_ptr(), ptr::null()));
+    BAR.set(FindWindowW(w("SixmonthpeekShellHost").as_ptr(), ptr::null()));
     SetTimer(h, 0x5D, 3000, Some(tick));
     let a: Vec<i32> = winrust_common::launch::args().skip(2).filter_map(|a| a.parse().ok()).collect();
     if let [what, x, y] = a[..] { PostMessageW(h, asks(), what as usize, ((y as u16 as u32) << 16 | x as u16 as u32) as isize); }

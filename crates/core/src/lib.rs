@@ -10,6 +10,7 @@ pub mod edit;
 pub mod feeds;
 pub mod gesture;
 pub mod i18n;
+pub mod identity;
 pub mod ics;
 pub mod layout;
 pub mod looks;
@@ -26,7 +27,4 @@ pub mod tray_menu;
 
 pub use smooth_shapes::{color, geom, rect, Rect};
 
-/// The one place the product name lives.
-pub const APP: &str = "Smooth Desktop";
-/// What it was called before.
-pub const WAS: &str = "Smooth";
+pub use identity::{APP, ORIGIN};

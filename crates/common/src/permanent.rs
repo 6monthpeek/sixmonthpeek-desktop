@@ -16,4 +16,4 @@ pub fn active() -> bool {
         true
     })
 }
-pub const MARK: &str = r"Local\SmoothDesktopShell";
+pub const MARK: &str = r"Local\SixmonthpeekDesktopShell";

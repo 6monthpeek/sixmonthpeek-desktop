@@ -2,13 +2,14 @@
 //! All of it belongs to the current user and can be undone.
 use crate::win::{call, Call};
 use smooth_core::i18n::tr;
-use smooth_core::{APP, WAS};
+use smooth_core::identity::{self, EXE as FILE};
+use smooth_core::{APP, ORIGIN};
 use smooth_platform::{apps, task, taskbar, util};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
-use windows::core::{w, Error, HSTRING};
+use windows::core::{Error, HSTRING};
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
@@ -21,7 +22,7 @@ type Done = windows::core::Result<()>;
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Smooth Desktop";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Sixmonthpeek Desktop";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -30,32 +31,30 @@ fn wrong(m: impl std::fmt::Display) -> Error {
     Error::new(E_FAIL, m.to_string())
 }
 
-/// It was called Smooth before: the settings and the start with Windows go on under the new name.
-/// Call it before anything reads the settings.
-pub fn renamed() {
-    if std::env::var_os("SMOOTH_HOME").is_none() {
-        let (from, to) = (folder("LOCALAPPDATA", WAS), folder("LOCALAPPDATA", APP));
-        move_folder(&from, &to);
-    }
-}
-/// All of `from` to `to`, where one of our windows may have been first and left a few files. Settings already there stay.
-fn move_folder(from: &std::path::Path, to: &std::path::Path) {
-    if !from.is_dir() || to.join("config.toml").exists() || std::fs::rename(from, to).is_ok() {
+/// Whoever comes from Smooth Desktop keeps the look and the layout. Its own settings stay where they are, for it may go on
+/// being used. Call it before anything reads the settings.
+pub fn adopt() {
+    if std::env::var_os("SMOOTH_HOME").is_some() {
         return;
     }
-    for e in std::fs::read_dir(from).into_iter().flatten().flatten() {
-        let _ = std::fs::rename(e.path(), to.join(e.file_name()));
+    if let Err(e) = copy_settings(&folder("LOCALAPPDATA", ORIGIN), &util::data_dir()) {
+        eprintln!("the settings of {ORIGIN} could not be taken over: {e}");
     }
-    let _ = std::fs::remove_dir(from); // only when it is empty
 }
-/// The same for starting with Windows, which may take a moment.
-pub fn renamed_autostart() {
-    let entry = util::reg_text(HKEY_CURRENT_USER, RUN, WAS).is_some();
-    if (task::on(WAS) || entry) && start_with_windows(&exe().to_string_lossy()).is_ok() {
-        let _ = task::remove(WAS);
-        util::reg_delete(HKEY_CURRENT_USER, RUN, WAS);
-        util::reg_delete(HKEY_CURRENT_USER, APPROVED, WAS);
+/// Once: settings that are there already are never replaced.
+fn copy_settings(from: &Path, to: &Path) -> std::io::Result<()> {
+    let (theirs, ours) = (from.join("config.toml"), to.join("config.toml"));
+    if ours.exists() || !theirs.exists() {
+        return Ok(());
     }
+    let text = std::fs::read_to_string(theirs)?;
+    std::fs::create_dir_all(to)?;
+    std::fs::write(ours, identity::adopted(&text))
+}
+/// Did Smooth Desktop write this line? It has the same ones, with its own file in them. A build of ours may still have the
+/// name of its file.
+pub fn of_origin(line: &str) -> bool {
+    identity::of_origin(line) && !line.to_lowercase().contains(&exe().to_string_lossy().to_lowercase())
 }
 
 pub fn autostart() -> bool {
@@ -105,13 +104,13 @@ pub fn hurry_autostart() {
 // The helper for keys over programs that run as administrator. It has their rights, so its file lies where
 // only an administrator can change it.
 
-const KEYS: &str = "Smooth keys";
+const KEYS: &str = "Sixmonthpeek Desktop keys";
 /// A file that only an administrator can change.
 pub fn protected(name: &str) -> PathBuf {
-    folder("ProgramFiles", "Smooth").join(name)
+    folder("ProgramFiles", APP).join(name)
 }
 fn keys_file() -> PathBuf {
-    protected("smooth-keys.exe")
+    protected(identity::KEYS_EXE)
 }
 /// Put a program where another one may be running: that one steps aside.
 pub fn put(from: &Path, to: &Path) -> Done {
@@ -162,25 +161,24 @@ pub fn keys_remove() -> Done {
     Ok(())
 }
 pub(crate) fn keys_end() {
-    let _ = Command::new("taskkill.exe").args(["/F", "/IM", "smooth-keys.exe"]).creation_flags(CREATE_NO_WINDOW.0).status();
+    let _ = Command::new("taskkill.exe").args(["/F", "/IM", identity::KEYS_EXE]).creation_flags(CREATE_NO_WINDOW.0).status();
     std::thread::sleep(Duration::from_millis(300));
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
-const FILE: &str = "smooth-desktop.exe";
 /// Where the installed copy is, or will be: what Installed apps says, as long as there is one, so that it never is there twice.
 pub fn home() -> PathBuf {
     let known = util::reg_text(HKEY_CURRENT_USER, REMOVE, "InstallLocation").map(PathBuf::from);
-    known.filter(|d| d.is_absolute() && d.join(FILE).is_file()).unwrap_or_else(|| folder("LOCALAPPDATA", r"Programs\Smooth Desktop"))
+    known.filter(|d| d.is_absolute() && d.join(FILE).is_file()).unwrap_or_else(|| folder("LOCALAPPDATA", "Programs").join(APP))
 }
 /// Windows does not care about capital letters in paths.
 fn same(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy())
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\Smooth Desktop.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs").join(format!("{APP}.lnk"))
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
@@ -192,7 +190,7 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("Smooth Desktop is still running")))
+    Err(wrong(tr("Sixmonthpeek Desktop is still running")))
 }
 
 /// Whether this is the installed copy, and not one that runs from where it was downloaded to.
@@ -250,7 +248,7 @@ pub fn updated() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove Smooth Desktop from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove Sixmonthpeek Desktop from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
     let place = home();
@@ -277,7 +275,7 @@ pub fn uninstall() -> Done {
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
-    ask(tr("Smooth Desktop has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("Sixmonthpeek Desktop has been removed."), MB_OK | MB_ICONINFORMATION);
     if same(&exe(), &to) {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -295,6 +293,40 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("Smooth Desktop"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), &HSTRING::from(APP), MB_OK | MB_ICONERROR);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn settings_are_copied_once_and_stay_with_smooth_desktop() {
+        let d = std::env::temp_dir().join(format!("sixmonthpeek-adopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (from, to) = (d.join(ORIGIN), d.join(APP));
+        let ours = || std::fs::read_to_string(to.join("config.toml")).ok();
+        // Nobody had Smooth Desktop: nothing is made up.
+        copy_settings(&from, &to).unwrap();
+        assert!(!to.exists());
+
+        std::fs::create_dir_all(&from).unwrap();
+        let text = "[bar]\nedge = \"top\"\n";
+        std::fs::write(from.join("config.toml"), text).unwrap();
+        std::fs::write(from.join("todos.json"), "[]").unwrap();
+        copy_settings(&from, &to).unwrap();
+        assert_eq!(ours().as_deref(), Some(text));
+        assert!(from.join("config.toml").exists() && from.join("todos.json").exists() && !to.join("todos.json").exists());
+
+        // Changed here since: the next start leaves it alone.
+        std::fs::write(to.join("config.toml"), "[bar]\nedge = \"bottom\"\n").unwrap();
+        copy_settings(&from, &to).unwrap();
+        assert!(ours().unwrap().contains("bottom"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    #[test]
+    fn what_windows_knows_us_by() {
+        assert!(REMOVE.ends_with(APP) && KEYS.starts_with(APP));
+        assert!(!of_origin(&format!("\"{}\" --files \"%1\"", exe().display())));
     }
 }

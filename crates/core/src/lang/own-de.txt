@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} läuft und belegt die Taskleiste und die Tasten. Beenden und fortfahren?

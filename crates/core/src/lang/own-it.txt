@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} è in esecuzione e usa la barra delle applicazioni e i tasti. Chiuderlo e continuare?

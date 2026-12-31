@@ -1,0 +1,1 @@
+{} is running and holds the taskbar and the keys. Close it and go on? = {} 正在运行，并占用任务栏和按键。要关闭它并继续吗？
