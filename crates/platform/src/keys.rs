@@ -911,6 +911,18 @@ mod tests {
         CHORDS[3].store(0, Relaxed);
     }
     #[test]
+    fn win_and_space_goes_through_the_keyboard_layouts() {
+        LAYOUTS.store(true, Relaxed);
+        let space = VK_SPACE.0;
+        let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (space, true), (space, false), (space, true), (space, false), (LWIN, false)]);
+        assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Native(space, false); 2], "one for each press, and Start stays closed");
+        assert!(v[1].swallow && v[2].swallow && v[5].mask);
+        let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (VK_LSHIFT.0, true), (space, true)]);
+        assert_eq!(v[2].key, Some(Key::Native(space, true)));
+        assert!(native(VK_SPACE, false) && native(VK_SPACE, true));
+        LAYOUTS.store(false, Relaxed);
+    }
+    #[test]
     fn touchpad_taps_and_directional_swipes() {
         let mut m = Machine::default();
         let tap = VK_BROWSER_SEARCH.0;
