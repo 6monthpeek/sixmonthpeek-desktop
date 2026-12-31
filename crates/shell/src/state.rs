@@ -169,6 +169,7 @@ pub enum Act {
     EndProcess(u32),
     Window(isize),
     ShowDesktop,
+    Folder(os::util::Folder),
     CloseWindow(isize),
     OpenPlayer,
     Media(os::media::Cmd),

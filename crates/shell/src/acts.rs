@@ -478,6 +478,8 @@ impl App {
                     crate::tools::run(&line, admin);
                 });
             }
+            Act::Folder(util::Folder::Explorer) => self.act(Act::Files, at),
+            Act::Folder(f) => self.act(Act::Url(util::folder_target(f)), at),
             Act::Url(u) => {
                 self.expect();
                 self.close(false);
