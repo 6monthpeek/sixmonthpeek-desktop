@@ -346,6 +346,9 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
 }
+pub fn minimized(h: isize) -> bool {
+    unsafe { IsIconic(hwnd(h)).as_bool() }
+}
 pub fn minimize(h: isize) {
     unsafe {
         // A program that runs as administrator does not take this from us, but it does take the command of its own menu.
@@ -747,6 +750,8 @@ pub fn hide_bubble(h: isize) {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
     List,
+    /// A window of a program was opened. Only while `STARTING`.
+    Opened(isize),
     /// This window went out of sight.
     Minimised(isize),
     /// Another process took the foreground.
@@ -759,6 +764,20 @@ pub enum Change {
     Bubble(isize),
 }
 
+/// Something was started from the bar, and its window is waited for.
+pub static STARTING: AtomicBool = AtomicBool::new(false);
+/// The window of a program, and not one of the many small things that programs make of windows.
+fn program(h: HWND) -> bool {
+    unsafe {
+        let (style, more) = (GetWindowLongW(h, GWL_STYLE) as u32, GetWindowLongW(h, GWL_EXSTYLE) as u32);
+        let mut r = RECT::default();
+        let mut cloaked = 0u32;
+        let _ = windows::Win32::Graphics::Dwm::DwmGetWindowAttribute(h, windows::Win32::Graphics::Dwm::DWMWA_CLOAKED, &mut cloaked as *mut _ as _, 4);
+        style & WS_CHILD.0 == 0 && more & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) == 0 && cloaked == 0
+            && IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && GetWindow(h, GW_OWNER).map_or(true, |o| o.is_invalid())
+            && GetWindowRect(h, &mut r).is_ok() && r.right - r.left >= 280 && r.bottom - r.top >= 160
+    }
+}
 /// Report `Change::Moved` as well.
 pub static FOLLOW: AtomicBool = AtomicBool::new(false);
 /// While a window is dragged it moves with every step of the mouse; this often is enough.
@@ -797,6 +816,7 @@ pub fn watch(post: Post<Change>) {
                 match class(h).as_str() {
                     "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
+                    _ if STARTING.load(Relaxed) && program(h) => return tell(Change::Opened(id(h))),
                     _ => return,
                 }
                 // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
@@ -806,6 +826,10 @@ pub fn watch(post: Post<Change>) {
                 }
                 SHOWN.set(Some(now));
                 Change::Taskbar
+            }
+            EVENT_OBJECT_UNCLOAKED if STARTING.load(Relaxed) && program(h) => {
+                tell(Change::Opened(id(h)));
+                Change::List
             }
             _ => Change::List,
         };

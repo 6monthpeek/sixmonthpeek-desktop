@@ -1,4 +1,4 @@
-//! A window that is drawn into the bar. Windows keeps a live picture of it and lays that there in strips, and its compositor
+//! A window that is drawn into the bar, or comes out of it. Windows keeps a live picture of it and lays that there in strips, and its compositor
 //! moves them: it does so with every image of the screen, however many of them there are in a second, on whatever draws the
 //! rest of the desktop. Nothing of it is counted here after the start.
 use crate::thumbs::{shared, Tree};
@@ -24,6 +24,9 @@ struct Strip {
 }
 pub struct Genie {
     tree: Tree,
+    /// What holds the strips.
+    all: IDCompositionVisual2,
+    comes: bool,
     strips: Vec<Strip>,
     frame: Rect,
     goal: (f32, f32),
@@ -79,28 +82,39 @@ impl Genie {
         }
     }
     /// The picture of `source` lies on `frame`, and is to go to `goal`; both in pixels of `win`. To an `upright` bar it goes in
-    /// columns.
-    pub fn new(win: isize, source: isize, frame: Rect, goal: (f32, f32), upright: bool) -> Result<Genie> {
+    /// columns. One that `comes` is to come from there, and cannot be seen until then.
+    pub fn new(win: isize, source: isize, comes: bool, frame: Rect, goal: (f32, f32), upright: bool) -> Result<Genie> {
         let make = shared().ok_or(Error::empty())?;
         let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
-        let mut me = Genie { tree: Tree::new(HWND(win as _))?, strips: vec![], frame, goal, upright };
+        let tree = Tree::new(HWND(win as _))?;
+        let all = unsafe { tree.dev.CreateVisual()? };
+        let mut me = Genie { tree, all, comes, strips: vec![], frame, goal, upright };
+        const ENABLE_3D: u32 = 0x400_0000;
+        const FLAGS: u32 = DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D;
+        let dev = me.tree.dev.clone();
+        let picture = |of: isize, to: RECT, from: RECT| -> Result<(IDCompositionVisual2, isize)> {
+            let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: FLAGS, rcDestination: to, rcSource: from, opacity: 255, fVisible: true.into(), ..Default::default() };
+            unsafe {
+                let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
+                make(HWND(win as _), HWND(of as _), 2, &p, dev.as_raw(), &mut v, &mut id).ok()?;
+                Ok((IUnknown::from_raw(v).cast()?, id))
+            }
+        };
+        if comes {
+            unsafe { me.all.cast::<IDCompositionVisual3>()?.SetOpacity2(0.0)? };
+        }
+        unsafe { me.tree.host.AddVisual(&me.all, false, None)? };
         let (long, whole, ahead) = if upright { (frame.w, w, goal.0 >= frame.cx()) } else { (frame.h, h, goal.1 >= frame.cy()) };
         for (at, len, first) in cut(long, ahead).filter(|s| s.1 > 0.0) {
             let part = |v: f32| (v / long * whole as f32).round() as i32;
             let (from, to) = (part(at), part(at + len).max(part(at) + 1));
-            const ENABLE_3D: u32 = 0x400_0000;
-            let p = DWM_THUMBNAIL_PROPERTIES {
-                dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
-                rcDestination: if upright { RECT { left: 0, top: 0, right: len as i32, bottom: frame.h as i32 } } else { RECT { left: 0, top: 0, right: frame.w as i32, bottom: len as i32 } },
-                rcSource: if upright { RECT { left: from, top: 0, right: to, bottom: h } } else { RECT { left: 0, top: from, right: w, bottom: to } },
-                opacity: 255,
-                fVisible: true.into(),
-                ..Default::default()
+            let (to, from) = if upright {
+                (RECT { left: 0, top: 0, right: len as i32, bottom: frame.h as i32 }, RECT { left: from, top: 0, right: to, bottom: h })
+            } else {
+                (RECT { left: 0, top: 0, right: frame.w as i32, bottom: len as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
             };
+            let (picture, id) = picture(source, to, from)?;
             unsafe {
-                let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
-                make(HWND(win as _), HWND(source as _), 2, &p, me.tree.dev.as_raw(), &mut v, &mut id).ok()?;
-                let picture: IDCompositionVisual2 = IUnknown::from_raw(v).cast()?;
                 let visual = me.tree.dev.CreateVisual()?;
                 let size = me.tree.dev.CreateScaleTransform()?;
                 me.strips.push(Strip { visual, size, id, at, len, first });
@@ -112,14 +126,16 @@ impl Genie {
                 s.visual.AddVisual(&picture, false, None)?;
                 s.visual.SetOffsetX2(frame.x + if upright { at } else { 0.0 })?;
                 s.visual.SetOffsetY2(frame.y + if upright { 0.0 } else { at })?;
-                me.tree.host.AddVisual(&s.visual, false, None)?;
+                me.all.AddVisual(&s.visual, false, None)?;
             }
         }
         unsafe { me.tree.dev.Commit()? };
         Ok(me)
     }
-    /// Off it goes.
+    /// Off it goes, or here it comes.
     pub fn go(&self, time: Duration) -> Result<()> {
+        let comes = self.comes;
+        let curve = |t: &Tree, time, f: &dyn Fn(f32) -> f32| curve(t, time, |k| f(if comes { 1.0 - k } else { k }));
         let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
         let (f, t) = (self.frame, &self.tree);
         // Seen from the bar: along it, and towards it.
@@ -127,10 +143,10 @@ impl Genie {
         let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
         unsafe {
             for s in &self.strips {
-                let along = curve(t, time, |k| mix(x, gx - END.0 / 2.0, pull(k, s.first)))?;
-                let towards = curve(t, time, |k| mix(y + s.at, gy, way(k)))?;
-                let long = curve(t, time, |k| mix(1.0, END.0 / w, pull(k, s.first)))?;
-                let thick = curve(t, time, |k| mix(1.0, END.1 / s.len, way(k)))?;
+                let along = curve(t, time, &|k| mix(x, gx - END.0 / 2.0, pull(k, s.first)))?;
+                let towards = curve(t, time, &|k| mix(y + s.at, gy, way(k)))?;
+                let long = curve(t, time, &|k| mix(1.0, END.0 / w, pull(k, s.first)))?;
+                let thick = curve(t, time, &|k| mix(1.0, END.1 / s.len, way(k)))?;
                 let ((ox, oy), (sx, sy)) = if self.upright { ((&towards, &along), (&thick, &long)) } else { ((&along, &towards), (&long, &thick)) };
                 s.visual.SetOffsetX(ox)?;
                 s.visual.SetOffsetY(oy)?;
@@ -138,7 +154,7 @@ impl Genie {
                 s.size.SetScaleY(sy)?;
             }
             // It melts into the bar, and does not stay there as a line.
-            t.host.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, |k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
+            self.all.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, &|k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
             t.dev.Commit()
         }
     }
@@ -147,7 +163,7 @@ impl Drop for Genie {
     fn drop(&mut self) {
         for s in &self.strips {
             unsafe {
-                let _ = self.tree.host.RemoveVisual(&s.visual);
+                let _ = self.all.RemoveVisual(&s.visual);
                 let _ = DwmUnregisterThumbnail(s.id);
             }
         }

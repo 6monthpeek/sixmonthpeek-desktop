@@ -260,6 +260,8 @@ pub struct App {
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
+    /// The window of what was started comes out of there.
+    pub opening_out: Option<crate::goals::Start>,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
@@ -394,6 +396,7 @@ impl App {
             failed: 0,
             tray_click: None,
             starting: vec![],
+            opening_out: None,
             switch_all: vec![],
             pasting: None,
             flight: None,
@@ -1249,6 +1252,7 @@ impl App {
             Msg::Told(id, heard) => self.told(&id, heard),
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
+            Msg::Windows(wins::Change::Opened(h)) => self.opened_out(h),
             Msg::Windows(wins::Change::Minimised(h)) => {
                 crate::goals::advance();
                 // Where Windows shows no animation of its own, it does not ask for the place either.

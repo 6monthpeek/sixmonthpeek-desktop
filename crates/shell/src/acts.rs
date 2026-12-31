@@ -179,7 +179,7 @@ impl App {
             }
             Act::Window(h) => {
                 self.close(false);
-                wins::activate(h);
+                self.raise(h);
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::CloseWindow(h) => {
@@ -564,6 +564,33 @@ impl App {
     pub(crate) fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
+    /// Bring a window to the front. With the genie effect one that is minimised comes out of the bar.
+    pub(crate) fn raise(&self, h: isize) {
+        if wins::minimized(h) {
+            crate::goals::arrive(h, None);
+        }
+        wins::activate(h);
+    }
+    /// Something was started: its window comes out of its button.
+    pub(crate) fn expects(&mut self, id: &str) {
+        if self.game || !self.st.cfg.look.genie || !self.st.look.animations {
+            return;
+        }
+        let Some(s) = self.screen(self.st.monitor).or(self.screens.first()) else { return };
+        let Some(r) = s.buttons().into_iter().find(|b| b.0 == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill)) else { return };
+        let at = |v: f32| (v * s.scale).round() as i32;
+        let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
+        self.opening_out = Some(crate::goals::Start { place: (place, s.show), until: Instant::now() + Duration::from_secs(12) });
+        wins::STARTING.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    /// A window was opened meanwhile.
+    pub(crate) fn opened_out(&mut self, h: isize) {
+        let Some(s) = self.opening_out.take() else { return };
+        wins::STARTING.store(false, std::sync::atomic::Ordering::Relaxed);
+        if s.until > Instant::now() && !self.st.wins.iter().any(|w| w.hwnd == h) {
+            crate::goals::arrive(h, Some(s.place));
+        }
+    }
     /// Where every window goes when it is minimised: to its button in the bar of its screen.
     pub(crate) fn tell_goals(&self) {
         let places: Vec<_> = self.screens.iter().map(|s| (s, s.buttons())).collect();
@@ -601,12 +628,12 @@ impl App {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
                 // The one at the very back comes next, so clicking again goes through all of them.
-                wins::activate(*w.last().unwrap());
+                self.raise(*w.last().unwrap());
             }
             None => {
                 self.close(false);
                 self.poke(id, Poke::Hop(STEP));
-                wins::activate(first);
+                self.raise(first);
             }
         }
     }
@@ -676,6 +703,7 @@ impl App {
         self.expect();
         self.close(false);
         self.starts(&id);
+        self.expects(&id);
         let part = crate::parts::instead_of(&id, &self.st.apps).filter(|p| if *p == 0 { self.st.general().own_files } else { self.st.general().own_tasks });
         util::thread("launch", move || {
             if crate::parts::known(&id) {

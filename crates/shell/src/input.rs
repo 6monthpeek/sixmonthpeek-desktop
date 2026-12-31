@@ -1313,7 +1313,7 @@ impl App {
                         let cur = wins::root_owner(wins::foreground());
                         let pos = list.iter().position(|&h| h == cur).unwrap_or(0);
                         let next = if back { (pos + list.len() - 1) % list.len() } else { (pos + 1) % list.len() };
-                        wins::activate(list[next]);
+                        self.raise(list[next]);
                     }
                 }
             }
@@ -1436,7 +1436,7 @@ impl App {
                 let to = self.st.switch.get(self.st.selected).copied();
                 self.end_switch(to.is_none());
                 if let Some(h) = to {
-                    wins::activate(h);
+                    self.raise(h);
                 }
             }
         }
