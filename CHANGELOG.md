@@ -10,7 +10,7 @@
 - The battery on the bar can be a ring (Settings, Bar; off at first). The brightness glides in the pill at once instead of after a moment, and can be switched off there (#45).
 - Start can show buttons for your folders at its foot. Off until you choose them (thanks to @thexjacob, #25).
 - Swipes and taps with three and four fingers on precision touchpads: windows, desktops, search and panels. On by themselves in Permanent mode, elsewhere under Settings, Shortcuts (thanks to @thexjacob, #44).
-- Letters slide softly into text fields, and the caret glides along.
+- Letters fade softly into text fields, and the caret glides along.
 - Everything written on the bar has one size and stands exactly in the middle.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
 - Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.

@@ -137,6 +137,8 @@ struct Head {
 struct Texts {
     one: HashMap<&'static str, &'static str>,
     forms: HashMap<&'static str, Vec<&'static str>>,
+    /// From the translation to the English text, for those who search in English.
+    back: OnceLock<HashMap<&'static str, &'static str>>,
 }
 
 fn list(v: &'static str) -> Vec<&'static str> {
@@ -203,7 +205,7 @@ impl Head {
 impl Texts {
     fn parse(source: &'static str) -> Texts {
         let (forms, one): (Vec<_>, Vec<_>) = lines(source).partition(|(k, _)| k.contains('|'));
-        Texts { one: one.into_iter().collect(), forms: forms.into_iter().map(|(k, v)| (k, list(v))).collect() }
+        Texts { one: one.into_iter().collect(), forms: forms.into_iter().map(|(k, v)| (k, list(v))).collect(), back: OnceLock::new() }
     }
 }
 
@@ -304,7 +306,8 @@ pub fn tr(en: &'static str) -> &'static str {
 }
 /// What a text of the language in use says in English, for those who read about something in English.
 pub fn english(text: &str) -> Option<&'static str> {
-    current().texts().one.iter().find(|(_, t)| **t == text).map(|(en, _)| *en)
+    let t = current().texts();
+    t.back.get_or_init(|| t.one.iter().map(|(en, t)| (*t, *en)).collect()).get(text).copied()
 }
 /// Whether every language other than English has this text.
 pub fn known(en: &str) -> bool {
