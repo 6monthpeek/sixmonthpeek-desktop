@@ -118,6 +118,8 @@ pub struct Spot {
     pub role: Role,
     /// Corner radius of the hover highlight; `None`: no highlight.
     pub glow: Option<f32>,
+    /// Its shape is painted too, and does not move: then the highlight lies exactly on that.
+    pub solid: bool,
     /// A slider's value.
     pub value: f32,
     /// Shown in a bubble while hovering.
@@ -128,6 +130,13 @@ pub struct Spot {
     pub take: Option<u64>,
     /// The sprite that gives way when this is pressed.
     pub pic: Option<String>,
+}
+
+impl Spot {
+    /// Where its highlight goes, in pixels: on whole ones, unless what it lies on is not.
+    pub fn frame(&self, k: f32) -> Rect {
+        if self.solid { self.r.scale(k) } else { crate::surface::px(self.r, k) }
+    }
 }
 
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
@@ -247,6 +256,7 @@ impl<'a, 'p> Ui<'a, 'p> {
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, label: &str, glow: f32, act: Act) -> &mut Spot {
         let glow = if self.bar { glow.min(r.w.min(r.h) / 2.0) * smooth_compose::painter::corners() } else { smooth_compose::painter::rounded(r, glow) };
+        let solid = !self.bar && self.p.boxed(r);
         self.out.spots.push(Spot {
             r,
             act,
@@ -255,6 +265,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             detail: String::new(),
             role: Role::Button,
             glow: Some(glow),
+            solid,
             value: 0.0,
             tip: None,
             drag: None,

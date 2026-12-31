@@ -616,6 +616,7 @@ impl App {
                 self.to.loader.load(k, window);
             }
         }
+        self.tell_goals();
         self.check_focus();
         self.demand();
         crate::uia::publish(self);
@@ -1039,6 +1040,7 @@ impl App {
                     s.check_strip(&self.st);
                 }
             }
+            Ev::Leaving(h) => crate::goals::leave(h, false),
             Ev::Ending => {
                 self.screen_time();
                 self.save();
@@ -1248,8 +1250,12 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Minimised(h)) => {
+                crate::goals::advance();
+                // Where Windows shows no animation of its own, it does not ask for the place either.
+                if st.wins.iter().any(|w| w.hwnd == h && !w.minimized) {
+                    crate::goals::leave(h, false);
+                }
                 self.after(Tick::Windows, 40);
-                self.genie_minimised(h);
             }
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);

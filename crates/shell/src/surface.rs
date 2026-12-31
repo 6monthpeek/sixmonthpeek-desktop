@@ -737,12 +737,13 @@ impl Page {
             Place::Chrome(_) => self.hover.as_ref(),
             Place::Body(_) => self.body.as_ref().map(|b| &b.hover),
         };
+        // What lies on a painted button keeps its outline: that does not move either. And none may swing out over its own.
+        let (by, on) = (if self.spot(p).is_some_and(|s| s.solid) { 0.0 } else { 2.0 * k }, cx.motion.feedback());
         if let Some(f) = frame {
-            let (by, on) = if at.is_some() { (2.0 * k, cx.motion.feedback()) } else { (0.0, cx.motion.bounce()) };
-            f.squeeze(by, on)?;
+            f.squeeze(if at.is_some() { by } else { 0.0 }, on)?;
         }
         let time = cx.motion.bloom();
-        let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
+        let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.frame(k), s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
         let c = cx.st.pal.glow;
         let light = c.alpha((c.a * 3.2).min(0.5));
         // Above what is painted, below what moves.
@@ -750,8 +751,9 @@ impl Page {
             (Place::Body(_), Some(b)) => (b.scroller.clone(), b.hover.visual.cast()?, x - b.area.x, y - b.area.y + b.scroll),
             _ => (self.root.clone(), self.chrome.visual.cast()?, x, y),
         };
-        let v = play::bloom(cx.gfx, px(r, k), q * k, (x * k, y * k), light, time)?;
+        let v = play::bloom(cx.gfx, r, q * k, (by, on), (x * k, y * k), light, time)?;
         host.Children()?.InsertAbove(&v, &above)?;
+        let r = self.spot(p).map_or(r, |s| s.r);
         self.lit.push((host.clone(), v.cast()?, r));
         self.gone.push((host, v.cast()?, Instant::now() + time));
         Ok(())
@@ -832,7 +834,7 @@ impl Page {
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
-        let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
+        let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.frame(k), s.glow?))));
         let (time, spring) = (cx.motion.content_in().mul_f32(0.6), cx.motion.feedback());
         // Within a list the highlight slides, across the page it does not.
         let near = |f: &Frame, r: Rect| {
@@ -849,13 +851,11 @@ impl Page {
                     self.hover = Some(f);
                 }
                 let f = self.hover.as_ref().unwrap();
-                let r = px(r, k);
                 f.go(r, q * k, near(f, r), time)?;
                 done[0] = true;
             }
             Some((Place::Body(_), r, q)) => {
                 if let Some(b) = &self.body {
-                    let r = px(r, k);
                     b.hover.go(r, q * k, near(&b.hover, r), time)?;
                     done[1] = true;
                 }

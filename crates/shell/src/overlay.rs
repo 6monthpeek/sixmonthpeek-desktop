@@ -901,6 +901,11 @@ impl Overlay {
         let f = self.surface(s)?;
         Some((f.page.spot(p)?, f.page.place(p)?.offset(f.rect.x, f.rect.y)))
     }
+    /// The apps in the bar and where their buttons are.
+    pub fn buttons(&self) -> Vec<(String, Rect)> {
+        let Some(s) = self.surface(Slot::Bar(Island::Apps)) else { return vec![] };
+        s.page.out.spots.iter().filter_map(|p| if let Act::App(id) = &p.act { Some((id.clone(), p.r.offset(s.rect.x, s.rect.y))) } else { None }).collect()
+    }
     pub fn island(&self, i: Island) -> Option<Rect> {
         self.bar.iter().find(|b| b.0 == i).map(|b| b.1.rect)
     }

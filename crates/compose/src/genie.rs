@@ -1,0 +1,193 @@
+//! A window that is drawn into the bar. Windows keeps a live picture of it and lays that there in strips, and its compositor
+//! moves them: it does so with every image of the screen, however many of them there are in a second, on whatever draws the
+//! rest of the desktop. Nothing of it is counted here after the start.
+use crate::thumbs::{shared, Tree};
+use smooth_shapes::Rect;
+use std::time::Duration;
+use windows::core::*;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::DirectComposition::*;
+use windows::Win32::Graphics::Dwm::*;
+
+const STRIPS: usize = 72;
+/// How long and how thick a strip is when it arrives.
+const END: (f32, f32) = (10.0, 2.0);
+
+struct Strip {
+    visual: IDCompositionVisual2,
+    size: IDCompositionScaleTransform,
+    id: isize,
+    /// Where it begins and how long it is, seen from the bar, and when its turn is: 1 for the one next to the bar.
+    at: f32,
+    len: f32,
+    first: f32,
+}
+pub struct Genie {
+    tree: Tree,
+    strips: Vec<Strip>,
+    frame: Rect,
+    goal: (f32, f32),
+    upright: bool,
+}
+
+/// The strips of a window, on whole pixels: begin, length, turn. `ahead`: the bar is on the side of the last one.
+fn cut(long: f32, ahead: bool) -> impl Iterator<Item = (f32, f32, f32)> {
+    let n = (long as usize).clamp(1, STRIPS);
+    let at = move |i: usize| (long * i as f32 / n as f32).round();
+    (0..n).map(move |i| {
+        let k = i as f32 / (n - 1).max(1) as f32;
+        (at(i), at(i + 1) - at(i), if ahead { k } else { 1.0 - k })
+    })
+}
+/// How far all of it is at a part of the time: slowly, then fast, then slowly again.
+fn way(t: f32) -> f32 {
+    t * t * (3.0 - 2.0 * t)
+}
+/// How far the sides of a strip are. The part next to the bar gets narrow first.
+fn pull(t: f32, first: f32) -> f32 {
+    let p = way(t);
+    (p + p * (1.0 - p) * (first - 0.5)).clamp(0.0, 1.0)
+}
+/// Any movement as curves that the compositor follows by itself.
+fn curve(t: &Tree, time: Duration, f: impl Fn(f32) -> f32) -> Result<IDCompositionAnimation> {
+    const N: usize = 8;
+    let (all, step) = (time.as_secs_f32(), time.as_secs_f32() / N as f32);
+    let speed = |i: usize| {
+        let (a, b) = ((i as f32 / N as f32 - 1e-3).max(0.0), (i as f32 / N as f32 + 1e-3).min(1.0));
+        (f(b) - f(a)) / ((b - a) * all)
+    };
+    unsafe {
+        let a = t.dev.CreateAnimation()?;
+        for i in 0..N {
+            let (p, q) = (f(i as f32 / N as f32), f((i + 1) as f32 / N as f32));
+            let (u, v, d) = (speed(i), speed(i + 1), (q - p) / step);
+            a.AddCubic((i as f32 * step) as f64, p, u, (3.0 * d - 2.0 * u - v) / step, (u + v - 2.0 * d) / (step * step))?;
+        }
+        a.End(all as f64, f(1.0))?;
+        Ok(a)
+    }
+}
+
+impl Genie {
+    /// How large the picture of a window is that Windows keeps.
+    pub fn size(win: isize, source: isize) -> Option<(i32, i32)> {
+        unsafe {
+            let t = DwmRegisterThumbnail(HWND(win as _), HWND(source as _)).ok()?;
+            let s = DwmQueryThumbnailSourceSize(t);
+            let _ = DwmUnregisterThumbnail(t);
+            s.ok().filter(|s| s.cx > 0 && s.cy > 0).map(|s| (s.cx, s.cy))
+        }
+    }
+    /// The picture of `source` lies on `frame`, and is to go to `goal`; both in pixels of `win`. To an `upright` bar it goes in
+    /// columns.
+    pub fn new(win: isize, source: isize, frame: Rect, goal: (f32, f32), upright: bool) -> Result<Genie> {
+        let make = shared().ok_or(Error::empty())?;
+        let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
+        let mut me = Genie { tree: Tree::new(HWND(win as _))?, strips: vec![], frame, goal, upright };
+        let (long, whole, ahead) = if upright { (frame.w, w, goal.0 >= frame.cx()) } else { (frame.h, h, goal.1 >= frame.cy()) };
+        for (at, len, first) in cut(long, ahead).filter(|s| s.1 > 0.0) {
+            let part = |v: f32| (v / long * whole as f32).round() as i32;
+            let (from, to) = (part(at), part(at + len).max(part(at) + 1));
+            const ENABLE_3D: u32 = 0x400_0000;
+            let p = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D,
+                rcDestination: if upright { RECT { left: 0, top: 0, right: len as i32, bottom: frame.h as i32 } } else { RECT { left: 0, top: 0, right: frame.w as i32, bottom: len as i32 } },
+                rcSource: if upright { RECT { left: from, top: 0, right: to, bottom: h } } else { RECT { left: 0, top: from, right: w, bottom: to } },
+                opacity: 255,
+                fVisible: true.into(),
+                ..Default::default()
+            };
+            unsafe {
+                let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
+                make(HWND(win as _), HWND(source as _), 2, &p, me.tree.dev.as_raw(), &mut v, &mut id).ok()?;
+                let picture: IDCompositionVisual2 = IUnknown::from_raw(v).cast()?;
+                let visual = me.tree.dev.CreateVisual()?;
+                let size = me.tree.dev.CreateScaleTransform()?;
+                me.strips.push(Strip { visual, size, id, at, len, first });
+                let s = me.strips.last().unwrap();
+                // Hard edges: soft ones would let the desktop through between two strips.
+                s.visual.SetBorderMode(DCOMPOSITION_BORDER_MODE_HARD)?;
+                s.visual.SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR)?;
+                s.visual.SetTransform(&s.size)?;
+                s.visual.AddVisual(&picture, false, None)?;
+                s.visual.SetOffsetX2(frame.x + if upright { at } else { 0.0 })?;
+                s.visual.SetOffsetY2(frame.y + if upright { 0.0 } else { at })?;
+                me.tree.host.AddVisual(&s.visual, false, None)?;
+            }
+        }
+        unsafe { me.tree.dev.Commit()? };
+        Ok(me)
+    }
+    /// Off it goes.
+    pub fn go(&self, time: Duration) -> Result<()> {
+        let turn = |a: f32, b: f32| if self.upright { (b, a) } else { (a, b) };
+        let (f, t) = (self.frame, &self.tree);
+        // Seen from the bar: along it, and towards it.
+        let ((x, y), (w, _), (gx, gy)) = (turn(f.x, f.y), turn(f.w, f.h), turn(self.goal.0, self.goal.1));
+        let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+        unsafe {
+            for s in &self.strips {
+                let along = curve(t, time, |k| mix(x, gx - END.0 / 2.0, pull(k, s.first)))?;
+                let towards = curve(t, time, |k| mix(y + s.at, gy, way(k)))?;
+                let long = curve(t, time, |k| mix(1.0, END.0 / w, pull(k, s.first)))?;
+                let thick = curve(t, time, |k| mix(1.0, END.1 / s.len, way(k)))?;
+                let ((ox, oy), (sx, sy)) = if self.upright { ((&towards, &along), (&thick, &long)) } else { ((&along, &towards), (&long, &thick)) };
+                s.visual.SetOffsetX(ox)?;
+                s.visual.SetOffsetY(oy)?;
+                s.size.SetScaleX(sx)?;
+                s.size.SetScaleY(sy)?;
+            }
+            // It melts into the bar, and does not stay there as a line.
+            t.host.cast::<IDCompositionVisual3>()?.SetOpacity(&curve(t, time, |k| ((1.0 - k) / 0.25).clamp(0.0, 1.0))?)?;
+            t.dev.Commit()
+        }
+    }
+}
+impl Drop for Genie {
+    fn drop(&mut self) {
+        for s in &self.strips {
+            unsafe {
+                let _ = self.tree.host.RemoveVisual(&s.visual);
+                let _ = DwmUnregisterThumbnail(s.id);
+            }
+        }
+    }
+}
+
+/// Where a strip is at a part of the time, for the tests: left, top, right, bottom.
+#[cfg(test)]
+fn strip_at(f: Rect, goal: (f32, f32), (at, len, first): (f32, f32, f32), k: f32) -> [f32; 4] {
+    let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+    let (x, y) = (mix(f.x, goal.0 - END.0 / 2.0, pull(k, first)), mix(f.y + at, goal.1, way(k)));
+    [x, y, x + mix(f.w, END.0, pull(k, first)), y + mix(len, END.1, way(k))]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smooth_shapes::rect;
+    #[test]
+    fn strips_cover_the_window_without_a_gap() {
+        for long in [1.0, 30.0, 420.0, 1079.0, 2160.0] {
+            let all: Vec<_> = cut(long, true).collect();
+            assert_eq!(all[0].0, 0.0);
+            assert!(all.windows(2).all(|w| w[0].0 + w[0].1 == w[1].0 && w[0].2 < w[1].2));
+            assert_eq!(all.last().map(|l| l.0 + l.1), Some(long));
+        }
+        assert_eq!(cut(500.0, false).next().unwrap().2, 1.0, "the one next to the bar goes first");
+    }
+    #[test]
+    fn they_lie_on_the_window_first_stay_together_and_end_at_the_goal() {
+        let f = rect(100.0, 50.0, 800.0, 600.0);
+        for goal in [(500.0, 1000.0), (500.0, 10.0)] {
+            let all: Vec<_> = cut(600.0, goal.1 > 350.0).collect();
+            for (i, s) in all.iter().enumerate() {
+                assert_eq!(strip_at(f, goal, *s, 0.0), [100.0, 50.0 + s.0, 900.0, 50.0 + s.0 + s.1]);
+                assert_eq!(strip_at(f, goal, *s, 1.0), [495.0, goal.1, 505.0, goal.1 + 2.0]);
+                if let Some(n) = all.get(i + 1) {
+                    assert!(strip_at(f, goal, *s, 0.4)[3] >= strip_at(f, goal, *n, 0.4)[1] - 0.01);
+                }
+            }
+        }
+    }
+}

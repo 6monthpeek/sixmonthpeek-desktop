@@ -160,7 +160,7 @@ impl App {
             }),
             Act::CloseApp(id) => {
                 for h in self.windows_of(&id, at.monitor) {
-                    self.genie_window(h, at.monitor, wins::close);
+                    self.close_window(h);
                 }
             }
             Act::EndTask(id) => {
@@ -183,7 +183,7 @@ impl App {
             }
             Act::ShowDesktop => self.show_desktop(),
             Act::CloseWindow(h) => {
-                self.genie_window(h, at.monitor, wins::close);
+                self.close_window(h);
                 self.st.wins.retain(|x| x.hwnd != h);
                 self.st.switch.retain(|x| *x != h);
                 self.switch_all.retain(|x| *x != h);
@@ -564,29 +564,24 @@ impl App {
     pub(crate) fn windows_of(&self, id: &str, monitor: isize) -> Vec<isize> {
         self.st.windows_on(id, monitor).iter().map(|w| w.hwnd).collect()
     }
-    /// Where windows go to on this screen, in pixels of the desktop.
-    fn genie_goal(&self, monitor: isize) -> Option<(i32, i32)> {
-        let screen = self.screen(monitor)?;
-        let r = screen.island(Island::Apps).or_else(|| screen.island(Island::Pill))?;
-        Some((screen.m.x + (r.cx() * screen.scale).round() as i32, screen.m.y + (r.cy() * screen.scale).round() as i32))
+    /// Where every window goes when it is minimised: to its button in the bar of its screen.
+    pub(crate) fn tell_goals(&self) {
+        let places: Vec<_> = self.screens.iter().map(|s| (s, s.buttons())).collect();
+        let windows = self.st.wins.iter().filter_map(|w| {
+            let (s, buttons) = places.iter().find(|p| p.0.m.id == w.monitor).or(places.first())?;
+            let id = self.st.owner.get(&w.hwnd)?;
+            let r = buttons.iter().find(|b| b.0 == *id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill))?;
+            let at = |v: f32| (v * s.scale).round() as i32;
+            Some((w.hwnd, (RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show)))
+        });
+        crate::goals::set(crate::goals::Goals { windows: windows.collect(), upright: self.st.cfg.bar.edge.upright(), genie: !self.game && self.st.cfg.look.genie && self.st.look.animations, frames: Default::default() });
     }
-    /// A window was minimised, by whatever: its own button, a key, or the bar.
-    pub(crate) fn genie_minimised(&self, h: isize) {
-        if self.game || !self.st.cfg.look.genie || !self.st.look.animations {
-            return;
+    /// Close a window that is in front; with the genie effect it goes into the bar.
+    pub(crate) fn close_window(&self, h: isize) {
+        if wins::foreground() == h {
+            crate::goals::leave(h, true);
         }
-        let Some(w) = self.st.wins.iter().find(|w| w.hwnd == h && !w.minimized) else { return };
-        if let Some(goal) = self.genie_goal(w.monitor) {
-            winrust_common::xfade::genie_minimised(h, goal);
-        }
-    }
-    pub(crate) fn genie_window(&self, h: isize, monitor: isize, action: fn(isize)) {
-        if self.st.cfg.look.genie && self.st.look.animations && wins::foreground() == h {
-            if let Some(goal) = self.genie_goal(monitor) {
-                return winrust_common::xfade::genie(h, goal, move || action(h));
-            }
-        }
-        action(h);
+        wins::close(h);
     }
 
     fn app(&mut self, id: &str, monitor: isize) {
@@ -600,7 +595,6 @@ impl App {
             Some(i) if w.len() == 1 => {
                 self.close(false);
                 self.poke(id, Poke::Dip);
-                // Windows tells of it, and `genie_minimised` does the rest.
                 wins::minimize(w[i]);
             }
             Some(_) => {

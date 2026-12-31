@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island, Stand};
+use smooth_core::config::{Bar, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
@@ -48,7 +48,8 @@ pub enum Grab {
     },
     /// An app being moved along the bar.
     App(String, isize),
-    Island(Island),
+    /// How far from its middle it was taken.
+    Island(Island, f32),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -170,13 +171,13 @@ impl App {
                         self.drag_app(n, along);
                     }
                     (Slot::Bar(i), _) if far > ISLAND_DRAG && self.shown.panel.is_none() && !self.st.cfg.bar.locked => {
-                        let i = *i;
-                        let place = *place;
+                        let (i, place, from) = (*i, *place, (*px, *py));
                         self.hide_tip();
                         self.squeeze(n, Slot::Bar(i), false);
                         self.feel(n, Slot::Bar(i), place, None);
-                        self.grab = Grab::Island(i);
-                        self.drag_island(n, i, along);
+                        let off = self.off_middle(n, i, from);
+                        self.grab = Grab::Island(i, off);
+                        self.drag_island(n, i, along - off);
                     }
                     (Slot::Pop, None) if far > WINDOW_DRAG && matches!(self.panel(), Some(What::Windows(_))) => {
                         let (place, px, py) = (*place, *px, *py);
@@ -204,9 +205,9 @@ impl App {
             }
             Grab::Start { .. } => self.drag_pin(n, x, y),
             Grab::App(..) => self.drag_app(n, along),
-            Grab::Island(i) => {
-                let i = *i;
-                self.drag_island(n, i, along);
+            Grab::Island(i, off) => {
+                let (i, off) = (*i, *off);
+                self.drag_island(n, i, along - off);
             }
             Grab::Window => {}
         }
@@ -426,7 +427,7 @@ impl App {
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             if slot == Slot::Bar(Island::Apps) && button == Button::Left && self.is_island(n, slot) && self.shown.panel.is_none() && !self.st.cfg.bar.locked {
                 win::capture(Some(h));
-                self.grab = Grab::Island(Island::Apps);
+                self.grab = Grab::Island(Island::Apps, self.off_middle(n, Island::Apps, (x, y)));
                 return;
             }
             // On an empty part of the bar the right button still means the bar's menu.
@@ -776,26 +777,21 @@ impl App {
             self.set(|c| c.bar.pins = Some(pins));
         }
     }
+    /// How far from the middle of an island a point is, along the bar.
+    fn off_middle(&self, n: usize, i: Island, at: (f32, f32)) -> f32 {
+        let s = &self.screens[n];
+        s.island(i).map_or(0.0, |r| s.edge.turn(at).0 - s.edge.turn(r.center_point()).0)
+    }
     fn drag_island(&mut self, n: usize, i: Island, x: f32) {
         self.shown.held = Some((i, x));
         self.dirty |= topic::VIEW;
-        // The first island behind the pointer comes after it.
-        let edge = self.screens[n].edge;
-        let middle = |r: &Rect| edge.turn(r.center_point()).0;
-        let next = self.screens[n].bar.iter().filter(|b| b.0 != i && middle(&b.1.rect) > x).min_by(|a, b| middle(&a.1.rect).total_cmp(&middle(&b.1.rect))).map(|b| b.0);
         let bar = &self.st.cfg.bar;
-        // One that is brought to an end of the bar, or to those who stand there, stays there. In between it is one of the row.
-        let (seats, all) = {
-            let s = &self.screens[n];
-            let screen = (s.ctx.w, s.ctx.h);
-            (s.bar.iter().map(|b| (b.0, edge.seat(screen, b.1.rect))).collect::<Vec<_>>(), edge.turn(screen).0)
-        };
-        let half = seats.iter().find(|s| s.0 == i).map_or(0.0, |s| s.1.len / 2.0);
-        let reach = |to: Stand| seats.iter().filter(move |s| s.0 != i && bar.stand(s.0) == to).map(|s| s.1);
-        let first = reach(Stand::Start).map(|s| s.end()).fold(crate::layout::MARGIN, f32::max);
-        let last = reach(Stand::End).map(|s| s.at).fold(all - crate::layout::MARGIN, f32::min);
-        let stand = if x - half <= first { Stand::Start } else if x + half >= last { Stand::End } else { Stand::Row };
         let mut order = bar.in_line();
+        // One that is brought to an end of the bar, or to those who stand there, stays there. In between it is one of the row.
+        let s = &self.screens[n];
+        let screen = (s.ctx.w, s.ctx.h);
+        let line: Vec<_> = order.iter().filter_map(|k| s.bar.iter().find(|b| b.0 == *k)).map(|b| (b.0, s.edge.seat(screen, b.1.rect), bar.stand(b.0))).collect();
+        let (next, stand) = smooth_core::layout::held(&line, i, x, (crate::layout::MARGIN, s.edge.turn(screen).0 - crate::layout::MARGIN), crate::layout::GAP);
         order.retain(|o| *o != i);
         let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
         order.insert(at, i);
@@ -1516,7 +1512,7 @@ impl App {
             VK_UP | VK_DOWN => return self.go_switcher(if k == VK_UP { -1.0 } else { 1.0 }),
             VK_DELETE => {
                 if let Some(h) = self.st.switch.get(self.st.selected).copied() {
-                    self.genie_window(h, self.here(), wins::close);
+                    self.close_window(h);
                     self.st.wins.retain(|x| x.hwnd != h);
                     self.st.switch.retain(|x| *x != h);
                     self.switch_all.retain(|x| *x != h);

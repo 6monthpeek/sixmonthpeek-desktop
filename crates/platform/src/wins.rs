@@ -747,7 +747,7 @@ pub fn hide_bubble(h: isize) {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
     List,
-    /// This window is on its way out of sight.
+    /// This window went out of sight.
     Minimised(isize),
     /// Another process took the foreground.
     Foreground,

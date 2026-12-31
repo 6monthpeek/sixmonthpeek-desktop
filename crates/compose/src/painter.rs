@@ -269,6 +269,8 @@ pub struct Painter<'a> {
     /// What can be seen of the area; anything outside is not worth drawing.
     seen: Rect,
     clips: Vec<Rect>,
+    /// The boxes that were filled last.
+    boxes: Cell<[Rect; 4]>,
 }
 
 fn c(v: Color) -> D2D1_COLOR_F {
@@ -287,7 +289,7 @@ impl<'a> Painter<'a> {
             dc.SetTransform(&base);
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
-        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![] }
+        Self { dc, gfx, base, scale, size, seen: rect(0.0, 0.0, size.0, size.1), clips: vec![], boxes: Cell::new([rect(0.0, 0.0, 0.0, 0.0); 4]) }
     }
     pub fn shared(&self) -> &'a Shared {
         &self.gfx.shared
@@ -313,10 +315,16 @@ impl<'a> Painter<'a> {
         if col.a <= 0.0 || a.w <= 0.0 || a.h <= 0.0 || !self.sees(a) {
             return;
         }
+        let [_, x, y, z] = self.boxes.get();
+        self.boxes.set([x, y, z, a]);
         let q = rounded(a, radius).min(a.w / 2.0).min(a.h / 2.0);
         if let Some(b) = self.brush(col) {
             unsafe { self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: q, radiusY: q }, &b) }
         }
+    }
+    /// Whether a box of just this shape was painted a moment ago.
+    pub fn boxed(&self, a: Rect) -> bool {
+        self.boxes.get().contains(&a)
     }
     /// A part of `whole`, with the corners that has.
     pub fn fill_part(&self, a: Rect, whole: Rect, radius: f32, col: Color) {

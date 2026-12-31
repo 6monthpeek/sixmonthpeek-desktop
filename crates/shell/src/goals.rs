@@ -1,0 +1,265 @@
+//! Where windows go when they are minimised. Windows asks the shell for that place right before its animation begins, and lets
+//! the window fly there, and out of there again. Without an answer they all go down, wherever the bar is.
+//! With the genie effect it is a picture of the window that goes there instead.
+use crate::win;
+use smooth_compose::genie::Genie;
+use smooth_core::rect;
+use smooth_platform::util::{hwnd, id};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+use windows::core::*;
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use winrust_common::fg::NoTransitions;
+
+/// `HSHELL_GETMINRECT`
+pub const ASKED: usize = 5;
+/// How long a window takes to the bar.
+const WAY: Duration = Duration::from_millis(360);
+/// One that has not gone by then stays: it asks whether to save, or it was something else that Windows wanted to know.
+const PATIENCE: Duration = Duration::from_millis(220);
+
+#[derive(Default)]
+pub struct Goals {
+    /// The buttons of windows in the bar, in pixels of the desktop, and the window that bar is in.
+    pub windows: HashMap<isize, (RECT, isize)>,
+    /// Where they were when that was looked at last.
+    pub frames: HashMap<isize, RECT>,
+    /// The bar is an upright one.
+    pub upright: bool,
+    /// Our own animation takes the place of the one of Windows.
+    pub genie: bool,
+}
+
+/// A window on its way: the picture lies on it until it is gone, and then leaves.
+struct Flight {
+    window: isize,
+    show: isize,
+    genie: Genie,
+    /// What it is made of, when the window itself is closed.
+    _picture: Option<Picture>,
+    /// The animation of Windows would be seen behind ours.
+    _quiet: NoTransitions,
+    since: Instant,
+    left: Option<Instant>,
+}
+impl Drop for Flight {
+    fn drop(&mut self) {
+        win::destroy(self.show);
+    }
+}
+
+thread_local! {
+    static GOALS: RefCell<Goals> = RefCell::default();
+    /// A window that is on its way, and shows no animation of Windows.
+    static QUIET: RefCell<Option<(isize, NoTransitions)>> = const { RefCell::new(None) };
+    static FLIGHTS: RefCell<Vec<Flight>> = const { RefCell::new(vec![]) };
+}
+
+pub fn set(mut g: Goals) {
+    if g.genie {
+        g.frames = g.windows.keys().filter_map(|h| Some((*h, seen(*h)?))).collect();
+    }
+    GOALS.with_borrow_mut(|old| {
+        // One that is minimised says nothing of where it was.
+        for (h, r) in std::mem::take(&mut old.frames) {
+            if g.windows.contains_key(&h) {
+                g.frames.entry(h).or_insert(r);
+            }
+        }
+        *old = g;
+    });
+}
+/// Where a window is, without the invisible border around it.
+fn seen(h: isize) -> Option<RECT> {
+    let mut r = RECT::default();
+    unsafe {
+        if IsIconic(hwnd(h)).as_bool() {
+            return None;
+        }
+        DwmGetWindowAttribute(hwnd(h), DWMWA_EXTENDED_FRAME_BOUNDS, &mut r as *mut _ as _, size_of::<RECT>() as u32).ok()?;
+    }
+    Some(r)
+}
+
+/// What the message carries: the window, and room for the answer. That looks like a `RECT`, but is read as two points of
+/// half the size.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+struct Question {
+    window: HWND,
+    place: [i16; 4],
+    rest: [i32; 2],
+}
+
+/// The answer to Windows. `false`: we do not know the window.
+pub fn answer(l: LPARAM) -> bool {
+    unsafe {
+        // Anyone can send us a number that is no address.
+        if !InSendMessage().as_bool() {
+            return false;
+        }
+        let mut q = Question::default();
+        if ReadProcessMemory(GetCurrentProcess(), l.0 as _, &mut q as *mut _ as _, size_of::<Question>(), None).is_err() {
+            return false;
+        }
+        let h = id(q.window);
+        let Some((place, _)) = GOALS.with_borrow(|g| g.windows.get(&h).copied()) else { return false };
+        // It is what it is going to be already: small, or back again. Then nothing of it may still be on the way.
+        if IsIconic(q.window).as_bool() {
+            if GOALS.with_borrow(|g| g.genie) {
+                // Its picture cannot be had while it waits for our answer. It flies right after that.
+                QUIET.set(Some((h, NoTransitions::new(h as _))));
+                SetTimer(None, 0, 200, Some(step));
+                win::push(win::Ev::Leaving(h));
+            }
+        } else {
+            FLIGHTS.with_borrow_mut(|f| f.retain(|f| f.window != h));
+        }
+        q.place = [place.left, place.top, place.right, place.bottom].map(|v| v as i16);
+        WriteProcessMemory(GetCurrentProcess(), l.0 as _, &q as *const _ as _, size_of::<Question>(), None).is_ok()
+    }
+}
+
+/// Lay the picture of a window on it that is about to go, whether it is closed or minimised. Comes back when that can be seen,
+/// so that nothing flickers in between.
+pub fn leave(h: isize, closing: bool) {
+    let Some((upright, (place, bar))) = GOALS.with_borrow(|g| g.windows.get(&h).filter(|_| g.genie).map(|w| (g.upright, *w))) else { return };
+    // "Show desktop" puts all of them away at once: that is no moment for a show.
+    if FLIGHTS.with_borrow(|f| f.len() >= 2 || f.iter().any(|f| f.window == h)) {
+        return;
+    }
+    let Ok(f) = lay(h, closing, place, upright, bar) else { return };
+    FLIGHTS.with_borrow_mut(|all| all.push(f));
+    unsafe {
+        let _ = DwmFlush();
+        SetTimer(None, 0, USER_TIMER_MINIMUM, Some(step));
+    }
+    advance();
+}
+
+unsafe extern "system" fn step(_: HWND, _: u32, timer: usize, _: u32) {
+    advance();
+    if FLIGHTS.with_borrow(|f| f.is_empty()) {
+        QUIET.take();
+        let _ = unsafe { KillTimer(None, timer) };
+    }
+}
+/// Windows that are gone now set out, and those that have arrived are done.
+pub fn advance() {
+    FLIGHTS.with_borrow_mut(|all| {
+        all.retain_mut(|f| {
+            if let Some(t) = f.left {
+                return t.elapsed() < WAY + Duration::from_millis(50);
+            }
+            let w = hwnd(f.window);
+            if unsafe { !IsWindowVisible(w).as_bool() || IsIconic(w).as_bool() } {
+                f.left = Some(Instant::now());
+                return f.genie.go(WAY).is_ok();
+            }
+            f.since.elapsed() < PATIENCE
+        })
+    });
+}
+
+/// The same for one that may be minimised; `size`: how large its picture is.
+fn frame_of(h: isize, size: (i32, i32)) -> Option<RECT> {
+    let w = hwnd(h);
+    unsafe {
+        if !IsIconic(w).as_bool() {
+            return seen(h);
+        }
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        GetWindowPlacement(w, &mut p).ok()?;
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(MonitorFromRect(&p.rcNormalPosition, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() {
+            return None;
+        }
+        if p.flags.contains(WPF_RESTORETOMAXIMIZED) {
+            return Some(m.rcWork);
+        }
+        // It is counted from the corner of the work area.
+        let n = p.rcNormalPosition;
+        // One that fills a half of the screen has another size than the one it goes back to.
+        let border = n.right - n.left - size.0;
+        if !(0..60).contains(&border) {
+            let last = GOALS.with_borrow(|g| g.frames.get(&h).copied());
+            if let Some(r) = last.filter(|r| (r.right - r.left - size.0).abs() < 3 && (r.bottom - r.top - size.1).abs() < 3) {
+                return Some(r);
+            }
+        }
+        let (x, y) = (n.left + m.rcWork.left - m.rcMonitor.left + (n.right - n.left - size.0) / 2, n.top + m.rcWork.top - m.rcMonitor.top);
+        Some(RECT { left: x, top: y, right: x + size.0, bottom: y + size.1 })
+    }
+}
+
+fn lay(h: isize, closing: bool, place: RECT, upright: bool, bar: isize) -> Result<Flight> {
+    let none = || Error::empty();
+    let size = Genie::size(bar, h).ok_or_else(none)?;
+    let f = frame_of(h, size).filter(|f| f.right > f.left && f.bottom > f.top).ok_or_else(none)?;
+    let picture = if closing { Some(Picture::of(&f)?) } else { None };
+    let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
+    let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
+    let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
+    let at = |a: i32, b: i32| ((a - x) as f32, (b - y) as f32);
+    let ((fx, fy), goal) = (at(f.left, f.top), at(goal.0, goal.1));
+    unsafe {
+        let style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        let show = id(CreateWindowExW(style, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
+        let made = (|| {
+            SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
+            let from = picture.as_ref().map_or(h, |p| p.0);
+            let genie = Genie::new(show, from, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), goal, upright)?;
+            // Under the bar, into which it goes.
+            SetWindowPos(hwnd(show), Some(hwnd(bar)), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+            Ok(genie)
+        })();
+        let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
+        Ok(Flight { window: h, show, genie, _picture: picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), since: Instant::now(), left: None })
+    }
+}
+
+/// A window of ours that nobody sees, with a picture of a part of the screen.
+struct Picture(isize, HBITMAP);
+impl Picture {
+    fn of(r: &RECT) -> Result<Picture> {
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        unsafe {
+            let screen = GetDC(None);
+            let (dc, b) = (CreateCompatibleDC(Some(screen)), CreateCompatibleBitmap(screen, w, h));
+            let old = SelectObject(dc, b.into());
+            let taken = BitBlt(dc, 0, 0, w, h, Some(screen), r.left, r.top, SRCCOPY);
+            SelectObject(dc, old);
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            // `SS_BITMAP`
+            let style = WS_POPUP | WINDOW_STYLE(0xE);
+            let made = taken.and_then(|_| CreateWindowExW(WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), w!(""), style, r.left, r.top, w, h, None, None, None, None));
+            let o = made.inspect_err(|_| {
+                let _ = DeleteObject(b.into());
+            })?;
+            let me = Picture(id(o), b);
+            // Windows keeps its content, but shows it nowhere except where it is asked to.
+            let on = BOOL(1);
+            DwmSetWindowAttribute(o, DWMWA_CLOAK, &on as *const _ as _, 4)?;
+            SendMessageW(o, STM_SETIMAGE, Some(WPARAM(IMAGE_BITMAP.0 as usize)), Some(LPARAM(b.0 as isize)));
+            SetWindowPos(o, Some(HWND_BOTTOM), r.left, r.top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
+            let _ = UpdateWindow(o);
+            let _ = GdiFlush();
+            Ok(me)
+        }
+    }
+}
+impl Drop for Picture {
+    fn drop(&mut self) {
+        win::destroy(self.0);
+        unsafe {
+            let _ = DeleteObject(self.1.into());
+        }
+    }
+}

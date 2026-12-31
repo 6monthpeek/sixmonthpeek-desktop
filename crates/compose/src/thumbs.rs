@@ -9,23 +9,32 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows_numerics::Matrix3x2;
 
-type Shared = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT;
+pub(crate) type Shared = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT;
 
 /// Not in the documentation, but what the system's own window switcher is made of. Without it
 /// the pictures still work, only their corners are square.
-fn shared() -> Option<Shared> {
+pub(crate) fn shared() -> Option<Shared> {
     unsafe {
         let f = GetProcAddress(GetModuleHandleW(w!("dwmapi.dll")).ok()?, PCSTR(147 as _))?;
         Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, Shared>(f))
     }
 }
 
-struct Tree {
-    dev: IDCompositionDesktopDevice,
-    host: IDCompositionVisual2,
+pub(crate) struct Tree {
+    pub dev: IDCompositionDesktopDevice,
+    pub host: IDCompositionVisual2,
     _target: IDCompositionTarget,
 }
 impl Tree {
+    pub fn new(win: HWND) -> Result<Tree> {
+        unsafe {
+            let dev: IDCompositionDesktopDevice = DCompositionCreateDevice2(None)?;
+            let _target = dev.CreateTargetForHwnd(win, true)?;
+            let host = dev.CreateVisual()?;
+            _target.SetRoot(&host)?;
+            Ok(Tree { dev, host, _target })
+        }
+    }
     /// The device is lost when the display or the graphics driver starts over.
     fn valid(&self) -> bool {
         unsafe { self.dev.cast::<IDCompositionDevice>().map_or(true, |d| d.CheckDeviceState().is_ok_and(|ok| ok.as_bool())) }
@@ -156,16 +165,7 @@ impl Thumbs {
     }
     fn tree(&mut self) -> Option<&Tree> {
         if self.tree.is_none() {
-            self.tree = unsafe {
-                (|| -> Result<Tree> {
-                    let dev: IDCompositionDesktopDevice = DCompositionCreateDevice2(None)?;
-                    let _target = dev.CreateTargetForHwnd(self.win, true)?;
-                    let host = dev.CreateVisual()?;
-                    _target.SetRoot(&host)?;
-                    Ok(Tree { dev, host, _target })
-                })()
-                .ok()
-            };
+            self.tree = Tree::new(self.win).ok();
         }
         self.tree.as_ref()
     }

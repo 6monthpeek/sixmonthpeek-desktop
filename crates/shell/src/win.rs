@@ -60,6 +60,8 @@ pub enum Ev {
     Drive(char),
     /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
     Strip,
+    /// This window is being minimised.
+    Leaving(isize),
     /// The session ends; keep what must be kept.
     Ending,
     /// Another instance was started with this request.
@@ -303,6 +305,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             // ABN_FULLSCREENAPP (2) and friends: look at the windows again.
             STRIP if w.0 == 1 => push(Ev::Strip),
             STRIP => push(Ev::Shell(4, 0)),
+            _ if m == shell && shell != 0 && w.0 == crate::goals::ASKED => return LRESULT(crate::goals::answer(l) as isize),
             _ if m == shell && shell != 0 => push(Ev::Shell(w.0 as u32, l.0)),
             _ if m == explorer && explorer != 0 => push(Ev::Explorer),
             _ if m == call && call != 0 => push(Ev::Call(if w.0 == Call::Quit as usize { Call::Quit } else { Call::Show })),
