@@ -385,6 +385,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
             }
             l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.section(tr("Default settings"));
+            l.button(tr("Restore default settings"), tr("Your pins, folders, name, places and accounts stay"), if st.restoring { tr("Click again to restore") } else { tr("Restore") }, Act::Restore);
         }
         Page::Look => {
             l.section(tr("Glass"));
@@ -406,6 +408,23 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.field(tr("Typeface"), "", Field::Font, "Segoe UI");
+            l.section(tr("Shadow"));
+            let (s, on) = (cfg.look.shadow, cfg.look.shadow.on(st.permanent.active));
+            l.toggle(tr("Shadow under the islands"), "", on, if on { |c| c.look.shadow.shown = Some(false) } else { |c| c.look.shadow.shown = Some(true) });
+            if on {
+                let part = |v: f32, (a, b): (f32, f32)| (v - a) / (b - a);
+                for (name, at, text, slide) in [
+                    (tr("Strength"), part(s.strength, Shadow::STRENGTH), super::bar::percent(s.strength / 100.0), Slide::ShadowStrength),
+                    (tr("Size"), part(s.size, Shadow::SIZE), super::bar::percent(s.size / 100.0), Slide::ShadowSize),
+                    (tr("Distance"), part(s.drop, Shadow::DROP), super::bar::percent(s.drop / 100.0), Slide::ShadowDrop),
+                ] {
+                    let Some(mut q) = l.row(name, "", 230.0) else { continue };
+                    let value = q.cut_right(48.0);
+                    l.ui.slider(rect(q.right() - 172.0, q.cy() - 15.0, 172.0, 30.0), at, None, name, slide);
+                    l.ui.right(&text, value, 12.5, 400, l.ui.c.text);
+                }
+            }
+            l.button(tr("Default shadow"), "", tr("Reset"), Act::Set(Rc::new(|c| c.look.shadow = Shadow::default())));
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));

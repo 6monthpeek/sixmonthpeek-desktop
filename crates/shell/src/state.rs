@@ -134,6 +134,9 @@ pub enum Slide {
     IconSize,
     WorkAreaGap,
     EdgeGap,
+    ShadowStrength,
+    ShadowSize,
+    ShadowDrop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,6 +259,8 @@ pub enum Act {
     Autostart(bool),
     /// Copy the program to the user's programs and go on from there, or remove that copy.
     Install(bool),
+    /// All settings as they were at first.
+    Restore,
     /// Be the shell of Windows from the next sign-in on, or not any more.
     Permanent(bool),
     PermanentLater,
@@ -464,6 +469,8 @@ pub struct State {
     pub places: Vec<(isize, String)>,
     /// The next keys are the new ones for this shortcut: 0 the quick search, 1 the settings, 2 what was copied.
     pub recording: Option<usize>,
+    /// The default settings were asked for once. The second click does it.
+    pub restoring: bool,
     pub autostart: bool,
     /// This is the copy that `--install` made.
     pub installed: bool,
@@ -590,6 +597,7 @@ impl State {
             held: vec![],
             places: vec![],
             recording: None,
+            restoring: false,
             autostart: false,
             installed: false,
             permanent: Permanent::default(),

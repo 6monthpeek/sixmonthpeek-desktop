@@ -194,6 +194,40 @@ pub struct Look {
     pub album_colour: bool,
     /// The pill is equally wide for every song.
     pub steady_song: bool,
+    pub shadow: Shadow,
+}
+
+/// What lies under the islands of the bar.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shadow {
+    /// Not chosen: only in Permanent mode, see `on`.
+    pub shown: Option<bool>,
+    /// All in per cent of the usual, which goes with the scale of each screen: the islands and what is under them look the
+    /// same on all of them.
+    pub strength: f32,
+    pub size: f32,
+    /// How far below them it hangs.
+    pub drop: f32,
+}
+impl Default for Shadow {
+    fn default() -> Self {
+        Shadow { shown: None, strength: 100.0, size: 100.0, drop: 100.0 }
+    }
+}
+impl Shadow {
+    pub const STRENGTH: (f32, f32) = (0.0, 300.0);
+    pub const SIZE: (f32, f32) = (20.0, 200.0);
+    pub const DROP: (f32, f32) = (0.0, 600.0);
+    pub fn on(&self, permanent: bool) -> bool {
+        self.shown.unwrap_or(permanent)
+    }
+    fn repair(&mut self) {
+        let good = |v: f32, (a, b): (f32, f32), usual: f32| if v.is_finite() { v.clamp(a, b).round() } else { usual };
+        self.strength = good(self.strength, Self::STRENGTH, 100.0);
+        self.size = good(self.size, Self::SIZE, 100.0);
+        self.drop = good(self.drop, Self::DROP, 100.0);
+    }
 }
 
 /// Where an island stands: with the others in the middle, or apart from them where the bar starts or ends.
@@ -401,6 +435,7 @@ impl Default for Look {
             marquee: true,
             album_colour: true,
             steady_song: false,
+            shadow: Shadow::default(),
         }
     }
 }
@@ -598,6 +633,7 @@ impl Config {
             pins.repair();
         }
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
+        self.look.shadow.repair();
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
@@ -606,6 +642,19 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+    }
+    /// All settings as they were at first. What somebody has put in stays: pins, folders, names, places and accounts.
+    pub fn restore(&mut self) {
+        let was = std::mem::take(self);
+        let (g, b) = (&mut self.general, &mut self.bar);
+        (g.language, g.name, g.welcomed) = (was.general.language, was.general.name, was.general.welcomed);
+        (b.pins, b.hidden_apps, b.icons, b.tray_pins) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons, was.bar.tray_pins);
+        (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
+        self.weather = was.weather;
+        self.alerts.muted = was.alerts.muted;
+        self.games.exes = was.games.exes;
+        (self.feeds.github, self.feeds.calendars) = (was.feeds.github, was.feeds.calendars);
+        self.repair();
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -624,6 +673,24 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn everything_as_at_first_but_what_is_ones_own() {
+        let mut c = Config::default();
+        c.general.name = "Ada".into();
+        c.general.language = "pl".into();
+        c.bar.pins = Some(vec!["a".into()]);
+        c.feeds.github = "ada".into();
+        let own = c.clone();
+        c.look.shadow = Shadow { shown: Some(true), strength: 250.0, size: 40.0, drop: 350.0 };
+        c.look.corners = 0.0;
+        c.bar.edge = Edge::Left;
+        c.general.alt_tab = false;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        c.restore();
+        assert_eq!(c, { let mut o = own; o.repair(); o });
+        assert!(!c.look.shadow.on(false) && c.look.shadow.on(true), "as it was before there was a choice");
+        assert_eq!(Config::parse("[look.shadow]\nstrength = 9999\nsize = nan").look.shadow, Shadow { strength: 300.0, ..Default::default() });
+    }
     #[test]
     fn start_stays_on_the_side_of_the_pill() {
         let of = |t: &str| Config::parse(&format!("[bar]\n{t}")).bar;

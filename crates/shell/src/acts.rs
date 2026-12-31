@@ -527,6 +527,17 @@ impl App {
             }
             // The shell itself runs from a place of its own.
             Act::Install(_) if self.st.permanent.fixed() => {}
+            Act::Restore => {
+                let sure = std::mem::take(&mut self.st.restoring);
+                self.cancel(Tick::Restoring);
+                if sure {
+                    self.set(|c| c.restore());
+                } else {
+                    self.st.restoring = true;
+                    self.after(Tick::Restoring, 5000);
+                }
+                self.dirty |= topic::VIEW;
+            }
             Act::Install(on) => {
                 if let Err(e) = crate::install::begin(on) {
                     self.say(tr("That did not work"), &e.message());

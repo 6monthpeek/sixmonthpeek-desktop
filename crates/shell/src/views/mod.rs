@@ -196,6 +196,7 @@ pub fn shadow(w: &What, ctx: Ctx) -> (Cast, f32) {
         What::Find => (Cast::Find, find::zoom(ctx)),
         What::Menu(_) | What::Carried(_) => (Cast::Menu, 1.0),
         What::Tip(_) => (Cast::Tip, 1.0),
+        What::Island(_) => (Cast::Island, 1.0),
         _ => (Cast::Panel, 1.0),
     }
 }

@@ -85,6 +85,8 @@ pub enum Tick {
     Haul,
     /// The pointer has rested on the preview of a window.
     Peek,
+    /// Nobody was sure about the default settings.
+    Restoring,
     /// It has faded.
     Peeked,
     /// Nobody pressed the new keys of a shortcut.
@@ -789,6 +791,10 @@ impl App {
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Peek => self.peek(self.pointed()),
+            Tick::Restoring => {
+                self.st.restoring = false;
+                self.dirty |= topic::VIEW;
+            }
             Tick::Peeked => self.peeked.clear(),
             Tick::Record => self.recorded(None),
             Tick::StartGroup => self.arm_start_group(),

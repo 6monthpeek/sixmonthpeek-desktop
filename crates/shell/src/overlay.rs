@@ -186,6 +186,8 @@ pub struct Overlay {
     held: Option<Held>,
     drag_strip: bool,
     region: Vec<(i32, i32, i32, i32, i32)>,
+    /// The islands cast a shadow.
+    shaded: bool,
     pub side: Side,
     /// The pill is out without the others, so it takes the middle of the screen.
     alone: bool,
@@ -232,7 +234,7 @@ impl Overlay {
             bars,
             panels,
             touch,
-            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st))?,
+            style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), Self::under(st))?,
             wall: None,
             frost_moving: false,
             frost: Vec::new(),
@@ -258,6 +260,7 @@ impl Overlay {
             drag_strip: false,
             region: vec![],
             side: Side::Here,
+            shaded: false,
             alone: false,
             unseen: false,
             kept_off: false,
@@ -274,6 +277,10 @@ impl Overlay {
         } else {
             0.25
         }
+    }
+    fn under(st: &State) -> smooth_compose::Under {
+        let s = st.cfg.look.shadow;
+        smooth_compose::Under { strength: s.strength / 100.0, size: s.size / 100.0, drop: s.drop / 100.0 }
     }
     /// Pixels of the window as units of the interface.
     pub fn point(&self, x: i32, y: i32) -> (f32, f32) {
@@ -321,8 +328,9 @@ impl Overlay {
             None if live => Backdrop::Live,
             None => Backdrop::Solid,
         };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), Self::under(st))?;
         self.style.still = still;
+        self.shaded = st.cfg.look.shadow.on(st.permanent.active);
         self.style.limited_host = st.permanent.active && live && !solid;
         if self.style.limited_host {
             let frame = self.gfx.layer()?;
@@ -1103,6 +1111,9 @@ impl Overlay {
     fn sync_frost(&mut self, now: Instant) -> Option<Instant> {
         if !self.style.limited_host || self.side == Side::Gone {
             self.clear_frost();
+            for (_, s) in &self.bar {
+                s.glass.panel_shadow(self.shaded && matches!(s.what, What::Island(_)));
+            }
             return None;
         }
         let mut next = None;
@@ -1111,7 +1122,7 @@ impl Overlay {
         let then = now.checked_sub(win::frame_time()).unwrap_or(now);
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
             let island = matches!(s.what, What::Island(_));
-            s.glass.panel_shadow(island);
+            s.glass.panel_shadow(island && self.shaded);
             if island { s.glass.native_underlay(false); continue; }
             let shape = s.glass.shape(then);
             if !s.glass.settled(then) { next = Some(now + Duration::from_millis(8)); }

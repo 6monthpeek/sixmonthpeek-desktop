@@ -44,8 +44,7 @@ pub struct GlassStyle {
     pub frame: Option<CompositionBrush>,
     /// How far the blur under glass that lies on other glass goes.
     blur: f32,
-    /// One for each `Cast`: the picture, how far it reaches and how much is around its middle.
-    shadows: [(CompositionBrush, f32, f32); 4],
+    shadows: [Shadow; 5],
 }
 
 /// The shadow of a piece of glass. Each is made for the corners of what casts it: where the two differ, it gets heavy.
@@ -57,25 +56,51 @@ pub enum Cast {
     Tip,
     /// Hardly there: for the search, which stands alone in the middle of the screen.
     Find,
+    /// Like `Panel`, but as it was chosen, see `Under`.
+    Island,
+}
+/// The picture of a shadow, one for each `Cast`: how far it reaches, how much is around its middle, and how far below the
+/// glass it hangs.
+type Shadow = (CompositionBrush, f32, f32, f32);
+
+/// The shadow under the islands: how strong it is and how far it reaches, and how far below them it hangs. All are parts of the usual.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Under {
+    pub strength: f32,
+    pub size: f32,
+    pub drop: f32,
+}
+impl Default for Under {
+    fn default() -> Self {
+        Under { strength: 1.0, size: 1.0, drop: 1.0 }
+    }
 }
 /// How far below the glass its shadow hangs, as a share of its reach.
 const DROP: f32 = 0.08;
 
 impl GlassStyle {
-    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32) -> Result<GlassStyle> {
+    pub fn new(gfx: &Rc<Gfx>, backdrop: Backdrop, scale: f32, strength: f32, under: Under) -> Result<GlassStyle> {
         // Everything is measured in units times the scale of the screen, so it looks the same on every one.
-        let nine = |reach: f32, corner: f32, strength: f32| -> Result<(CompositionBrush, f32, f32)> {
-            let (reach, corner) = ((reach * scale).round(), (corner * crate::painter::corners() * scale).round());
+        let nine = |reach: f32, corner: f32, strength: f32, under: Under| -> Result<Shadow> {
+            let usual = (reach * DROP * scale).round();
+            let (reach, corner) = ((reach * under.size * scale).round(), (corner * crate::painter::corners() * scale).round());
+            let drop = (usual * under.drop).round();
             let inset = reach + corner;
             let n = (inset * 2.0) as u32 + 2;
-            let px = shadow_pixels(n, reach, corner, strength);
+            let px = shadow_pixels(n, reach, corner, strength, usual, under);
             let layer = gfx.layer()?;
             layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
             layer.stretch()?;
-            Ok((layer.brush().cast()?, reach, inset))
+            Ok((layer.brush().cast()?, reach, inset, drop))
         };
         // In the order of `Cast`.
-        let shadows = [nine(26.0, 27.0, strength)?, nine(16.0, 18.0, strength * 0.9)?, nine(8.0, 11.0, strength * 0.7)?, nine(26.0, 26.0, strength * 0.5)?];
+        let shadows = [
+            nine(26.0, 27.0, strength, Under::default())?,
+            nine(16.0, 18.0, strength * 0.9, Under::default())?,
+            nine(8.0, 11.0, strength * 0.7, Under::default())?,
+            nine(26.0, 26.0, strength * 0.5, Under::default())?,
+            nine(26.0, 27.0, strength, under)?,
+        ];
         let blur = (20.0 * scale).round();
         if let Backdrop::Live = backdrop {
             // Ready before the first menu.
@@ -162,7 +187,13 @@ fn smooth_curve_has_no_inner_ring() {
     }
 }
 
-fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
+/// `usual` is how far below the glass it hangs unless something else was chosen.
+fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32, usual: f32, under: Under) -> Vec<u8> {
+    let drop = (usual * under.drop).round();
+    // One that hangs lower is seen further in, and gets darker up to there: an even plate with an edge would show otherwise.
+    let deep = (drop - usual).max(0.0);
+    // The stronger or lower it is, the more a lighter spot at the corners would be seen.
+    let dip = 0.3 / under.strength.max(under.drop).max(1.0);
     let half = n as f32 / 2.0;
     let edge = half - reach;
     let mut out = Vec::with_capacity((n * n * 4) as usize);
@@ -172,15 +203,16 @@ fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
             let (qx, qy) = (px - edge + corner, py - edge + corner);
             let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - corner;
             // It only ever gets lighter, slower and slower, so there is no place where it is seen to end.
-            let soft = (1.0 - (d / reach).clamp(0.0, 1.0)).powi(3) * 0.44;
+            let soft = (1.0 - ((d + deep) / (reach + deep)).clamp(0.0, 1.0)).powi(3) * 0.44;
             // Less light is missing around a corner than along an edge.
             let (cx, cy) = (qx.max(0.0), qy.max(0.0));
-            let round = 1.0 - 0.3 * (2.0 * cx * cy / (cx * cx + cy * cy).max(1.0)).powi(2);
+            let round = 1.0 - dip * (2.0 * cx * cy / (cx * cx + cy * cy).max(1.0)).powi(2);
             // Nothing in the middle: while the glass fades, it would show through as a dark plate. The
             // shadow hangs a little lower than the glass, and so far in it is still needed.
-            let inside = (reach * DROP).round() + 1.0;
+            let inside = drop + 1.0;
             let hollow = (d + inside + 1.0).clamp(0.0, 1.0);
-            let a = (soft * round * strength * hollow).clamp(0.0, 1.0);
+            // Stronger is like several on top of each other, which never ends in plain black.
+            let a = (1.0 - (1.0 - (soft * round * strength).clamp(0.0, 1.0)).powf(under.strength)) * hollow;
             out.extend_from_slice(&[0, 0, 0, (a * 255.0).round() as u8]);
         }
     }
@@ -228,7 +260,7 @@ pub struct Glass {
     /// Which shadow, and how much larger than usual.
     cast: Cell<(Cast, f32)>,
     /// Those there are, from the style.
-    shadows: RefCell<Option<[(CompositionBrush, f32, f32); 4]>>,
+    shadows: RefCell<Option<[Shadow; 5]>>,
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
@@ -678,14 +710,14 @@ impl Glass {
     fn shade(&self) -> Result<()> {
         let (cast, size) = self.cast.get();
         let shadows = self.shadows.borrow();
-        let Some((picture, reach, inset)) = shadows.as_ref().map(|s| &s[cast as usize]) else { return Ok(()) };
+        let Some((picture, reach, inset, drop)) = shadows.as_ref().map(|s| &s[cast as usize]) else { return Ok(()) };
         let shadow = self.gfx.compositor.CreateNineGridBrush()?;
         shadow.SetInsets(*inset)?;
         shadow.SetInsetScales(size)?;
         shadow.SetSource(picture)?;
         let expr = |e: &HSTRING| self.expr(e);
         self.shadow.SetBrush(&shadow)?;
-        if cast == Cast::Panel {
+        if matches!(cast, Cast::Panel | Cast::Island) {
             // Made for the corners of a panel, and as much smaller as those of the glass are right now. With a size of its
             // own for each, one of the two would stick out under the other while an island opens or closes.
             // Square ones have nothing to follow.
@@ -694,7 +726,6 @@ impl Glass {
             for side in [h!("LeftInsetScale"), h!("TopInsetScale"), h!("RightInsetScale"), h!("BottomInsetScale")] {
                 shadow.StartAnimation(side, &expr(&HSTRING::from(&s))?)?;
             }
-            let drop = (reach * DROP).round();
             self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {reach} * {s}, g.py - g.h * g.ay - {} * {s}, 0)", reach - drop)))?)?;
             return self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {0} * {s}, g.h + {0} * {s})", reach * 2.0)))?);
         }
