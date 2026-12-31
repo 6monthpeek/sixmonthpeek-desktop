@@ -81,10 +81,11 @@ pub fn version(s: &str) -> Option<Version> {
         _ => None,
     }
 }
-/// A folder for the command line of File Pilot, the way Windows itself puts it there. That is how File Pilot has itself
-/// entered for folders, so it knows what to make of `"C:\"`.
+/// A folder for the command line of File Pilot. The backslash that ends a drive stands there twice: from `"C:\"`, the way
+/// Windows writes it, File Pilot makes some other folder.
 pub fn folder(path: &str) -> String {
-    format!("\"{path}\"")
+    let end = path.trim_end_matches('\\').len();
+    format!("\"{path}{}\"", &path[end..])
 }
 
 /// What came of an installation.
@@ -209,8 +210,8 @@ mod tests {
         assert!(!FilePilot.failed(0) && !FilePilot.failed(1) && !RustWtm.failed(0));
     }
     #[test]
-    fn folders_as_windows_names_them() {
-        assert_eq!([folder(r"C:\"), folder(r"D:\My files")], [r#""C:\""#, r#""D:\My files""#]);
+    fn folders_on_a_command_line() {
+        assert_eq!([folder(r"C:\"), folder(r"D:\My files")], [r#""C:\\""#, r#""D:\My files""#]);
     }
     #[test]
     fn what_the_installer_of_windows_says() {
