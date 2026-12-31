@@ -36,7 +36,7 @@ Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then:
 
 ```
 cargo build --locked -p smooth-shell --profile fast
-target\fast\smooth-desktop.exe --try
+target\fast\sixmonthpeek-desktop.exe --try
 ```
 
 `--try` starts it beside the Windows taskbar: nothing is hidden and no keys are taken. The file still has its old name. Without `--try` it takes the place of the

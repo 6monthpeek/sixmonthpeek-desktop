@@ -8,7 +8,7 @@ Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules mu
 
 ```
 cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
-target\fast\smooth-desktop.exe --try           beside your taskbar, no keys taken
+target\fast\sixmonthpeek-desktop.exe --try     beside your taskbar, no keys taken
 ```
 
 Please use `--try` while working. If you do hide the taskbar and something goes wrong, the same file with `--restore` brings it back.
