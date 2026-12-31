@@ -11,6 +11,7 @@
 - Start can show buttons for your folders at its foot. Off until you choose them (thanks to @thexjacob, #25).
 - Swipes and taps with three and four fingers on precision touchpads: windows, desktops, search and panels. On by themselves in Permanent mode, elsewhere under Settings, Shortcuts (thanks to @thexjacob, #44).
 - Letters fade softly into text fields, and the caret glides along.
+- A panel that opens out of an island no longer shows the outline of the island at its foot.
 - Everything written on the bar has one size and stands exactly in the middle.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
 - Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.
