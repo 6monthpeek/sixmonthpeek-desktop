@@ -2,9 +2,9 @@
 
 ## 1.0.8
 
-- The bar can stand at the left or the right edge of the screen too (Settings, Bar, "Place on the screen"). Everything on it goes from top to bottom, login codes included, and panels open beside it (after Smooth 0.7).
+- The bar can stand at the left or the right edge of the screen too (Settings, Bar, "Place on the screen"). Everything on it goes from top to bottom, login codes included, and panels come out of what you clicked (after Smooth 0.7).
 - Folders in Start as in Smooth 0.7: drop a pinned app on another one and they become a folder, which you can name, open and take apart again. Drag pins into the order you like, also out of a folder. Ctrl with an arrow moves one from the keyboard, and the menu of an app makes folders too. The folders you have stay (#28, #29).
-- One slider for the corners of islands, buttons, panels, menus and windows, from round to square (Settings, Look). They stay as they are until you move it.
+- One slider for the corners of islands, buttons, panels, menus and windows, from round to square (Settings, Appearance). They stay as they are until you move it.
 - "Install Smooth Desktop" (Settings, General) copies the program to your programs and adds it to Start and to Installed apps, from where it can be removed again. A copy that is installed already is replaced where it is. It has nothing to do with Permanent mode (after Smooth 0.7).
 - "Same height for all islands" (Settings, Bar) makes the pill as high as its neighbours. Off until you choose it; notifications still get the room they need (#49).
 - Every island can stand at the left or the right end of the screen, apart from those in the middle: choose it in Settings, Bar, or drag the island there. On an upright bar that is the top and the bottom.
