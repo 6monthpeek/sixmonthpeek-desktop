@@ -1037,16 +1037,15 @@ impl Surface {
         }
         Ok(())
     }
-    /// Open out of what was clicked, over the blur of Windows: like an island that becomes a panel. The glass has all its colour
-    /// from the start, and what is on it appears where it belongs.
-    pub fn grow(&mut self, cx: &Cx, from: Option<Shape>, time: Duration) -> Result<()> {
+    /// Open out of what was clicked, over the blur of Windows. What is on it appears where it belongs.
+    pub fn grow(&mut self, cx: &Cx, from: Option<Shape>) -> Result<()> {
         let to = self.glass.target();
         self.page.fixed = true;
         self.page.hold(&self.glass, self.page.size)?;
-        self.glass.live_in(to.rect.center_point(), time)?;
+        self.glass.grow_in(cx.motion.tile_time())?;
         if let Some(from) = from.filter(|_| !cx.motion.reduced) {
             self.glass.move_to(from, None)?;
-            self.glass.move_to(to, cx.motion.panel().map(|s| Spring::new(s.omega * 1.45, 0.86)))?;
+            self.glass.move_to(to, cx.motion.tile())?;
             (self.turning, self.grown) = (true, true);
         }
         Ok(())
@@ -1058,8 +1057,8 @@ impl Surface {
             self.turning = true;
             self.glass.native_underlay(false);
             self.page.leave(motion.content_out())?;
-            self.glass.move_to(icon.unwrap_or(self.glass.target()), motion.retreat().map(|s| Spring::new(s.omega * 1.4, s.zeta)))?;
-            return self.glass.fade_out(motion.popover().mul_f32(0.65), motion.popover().mul_f32(0.65));
+            self.glass.move_to(icon.unwrap_or(self.glass.target()), motion.tile_back())?;
+            return self.glass.fade_out(motion.tile_time(), motion.tile_time());
         }
         if let Some(to) = icon.filter(|_| !motion.reduced) {
             self.page.leave(motion.content_out())?;

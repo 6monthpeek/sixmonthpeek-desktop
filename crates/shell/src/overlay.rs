@@ -84,6 +84,8 @@ pub fn in_the_middle(w: &What) -> bool {
 const FADE: Duration = Duration::from_millis(160);
 /// A panel that stands turns so slowly from the picture of what is behind it to the blur of Windows that nobody sees it.
 const SETTLE: Duration = Duration::from_millis(500);
+/// How deep a panel is when it begins to come out of what was clicked.
+const SPROUT: f32 = 26.0;
 /// How long the islands need at most to come over the edge.
 const ARRIVE: Duration = Duration::from_millis(700);
 /// Does one of these windows lie under an island at `r`, on the screen that begins at `corner`?
@@ -627,7 +629,13 @@ impl Overlay {
         let mut opened = None;
         let lower: Vec<Rect> = self.bar.iter().map(|b| b.1.rect).chain(under).collect();
         // One that changes into another goes back to where that belongs.
-        let origin = panel.as_ref().filter(|p| grown.is_none() && springs(st, &p.what)).map(|p| Shape { rect: px(p.from, self.scale), radius: p.from.w.min(p.from.h) / 2.0 * self.scale });
+        // It begins right above that and as wide, and never lies on the bar.
+        let origin = panel.as_ref().filter(|p| grown.is_none() && springs(st, &p.what)).map(|p| {
+            let (own, all) = (side.seat(screen, p.from), side.seat(screen, rect_of(p)));
+            let len = own.len.min(all.len);
+            let r = side.place(screen, Seat { at: (own.middle() - len / 2.0).clamp(all.at, all.end() - len), len, off: all.off, deep: SPROUT.min(all.deep) });
+            Shape { rect: px(r, self.scale), radius: r.w.min(r.h) / 2.0 * self.scale }
+        });
         let back = self.origin.take();
         self.origin = origin;
         for (slot, want, anchor) in slots {
@@ -677,7 +685,7 @@ impl Overlay {
                     });
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
-                    if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin, time)?; }
+                    if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin)?; }
                     else if self.style.limited_host { s.glass.live_in(from, time)?; }
                     else if matches!(p.what, What::StartFolder(_)) { s.unfold(&cx, folder_icon, motion.popover())?; }
                     else if springs(st, &p.what) { s.unfold(&cx, origin, motion.popover())?; }

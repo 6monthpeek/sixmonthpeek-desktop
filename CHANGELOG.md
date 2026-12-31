@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.12
+
+- Esc closes quick search and nothing else: the window below no longer hears it, so a video there stays in full screen. The same goes for panels, for a screenshot and for picking a colour (#67).
+- The panels of memory, processor, disk, network and weather open right above what you clicked and no longer lie over the bar on their way. They are faster, too; with the calm animations they keep the pace they had.
+
 ## 1.0.11
 
 - The panels of memory, processor, disk, network and weather open out of what you clicked and go back into it. In Permanent mode they used to be there at once.
