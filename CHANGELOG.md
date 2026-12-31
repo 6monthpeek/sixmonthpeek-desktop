@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.13
+
+- The bigger picture beside the pointer in the explorer goes away when it should. With "Animation effects" switched off in Windows it stayed on the screen and went along with the pointer until the explorer was closed (#76).
+- In Permanent mode, programs that put something right on the desktop, such as PecoFence, are seen again. Their windows used to end up under our desktop. If such a program hides the icons of the desktop, ours go as well (#77).
+- Apps of the Store have a second way to start in Permanent mode, for versions of Windows where the usual one needs Explorer.
+
 ## 1.0.12
 
 - Esc closes quick search and nothing else: the window below no longer hears it, so a video there stays in full screen. The same goes for panels, for a screenshot and for picking a colour (#67).

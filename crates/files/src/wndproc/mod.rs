@@ -84,8 +84,7 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 desk::work_area_changed();
                 if m == WM_DISPLAYCHANGE {
                     reload_wall(); // monitors came, went or changed resolution: each one gets its picture again
-                    let (vx, vy, vw, vh) = virt();
-                    SetWindowPos(h, HWND_BOTTOM, vx, vy, vw, vh, SWP_NOACTIVATE); // WM_SIZE lays out
+                    desk::under::cover(h);
                     desk_alpha::invalidate_wallpaper(ST.with_borrow(|st| st.list));
                     InvalidateRect(h, ptr::null(), 1);
                 } else if wp == SPI_SETDESKWALLPAPER as usize {

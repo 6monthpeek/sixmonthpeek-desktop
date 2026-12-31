@@ -5,7 +5,9 @@ use super::*;
 pub(crate) unsafe fn dispatch_loop_key(msg: &MSG, list: HWND) -> bool {
     if desk() && look::open() && msg.message == WM_KEYDOWN && msg.wParam == 0x1b { look::close(); return true; }
     if desk() && desk::context_key(msg) { return true; }
-    if desk() && !list.is_null() && (msg.hwnd == list || msg.hwnd == GetAncestor(list, GA_ROOT)) {
+    // Windows would ask the window around us to close.
+    if msg.message == WM_SYSKEYDOWN && msg.wParam == 0x73 /* VK_F4 */ && !desk::under::inside().is_null() { power::ask(); return true; }
+    if desk() && !list.is_null() && (msg.hwnd == list || msg.hwnd == split::root(list)) {
         use winrust_common::shortcuts::{Action, current_mods, get};
         if matches!(msg.message, WM_KEYUP | WM_SYSKEYUP) && (msg.wParam == 0x20 /* VK_SPACE */ || get(Action::ExplorerQuickLook).matches(current_mods(), msg.wParam as u32)) {
             look::key_up();
@@ -207,7 +209,7 @@ pub(super) unsafe fn on_timer(h: HWND, wp: WPARAM) -> Option<LRESULT> {
             9 => { KillTimer(h, 9); desk::check_live(h, ST.with_borrow(|st| st.list)); return Some(0); }
             w if w == classic::TIMER => { if !classic::tick() { KillTimer(h, classic::TIMER); } return Some(0); }
             STAND_INS => { KillTimer(h, STAND_INS); stand_ins(); }
-            7 if !desk_look() => return Some(0),
+            7 if { desk::under::check(h); !desk_look() } => return Some(0),
             7 | DESK_NOW => {
                 follow_wallpaper(h);
                 let list = ST.with_borrow(|st| st.list);
