@@ -120,14 +120,16 @@ impl Flight {
         let moved = [now.left - old.left, now.top - old.top, now.right - old.right, now.bottom - old.bottom].iter().any(|d| d.abs() > 2);
         if let (true, Some(p)) = (self.wide, &mut self.hides) {
             if self.since.elapsed() > WIDE || moved {
-                let _ = p.only(around(self.window, now));
+                let part = around(self.window, now);
+                p.keep(below(self.window), &part);
+                let _ = p.only(part);
             }
         }
         if !moved {
             return;
         }
         self.frame = now;
-        let Ok((show, genie)) = stage(self.window, true, now, self.goal) else { return };
+        let Ok((show, genie)) = stage(self.window, self.window, true, now, self.goal) else { return };
         let _first = Hurry::new();
         let from = self.at();
         let time = WAY.mul_f32(from.max(0.05));
@@ -145,12 +147,9 @@ impl Flight {
         if self.hides.is_some() {
             return true;
         }
-        let me = hwnd(self.show);
         unsafe {
-            let (area, mut bars) = with_shadow(self.window, self.frame);
-            bars.push(self.show);
-            let Ok(p) = without(&bars, || Shot::of(area)).and_then(|s| Cover::new(s, area)) else { return false };
-            let under = SetWindowPos(hwnd(p.window), Some(me), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+            let Ok(p) = Cover::now(self.window, with_shadow(self.window, self.frame)) else { return false };
+            let under = p.place(self.show);
             let _ = DwmFlush();
             self.hides = Some(p);
             under.is_ok()
@@ -268,7 +267,7 @@ pub fn front(h: isize) {
             let outer = (r.right - r.left, r.bottom - r.top);
             if (t.window, t.outer) != (h, outer) {
                 (t.window, t.outer) = (h, outer);
-                if t.picture.hold(h).is_err() {
+                if t.picture.hold(h, corner(h)).is_err() {
                     *s = None;
                 }
             }
@@ -414,7 +413,11 @@ fn go(h: isize, closing: bool, ours: bool) {
     if FLIGHTS.with_borrow(|f| f.len() >= 2 || f.iter().any(|f| f.window == h)) {
         return;
     }
-    let Ok(mut f) = lay(h, if closing { How::Closing } else { How::Going }, place, upright, bar) else { return };
+    FLIES.store(true, Relaxed);
+    let Ok(mut f) = lay(h, if closing { How::Closing } else { How::Going }, place, upright, bar) else {
+        FLIES.store(false, Relaxed);
+        return;
+    };
     f.cover = cover;
     FLIGHTS.with_borrow_mut(|all| all.push(f));
     unsafe {
@@ -459,6 +462,7 @@ pub fn arrive(h: isize, from: Option<(RECT, isize)>) {
 unsafe extern "system" fn step(_: HWND, _: u32, timer: usize, _: u32) {
     advance();
     if FLIGHTS.with_borrow(|f| f.is_empty()) {
+        FLIES.store(false, Relaxed);
         QUIET.take();
         STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some()));
         let _ = unsafe { KillTimer(None, timer) };
@@ -540,10 +544,10 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     let hides = match how {
         How::Going | How::Closing => None,
         How::Coming => {
-            let (area, bars) = with_shadow(h, f);
+            let area = with_shadow(h, f);
             // Nobody knows where it goes in the first moments, so all of its screen stays as it was for so long.
             let p = if size.is_some() {
-                Cover::new(without(&bars, || Shot::of(area))?, area)?
+                Cover::now(h, area)?
             } else {
                 let screen = screen_of(&f).ok_or_else(none)?;
                 let (mut all, mut shot) = (ready(), before());
@@ -551,23 +555,27 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
                     Some(b) => {
                         let r = all.iter().position(|r| r.screen == screen && r.has).map(|i| all.remove(i));
                         wide = r.as_ref().is_none_or(|r| r.part == screen);
-                        match r {
+                        let mut p = match r {
                             Some(r) => Cover::ready(r, b),
                             None => Cover::new(b, screen)?,
+                        };
+                        if !wide {
+                            p.keep(below(h), &area);
                         }
+                        p
                     }
                     // It was faster than the first look at the screen.
-                    None => Cover::new(without(&bars, || Shot::of(area))?, area)?,
+                    None => Cover::now(h, area)?,
                 }
             };
-            unsafe { SetWindowPos(hwnd(p.window), Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)? };
+            p.place(win::lowest(bar))?;
             Some(p)
         }
     };
     let from = picture.as_ref().map_or(h, |p| p.0);
-    let (show, genie) = stage(from, how == How::Coming, f, (place, bar, upright))?;
+    let (show, genie) = stage(h, from, how == How::Coming, f, (place, bar, upright))?;
     if let Some(p) = &hides {
-        let _ = unsafe { SetWindowPos(hwnd(p.window), Some(hwnd(show)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
+        let _ = p.place(show);
     }
     let quiet = QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1);
     Ok(Flight { window: h, show, genie, _picture: picture, hides, cover: None, _quiet: quiet, comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f, goal: (place, bar, upright), wide })
@@ -576,8 +584,21 @@ fn screen_of(r: &RECT) -> Option<RECT> {
     let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     unsafe { GetMonitorInfoW(MonitorFromRect(r, MONITOR_DEFAULTTONEAREST), &mut m) }.as_bool().then_some(m.rcMonitor)
 }
-/// The picture of a window at its place `f`, ready to set out. `source`: what it is a picture of.
-fn stage(source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isize, bool)) -> Result<(isize, Genie)> {
+/// How round Windows makes the corners of a window.
+fn corner(h: isize) -> f32 {
+    let w = hwnd(h);
+    unsafe {
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        let whole = IsZoomed(w).as_bool() || GetWindowPlacement(w, &mut p).is_ok() && IsIconic(w).as_bool() && p.flags.contains(WPF_RESTORETOMAXIMIZED);
+        let framed = GetWindowLongW(w, GWL_STYLE) as u32 & (WS_CAPTION.0 | WS_THICKFRAME.0) != 0;
+        if !framed || whole || IsWindowArranged(w).as_bool() || !winrust_common::win11() {
+            return 0.0;
+        }
+        8.0 * windows::Win32::UI::HiDpi::GetDpiForWindow(w).max(96) as f32 / 96.0
+    }
+}
+/// The picture of the window `h` at its place `f`, ready to set out. `source`: what it is made of.
+fn stage(h: isize, source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isize, bool)) -> Result<(isize, Genie)> {
     let goal = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
     let (x, y) = (f.left.min(goal.0 - 8), f.top.min(goal.1 - 8));
     let (w, t) = (f.right.max(goal.0 + 8) - x, f.bottom.max(goal.1 + 8) - y);
@@ -587,7 +608,7 @@ fn stage(source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isiz
         let show = id(CreateWindowExW(SHOW, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
         let made = (|| {
             SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
-            let genie = Genie::new(show, source, comes, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), goal, upright)?;
+            let genie = Genie::new(show, source, comes, rect(fx, fy, (f.right - f.left) as f32, (f.bottom - f.top) as f32), corner(h), goal, upright)?;
             // Under the bar, into which it goes, and under its blur.
             SetWindowPos(hwnd(show), Some(hwnd(win::lowest(bar))), x, y, w, t, SWP_NOACTIVATE | SWP_SHOWWINDOW)?;
             Ok(genie)
@@ -599,18 +620,28 @@ fn stage(source: isize, comes: bool, f: RECT, (place, bar, upright): (RECT, isiz
 
 /// With what is around it, as far as there is a screen, but without the strip of a bar, for that lies above. The shadow of a bar
 /// reaches further than its strip and would be there twice, so the windows of one that is near have to be left out of the picture.
-fn with_shadow(h: isize, f: RECT) -> (RECT, Vec<isize>) {
+fn with_shadow(h: isize, f: RECT) -> RECT {
     let mut r = around(h, f);
-    let mut out = vec![];
-    for (b, bar) in GOALS.with_borrow(|g| g.bars.clone()) {
-        let by = reach(h);
-        let near = b.left - by < r.right && b.right + by > r.left && b.top - by < r.bottom && b.bottom + by > r.top;
-        if !beside(&mut r, &f, &b) || near {
-            out.extend(win::blurs(bar));
-            out.push(bar);
-        }
-    }
-    (r, out)
+    GOALS.with_borrow(|g| g.bars.iter().for_each(|b| { beside(&mut r, &f, &b.0); }));
+    r
+}
+/// The window that was in front until this one came: it gets another shadow now.
+fn below(h: isize) -> Option<(isize, RECT)> {
+    let first = unsafe { GetTopWindow(None) }.ok().map(id)?;
+    let on_top = |w: isize| unsafe { GetWindowLongW(hwnd(w), GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    let w = std::iter::once(first).chain(win::beneath(first)).find(|w| *w != h && !on_top(*w) && smooth_platform::wins::is_program(*w))?;
+    Some((w, seen(w)?))
+}
+/// The shadow, the border and the title of a window at `f`: all of it that looks different without the keyboard.
+fn rim(f: RECT, by: i32) -> [RECT; 4] {
+    let (title, line) = ((by * 5 / 8).min(f.bottom - f.top), 2);
+    let (l, t, r, b) = (f.left - by, f.top + title, f.right + by, f.bottom + by);
+    [
+        RECT { left: l, top: f.top - by, right: r, bottom: t },
+        RECT { left: l, top: t, right: f.left + line, bottom: b },
+        RECT { left: f.right - line, top: t, right: r, bottom: b },
+        RECT { left: f.left + line, top: f.bottom - line, right: f.right - line, bottom: b },
+    ]
 }
 /// Cut the strip `b` off `r`, which reaches around `f`. Not if it lies on `f` itself.
 fn beside(r: &mut RECT, f: &RECT, b: &RECT) -> bool {
@@ -718,6 +749,8 @@ struct Ready {
 }
 /// A window is there, and hidden if that is possible.
 static HIDES: AtomicBool = AtomicBool::new(false);
+/// A window flies into the bar. To look at the screens meanwhile would hold it up.
+static FLIES: AtomicBool = AtomicBool::new(false);
 /// How often something went that was in the picture.
 static CHANGES: AtomicU32 = AtomicU32::new(0);
 static READY: Mutex<Vec<Ready>> = Mutex::new(vec![]);
@@ -776,7 +809,9 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, event: u32, h: HWND, object: i3
     if WAITS.load(Relaxed) != unsafe { GetCurrentThreadId() } || object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
         return;
     }
-    if matches!(event, EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_FOREGROUND) {
+    // The one in front loses its shadow to the new one before that says that it is shown.
+    let new = event == EVENT_SYSTEM_FOREGROUND && !KNOWN.with_borrow(|k| k.contains(&id(h)));
+    if !new && matches!(event, EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_FOREGROUND) {
         // What was seen until now is not there any more. It must not come back for the moment in which another window opens.
         let changed = KNOWN.with_borrow_mut(|k| {
             let at = k.iter().position(|k| *k == id(h));
@@ -790,12 +825,19 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, event: u32, h: HWND, object: i3
             *all = None;
             // At once, and once more when nothing of it is left.
             DUE.set(Some(Instant::now() + CLEARS));
+        }
+        if changed || event == EVENT_SYSTEM_FOREGROUND {
+            // Also when only the keyboard went elsewhere: the shadows are others then.
             LOOKS.with_borrow(|l| l.as_ref().map(|l| l.try_send(true)));
         }
         return;
     }
     if smooth_platform::wins::is_program(id(h)) {
         return hide_opened(id(h));
+    }
+    if new {
+        LOOKS.with_borrow(|l| l.as_ref().map(|l| l.try_send(true)));
+        return;
     }
     if before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
         return;
@@ -822,7 +864,7 @@ fn ours() -> Vec<isize> {
 /// `waits`: the thread that this is done for. As soon as the window is there, what is seen now is of no use.
 fn look(waits: u32, again: bool) {
     let changes = CHANGES.load(Relaxed);
-    let wanted = || WAITS.load(Relaxed) == waits && !HIDES.load(Relaxed) && CHANGES.load(Relaxed) == changes;
+    let wanted = || WAITS.load(Relaxed) == waits && !HIDES.load(Relaxed) && !FLIES.load(Relaxed) && CHANGES.load(Relaxed) == changes;
     if !wanted() || !again && before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
         return;
     }
@@ -875,7 +917,7 @@ pub fn expect(time: Duration) {
                 r.up = None;
                 HIDES.store(false, Relaxed);
             }
-            if let Some(t) = DUE.get().filter(|_| m.message == WM_TIMER) {
+            if let Some(t) = DUE.get().filter(|_| m.message == WM_TIMER && !FLIES.load(Relaxed)) {
                 DUE.set(Some(t).filter(|t| *t > Instant::now()));
                 look(true);
             }
@@ -911,19 +953,62 @@ struct Cover {
     window: isize,
     shot: Shot,
     part: RECT,
+    /// Around another window. Its shadow would change in one place now and in another when this goes: so all of it stays until then.
+    rim: Vec<isize>,
 }
 impl Cover {
     /// One that lies there already.
     fn ready(r: Ready, shot: Shot) -> Cover {
-        let me = Cover { window: r.window, shot, part: r.part };
+        let me = Cover { window: r.window, shot, part: r.part, rim: vec![] };
         me.fade(1.0);
         me
     }
     /// Not shown yet.
     fn new(shot: Shot, part: RECT) -> Result<Cover> {
-        let mut me = Cover { window: id(veil(part)?), shot, part: RECT::default() };
+        let mut me = Cover { window: id(veil(part)?), shot, part: RECT::default(), rim: vec![] };
         me.only(part)?;
         Ok(me)
+    }
+    /// Of what is there at this moment, for a window that comes to `part`.
+    fn now(h: isize, part: RECT) -> Result<Cover> {
+        let other = below(h).filter(|o| meet(&around(o.0, o.1), &part));
+        let all = other.map_or(part, |o| {
+            let a = around(o.0, o.1);
+            RECT { left: a.left.min(part.left), top: a.top.min(part.top), right: a.right.max(part.right), bottom: a.bottom.max(part.bottom) }
+        });
+        let mut me = Cover::new(without(&ours(), || Shot::of(all))?, part)?;
+        me.keep(other, &part);
+        Ok(me)
+    }
+    /// Under this window, and there to be seen.
+    fn place(&self, under: isize) -> Result<()> {
+        let mut last = under;
+        for w in std::iter::once(&self.window).chain(&self.rim) {
+            unsafe { SetWindowPos(hwnd(*w), Some(hwnd(last)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)? };
+            last = *w;
+        }
+        Ok(())
+    }
+    /// The rim of this window, if a part of it is in `part`, stays as it was for as long as that is hidden.
+    fn keep(&mut self, other: Option<(isize, RECT)>, part: &RECT) {
+        let Some((w, f)) = other.filter(|o| self.rim.is_empty() && meet(&around(o.0, o.1), part)) else { return };
+        // One that fills the screen shows no shadow.
+        if unsafe { IsZoomed(hwnd(w)) }.as_bool() {
+            return;
+        }
+        let s = &self.shot;
+        for r in rim(f, reach(w)) {
+            let r = RECT { left: r.left.max(s.x), top: r.top.max(s.y), right: r.right.min(s.x + s.w), bottom: r.bottom.min(s.y + s.h) };
+            if r.left >= r.right || r.top >= r.bottom {
+                continue;
+            }
+            let Ok(o) = veil(r) else { continue };
+            self.rim.push(id(o));
+            let _ = s.show(id(o), r, 1.0);
+            if unsafe { IsWindowVisible(hwnd(self.window)) }.as_bool() {
+                let _ = unsafe { SetWindowPos(o, Some(hwnd(self.window)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW) };
+            }
+        }
     }
     /// Only this part of the picture is seen from now on.
     fn only(&mut self, part: RECT) -> Result<()> {
@@ -936,7 +1021,11 @@ impl Cover {
     /// How much of it is seen.
     fn fade(&self, part: f32) {
         fade(self.window, part);
+        self.rim.iter().for_each(|w| fade(*w, part));
     }
+}
+fn meet(a: &RECT, b: &RECT) -> bool {
+    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 }
 fn fade(cover: isize, part: f32) {
     let _ = unsafe { UpdateLayeredWindow(hwnd(cover), None, None, None, None, None, Default::default(), Some(&seen_by(part)), ULW_ALPHA) };
@@ -946,6 +1035,7 @@ fn seen_by(part: f32) -> BLENDFUNCTION {
 }
 impl Drop for Cover {
     fn drop(&mut self) {
+        self.rim.drain(..).for_each(win::destroy);
         win::destroy(self.window);
     }
 }

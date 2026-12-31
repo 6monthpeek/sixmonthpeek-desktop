@@ -13,7 +13,7 @@
 - "Show the pill only during media playback" (Settings, Bar): it goes when the music stops, the other islands close the gap, and it comes back to its place. Off until you choose it (#64, by AugustoOM).
 - "Use the same style for date and time" (Settings, General): the date is as bold and as bright as the time. Off until you choose it (#64, by AugustoOM).
 - Panels have their colour from the first moment on. In Permanent mode it used to change shortly after they had opened, most of all along the edges.
-- With the genie effect, a program that opens is hidden the moment its window is there, however busy the computer is, and sets out sooner. That holds for programs that move or enlarge their window right after it opens, too.
+- With the genie effect, a program that opens is hidden the moment its window is there, however busy the computer is, and sets out sooner. That holds for programs that move or enlarge their window right after it opens, too. The corners of a window that flies are as round as those of the window itself, and the shadow of the one beneath changes once and softly.
 
 ## 1.0.9
 
