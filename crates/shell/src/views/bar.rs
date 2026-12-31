@@ -23,6 +23,8 @@ const START: &str = "start:";
 /// The picture of a screenshot in the pill.
 const SHOT_H: f32 = 34.0;
 const SHOT_GAP: f32 = 6.0;
+/// The same on both sides of it: to the end of the pill, and to its text.
+const SHOT_SIDE: f32 = 10.0;
 pub const SHOT_ROUND: f32 = 10.0;
 pub const CODE_SIZE: (f32, f32) = (400.0, 196.0);
 
@@ -799,14 +801,14 @@ pub fn music_color(st: &State) -> Color {
 /// Where the picture of a screenshot sits in the pill.
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
-    // As far from the edges above and below as from the round end.
+    // Never too close to the edges above and below.
     let high = SHOT_H.min(pill_h(st) - 2.0 * SHOT_GAP);
     if st.cfg.bar.edge.upright() {
         let h = (high * p.h as f32 / p.w.max(1) as f32).clamp(high * 0.6, high).round();
         return Some(rect((pill_h(st) - high) / 2.0, SHOT_GAP + 2.0, high, h));
     }
     let w = (high * p.w as f32 / p.h.max(1) as f32).clamp(high, 64.0).round();
-    Some(rect(SHOT_GAP, (pill_h(st) - high) / 2.0, w, high))
+    Some(rect(SHOT_SIDE, (pill_h(st) - high) / 2.0, w, high))
 }
 
 /// A name and what belongs to it below, both in the pill.
@@ -937,7 +939,7 @@ fn pill(f: &mut Flow, st: &State) {
         }
         Pill::Shot => {
             let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
-            f.gap(SHOT_GAP);
+            f.gap(place.x);
             f.add(place.w, |ui, r| {
                 let r = r.center(place.w, place.h);
                 match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
@@ -949,7 +951,7 @@ fn pill(f: &mut Flow, st: &State) {
                     _ => ui.p.fill(r, SHOT_ROUND, c.track),
                 }
             });
-            f.gap(11.0);
+            f.gap(SHOT_SIDE);
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
