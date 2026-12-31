@@ -68,6 +68,7 @@ pub fn be(part: &'static str) {
     if shell::active() && std::env::args().any(|a| a == "--desktop") {
         winrust_common::stages::keep(crate::wrapper::log());
         winrust_common::stages::done("begun");
+        crate::gentle::hurry();
     }
     home::set(util::data_dir().join("apps"));
     home::set_look(look);

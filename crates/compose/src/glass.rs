@@ -184,9 +184,15 @@ pub struct Glass {
     tint: SpriteVisual,
     shadow: SpriteVisual,
     rim: ShapeVisual,
-    masked: RefCell<Option<(ContainerVisual, SpriteVisual, SpriteVisual)>>,
+    masked: RefCell<Option<(ContainerVisual, SpriteVisual, Option<SpriteVisual>)>>,
     clip: CompositionClip,
     mask_radius: Cell<u32>,
+    /// What gives each layer of a live glass its corners, see `smooth_layers`.
+    edges: RefCell<Vec<CompositionMaskBrush>>,
+    /// Its blur is made by Windows of what is behind the window.
+    host: Cell<bool>,
+    /// Its layers get their corners one by one, see `smooth_layers`.
+    layered: Cell<bool>,
     /// Clipped to the shape; its origin is the overlay's origin.
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
@@ -316,6 +322,9 @@ impl Glass {
             clip,
             masked: RefCell::new(None),
             mask_radius: Cell::new(0),
+            edges: Default::default(),
+            host: Cell::new(false),
+            layered: Cell::new(false),
             content,
             above,
             anchor: Cell::new((0.0, 0.0)),
@@ -368,7 +377,11 @@ impl Glass {
     pub fn retint(&self, p: &Palette, time: Duration) -> Result<()> {
         let to = Self::colours_of(p);
         if self.colours.get() == Some(to) { return Ok(()); }
-        let tint: CompositionLinearGradientBrush = self.tint.Brush()?.cast()?;
+        let tint = self.tint.Brush()?;
+        let tint: CompositionLinearGradientBrush = match tint.cast::<CompositionMaskBrush>() {
+            Ok(m) => m.Source()?.cast()?,
+            Err(_) => tint.cast()?,
+        };
         let rim: CompositionLinearGradientBrush = self.rim.Shapes()?.GetAt(0)?
             .cast::<CompositionSpriteShape>()?.StrokeBrush()?.cast()?;
         let stops = [tint.ColorStops()?, rim.ColorStops()?];
@@ -399,6 +412,11 @@ impl Glass {
         let grid = self.gfx.compositor.CreateNineGridBrush()?;
         grid.SetInsets(radius as f32)?;
         grid.SetSource(layer.brush())?;
+        // Made for corners of `radius`, and as much smaller as those of the glass are right now.
+        let scale = self.expr(&HSTRING::from(format!("Max(Min(g.r, Min(g.w, g.h) / 2), 0.5) / {radius}")))?;
+        for side in [h!("LeftInsetScale"), h!("TopInsetScale"), h!("RightInsetScale"), h!("BottomInsetScale")] {
+            grid.StartAnimation(side, &scale)?;
+        }
         Ok(grid)
     }
 
@@ -413,22 +431,26 @@ impl Glass {
         let result = c.CreateMaskBrush()?;
         result.SetSource(&c.CreateSurfaceBrushWithSurface(&surface)?)?;
         result.SetMask(&self.coverage(radius, false)?)?;
-        // Crop the shared screen brush to panel-local coordinates before masking.
-        let source = c.CreateSpriteVisual()?;
-        source.SetSize(self.backdrop.Size()?)?;
-        source.SetBrush(&self.backdrop.Brush()?)?;
-        let crop = c.CreateVisualSurface()?;
-        crop.SetSourceVisual(&source)?;
-        crop.StartAnimation(h!("SourceOffset"), &self.expr(h!("Vector2(g.px-g.w*g.ax, g.py-g.h*g.ay)"))?)?;
-        crop.StartAnimation(h!("SourceSize"), &size)?;
-        let edge = c.CreateMaskBrush()?;
-        edge.SetSource(&c.CreateSurfaceBrushWithSurface(&crop)?)?;
-        edge.SetMask(&self.coverage(radius, true)?)?;
-        let fill = c.CreateSpriteVisual()?;
-        fill.SetBrush(&edge)?;
-        fill.StartAnimation(h!("Size"), &size)?;
-        fill.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
-        body.Children()?.InsertAbove(&fill, &self.backdrop)?;
+        let mut under = None;
+        if self.native.get() {
+            // Crop the shared screen brush to panel-local coordinates before masking.
+            let source = c.CreateSpriteVisual()?;
+            source.SetSize(self.backdrop.Size()?)?;
+            source.SetBrush(&self.backdrop.Brush()?)?;
+            let crop = c.CreateVisualSurface()?;
+            crop.SetSourceVisual(&source)?;
+            crop.StartAnimation(h!("SourceOffset"), &self.expr(h!("Vector2(g.px-g.w*g.ax, g.py-g.h*g.ay)"))?)?;
+            crop.StartAnimation(h!("SourceSize"), &size)?;
+            let edge = c.CreateMaskBrush()?;
+            edge.SetSource(&c.CreateSurfaceBrushWithSurface(&crop)?)?;
+            edge.SetMask(&self.coverage(radius, true)?)?;
+            let fill = c.CreateSpriteVisual()?;
+            fill.SetBrush(&edge)?;
+            fill.StartAnimation(h!("Size"), &size)?;
+            fill.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
+            body.Children()?.InsertAbove(&fill, &self.backdrop)?;
+            under = Some(fill);
+        }
         let output = c.CreateSpriteVisual()?;
         output.SetBrush(&result)?;
         output.StartAnimation(h!("Size"), &size)?;
@@ -436,14 +458,60 @@ impl Glass {
         let children = self.root.Children()?;
         children.InsertAbove(&output, &body)?;
         children.Remove(&body)?;
-        self.masked.replace(Some((body.clone(), output, fill)));
+        self.masked.replace(Some((body.clone(), output, under)));
         body.SetClip(None::<&CompositionClip>)?;
         Ok(())
     }
 
+    /// The corners of a glass that shows live what is behind it, or below it: Windows does not do that in a picture of the
+    /// glass, so each layer is cut by itself.
+    fn smooth_layers(&self, radius: u32) -> Result<()> {
+        let c = &self.gfx.compositor;
+        let grid = self.coverage(radius, false)?;
+        if self.edges.borrow().is_empty() {
+            let frost = self.frost.borrow();
+            let layers = [Some(&self.backdrop), Some(&self.tint), Some(&self.still), frost.as_ref()];
+            let mut edges = vec![];
+            for v in layers.into_iter().flatten() {
+                let Ok(b) = v.Brush() else { continue };
+                let m = c.CreateMaskBrush()?;
+                m.SetSource(&b)?;
+                m.SetMask(&grid)?;
+                edges.push((v, m));
+            }
+            // All of them or none.
+            for (v, m) in &edges {
+                v.SetBrush(m)?;
+            }
+            self.edges.replace(edges.into_iter().map(|e| e.1).collect());
+            self.content.Parent()?.SetClip(None::<&CompositionClip>)?;
+            self.content.SetClip(&self.clip)?;
+            return Ok(());
+        }
+        self.edges.borrow().iter().try_for_each(|m| m.SetMask(&grid))
+    }
+    /// A brush made for the whole screen, for a sprite that is only as large as the glass.
+    fn local(&self, whole: &CompositionBrush) -> Result<CompositionSurfaceBrush> {
+        let surface = whole.cast::<CompositionSurfaceBrush>()?.Surface()?;
+        let (all, own) = (self.rim.Size()?, surface.cast::<CompositionDrawingSurface>()?.SizeInt32()?);
+        let b = self.gfx.compositor.CreateSurfaceBrushWithSurface(&surface)?;
+        b.SetStretch(CompositionStretch::None)?;
+        b.SetHorizontalAlignmentRatio(0.0)?;
+        b.SetVerticalAlignmentRatio(0.0)?;
+        b.SetScale(Vector2 { X: all.X / own.Width.max(1) as f32, Y: all.Y / own.Height.max(1) as f32 })?;
+        b.StartAnimation(h!("Offset"), &self.expr(h!("Vector2(g.w * g.ax - g.px, g.h * g.ay - g.py)"))?)?;
+        Ok(b)
+    }
+
     fn restore_panel(&self) -> Result<()> {
+        if !self.edges.take().is_empty() {
+            self.content.SetClip(None::<&CompositionClip>)?;
+            self.content.Parent()?.SetClip(&self.clip)?;
+        }
         if let Some((body, output, fill)) = self.masked.borrow_mut().take() {
-            body.Children()?.Remove(&fill)?;
+            if let Some(fill) = fill {
+                body.Children()?.Remove(&fill)?;
+            }
             body.SetClip(&self.clip)?;
             let children = self.root.Children()?;
             children.InsertAbove(&body, &output)?;
@@ -469,6 +537,8 @@ impl Glass {
             Ok(x)
         };
         let c = &self.gfx.compositor;
+        self.host.set(matches!(s.backdrop, Backdrop::Live) && s.frame.is_none());
+        self.layered.set(self.host.get() || self.frost.borrow().is_some());
         match &s.backdrop {
             Backdrop::Live => {
                 if let Some(frame) = &s.frame {
@@ -507,22 +577,39 @@ impl Glass {
         }
         self.live.set(matches!(s.backdrop, Backdrop::Live));
         self.limited_host.set(self.live.get() && s.limited_host && s.frame.is_none());
-        if s.frame.is_none() { self.restore_panel()?; self.mask_radius.set(0); self.native.set(false); self.panel_shadow(true); }
-        if !self.native.get() { self.backdrop.SetOpacity(self.host_alpha())?; }
+        if s.frame.is_none() || self.layered.get() { self.restore_panel()?; self.mask_radius.set(0); self.native.set(false); self.panel_shadow(true); }
+        if !self.native.get() { self.backdrop.SetOpacity(if self.host.get() && self.calm.get() { 0.0 } else { self.host_alpha() })?; }
         self.still.SetOpacity(self.wall_alpha())?;
         match s.still.as_ref().filter(|_| self.live.get()) {
             Some(wall) => {
                 let brush = self.gfx.effect(false, if p.dark { 1.55 } else { 1.35 }, h!("wall"))?;
-                brush.SetSourceParameter(h!("wall"), wall)?;
+                if self.layered.get() {
+                    brush.SetSourceParameter(h!("wall"), &self.local(wall)?)?;
+                    self.still.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
+                    self.still.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
+                } else {
+                    brush.SetSourceParameter(h!("wall"), wall)?;
+                    self.still.StopAnimation(h!("Offset"))?;
+                    self.still.StopAnimation(h!("Size"))?;
+                    self.still.SetOffset(Vector3::default())?;
+                    self.still.SetSize(self.rim.Size()?)?;
+                }
                 self.still.SetBrush(&brush)?;
-                self.still.SetSize(self.rim.Size()?)?;
                 self.still.SetIsVisible(true)?;
             }
             None => self.still.SetIsVisible(false)?,
         }
         // The wallpaper is drawn as if the sprite were the whole screen.
         let expr = |e: &HSTRING| self.expr(e);
-        if matches!(s.backdrop, Backdrop::Wallpaper(_)) || s.frame.is_some() {
+        let whole = match &s.backdrop {
+            Backdrop::Wallpaper(b) => Some(b),
+            Backdrop::Live => s.frame.as_ref(),
+            Backdrop::Solid => None,
+        };
+        if let Some(b) = whole.filter(|_| self.layered.get()) {
+            self.backdrop.SetBrush(&self.local(b)?)?;
+        }
+        if whole.is_some() && !self.layered.get() {
             self.backdrop.StopAnimation(h!("Offset"))?;
             self.backdrop.StopAnimation(h!("Size"))?;
             self.backdrop.SetOffset(Vector3::default())?;
@@ -552,6 +639,9 @@ impl Glass {
             self.wake(false)?;
         }
         self.shadows.replace(Some(s.shadows.clone()));
+        if self.masked.borrow().is_none() && self.edges.borrow().is_empty() {
+            self.update_mask(self.corner());
+        }
         self.shade()
     }
     /// The shadow of what the glass has turned into.
@@ -627,8 +717,8 @@ impl Glass {
     pub fn move_to(&self, s: Shape, spring: Option<Spring>) -> Result<()> {
         let now = Instant::now();
         let target = self.numbers(s);
-        let radius = s.radius.round().clamp(1., 256.) as u32;
-        if self.native.get() && self.mask_radius.get() != radius {
+        let radius = Self::corner_of(target);
+        if self.mask_radius.get() != 0 && self.mask_radius.get() != radius {
             self.update_mask(radius);
         }
         let mut vals = self.values.borrow_mut();
@@ -684,21 +774,29 @@ impl Glass {
             }
         }
     }
+    fn corner(&self) -> u32 {
+        let v = self.values.borrow();
+        Self::corner_of([0, 1, 2, 3, 4].map(|i| v[i].target()))
+    }
+    /// The corners there is room for.
+    fn corner_of([_, _, w, h, r]: [f32; 5]) -> u32 {
+        r.min(w.min(h) / 2.0).round().clamp(1., 256.) as u32
+    }
     fn update_mask(&self, radius: u32) {
         self.mask_radius.set(radius);
+        if self.layered.get() {
+            let _ = self.smooth_layers(radius);
+            return;
+        }
         // An isolated visual surface cannot sample sibling panels through a backdrop brush.
-        if self.restore_panel().is_ok() && self.frost.borrow().is_none() {
+        if self.restore_panel().is_ok() {
             let _ = self.smooth_panel(radius);
         }
     }
 
     pub fn native_underlay(&self, on: bool) {
         if self.native.replace(on) == on { return; }
-        if on {
-            self.update_mask(self.values.borrow()[4].target().round().clamp(1., 256.) as u32);
-        } else {
-            let _ = self.restore_panel();
-        }
+        self.update_mask(self.corner());
         let _ = self.backdrop.StopAnimation(h!("Opacity"));
         let _ = self.backdrop.SetOpacity(if on { 0.0 } else { self.host_alpha() });
     }
@@ -755,6 +853,15 @@ impl Glass {
     pub fn calm(&self, on: bool, time: Duration, delay: Duration) -> Result<()> {
         if self.calm.replace(on) == on {
             return Ok(());
+        }
+        if self.host.get() {
+            // Under the wallpaper there is nothing to see, and two layers would make the corners harder than one.
+            if on {
+                fade(&self.backdrop, None, 0.0, Duration::from_millis(1), delay + time)?;
+            } else {
+                self.backdrop.StopAnimation(h!("Opacity"))?;
+                self.backdrop.SetOpacity(self.host_alpha())?;
+            }
         }
         fade(&self.still, None, self.wall_alpha(), time, delay)
     }

@@ -608,7 +608,6 @@ fn rows(l: &mut List, p: Page) {
                 l.button(name, "", &keys, Act::Record(i));
             }
             l.note(tr("Click one and press the new keys. Backspace brings back the usual ones, Esc keeps what is there."));
-            l.pick(tr("Settings"), "", picks!(cfg.general.settings_key, general.settings_key; tr("Off") => 0, "Win+I" => 1, "Win+Shift+I" => 2));
             l.section(tr("Taken over from Windows"));
             l.toggle(tr("Windows key"), tr("Start, Win+1–9, Win+A, Win+N, Win+B, Win+S"), cfg.general.win_key, |c| c.general.win_key ^= true);
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);

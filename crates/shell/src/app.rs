@@ -210,6 +210,8 @@ pub struct App {
     /// When Win+E was answered, and when Win alone has opened Start.
     pub filed: Option<Instant>,
     pub tapped: Option<Instant>,
+    /// The last click into a text field: where, when, and which of a row it was.
+    pub text_click: Option<(Field, Instant, f32, u8)>,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
@@ -329,6 +331,7 @@ impl App {
                 crate::install::hurry_autostart();
             }
             keys::HOST.store(host, Relaxed);
+            crate::gentle::start();
             util::after_go(crate::install::keys_run);
         }
         st.autostart = crate::install::autostart();
@@ -367,6 +370,7 @@ impl App {
             opening: None,
             filed: None,
             tapped: None,
+            text_click: None,
             timers: vec![],
             unsaved: Unsaved::default(),
             lister: wins::Lister::default(),

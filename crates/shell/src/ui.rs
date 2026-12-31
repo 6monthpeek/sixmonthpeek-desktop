@@ -393,7 +393,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let shift = (caret - a.w + 4.0).max(0.0);
         // The letter that was just typed is left to the compositor, which lets it fade in.
         let new = self.st.typed.filter(|t| on && t.0 == f && shift == 0.0 && preedit.is_none() && marked.is_none() && t.1 + 1 == shown.chars().count());
-        let new = new.map(|(_, from, id)| (x(from), id));
+        let new = new.map(|(_, from, id)| (x(from), x(from + 1), id));
         self.out.edits.push((f, rect(a.x - shift, a.y, a.w + shift, a.h), size));
         self.p.clip(a.inset(-1.0, 0.0));
         if let Some((l, r)) = marked.filter(|_| on) {
@@ -401,10 +401,10 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
         if !shown.is_empty() {
             let all = rect(a.x - shift, a.y, a.w + shift + 1000.0, a.h);
-            if let Some((before, id)) = new {
+            if let Some((before, end, id)) = new {
                 self.p.unclip();
                 self.p.clip(rect(a.x - 1.0, a.y, before + 1.0, a.h));
-                self.out.letter = Some(Letter { id, text: shown.clone(), at: rect(a.x + before, a.y, caret - before + 2.0, a.h), before, style: Self::style(size, 400, self.c.text, Align::Left) });
+                self.out.letter = Some(Letter { id, text: shown.clone(), at: rect(a.x + before, a.y, end - before + 2.0, a.h), before, style: Self::style(size, 400, self.c.text, Align::Left) });
             }
             self.text(&shown, all, size, 400, self.c.text);
         }

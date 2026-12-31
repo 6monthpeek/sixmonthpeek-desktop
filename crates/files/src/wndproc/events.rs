@@ -201,6 +201,7 @@ pub(super) unsafe fn on_timer(h: HWND, wp: WPARAM) -> Option<LRESULT> {
             }
             9 => { KillTimer(h, 9); desk::check_live(h, ST.with_borrow(|st| st.list)); return Some(0); }
             w if w == classic::TIMER => { if !classic::tick() { KillTimer(h, classic::TIMER); } return Some(0); }
+            STAND_INS => { KillTimer(h, STAND_INS); stand_ins(); }
             7 if !desk_look() => return Some(0),
             7 | DESK_NOW => {
                 follow_wallpaper(h);

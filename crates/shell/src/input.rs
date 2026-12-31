@@ -39,7 +39,8 @@ pub enum Grab {
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
     Settings(f32, f32),
-    Text(Field, Slot),
+    /// A field, and whether the pointer selects letters in it: after a double click the word stays selected.
+    Text(Field, Slot, bool),
     /// A pin of Start, and its picture on the pointer.
     Start {
         win: isize,
@@ -199,9 +200,11 @@ impl App {
                 let (s, r, thick) = (s.clone(), *r, *thick);
                 self.slide(&s, r, thick, x);
             }
-            Grab::Text(f, slot) => {
+            Grab::Text(f, slot, letters) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                if *letters {
+                    self.place_caret(n, slot, f, x, true);
+                }
             }
             Grab::Start { .. } => self.drag_pin(n, x, y),
             Grab::App(..) => self.drag_app(n, along),
@@ -487,8 +490,16 @@ impl App {
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
-                Grab::Text(*f, slot)
+                let shift = win::held(VK_SHIFT);
+                self.place_caret(n, slot, *f, x, shift);
+                // Twice for a word, three times for all of it.
+                let again = self.text_click.filter(|c| !shift && c.0 == *f && c.1.elapsed() < smooth_platform::tray::double_click_time() && (c.2 - x).abs() < 5.0).map_or(0, |c| c.3);
+                let clicks = again % 3 + 1;
+                self.text_click = Some((*f, Instant::now(), x, clicks));
+                if let Some(t) = self.st.drafts.get_mut(f).filter(|_| clicks > 1) {
+                    if clicks == 2 && *f != Field::WifiPassword { t.select_word(t.caret) } else { t.select_all() }
+                }
+                Grab::Text(*f, slot, clicks == 1)
             }
             _ => {
                 if button == Button::Left && matches!(slot, Slot::Bar(_)) {
@@ -1385,6 +1396,10 @@ impl App {
         if let Some(c) = new {
             self.set(|cfg| {
                 let g = &mut cfg.general;
+                if i == 1 {
+                    // From before there were shortcuts of one's own.
+                    g.settings_key = 0;
+                }
                 let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord];
                 // The same keys cannot mean two things.
                 for (n, k) in all.into_iter().enumerate() {

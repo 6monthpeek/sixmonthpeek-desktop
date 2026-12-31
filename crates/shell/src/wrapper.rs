@@ -166,8 +166,9 @@ fn run() -> Why {
         }
     }
     note(&format!("up after {} ms, {} ms after the shell was started", began.elapsed().as_millis(), stages::since_start()));
-    if let Some(me) = std::env::current_exe().ok().filter(|_| !DRY) {
-        let _ = Command::new(me).arg(crate::autostart::FLAG).creation_flags(DETACHED_PROCESS.0).spawn();
+    // Not this copy, which updates do not reach.
+    if !DRY {
+        let _ = Command::new(&exe).arg(crate::autostart::FLAG).creation_flags(DETACHED_PROCESS.0).spawn();
     }
     while began.elapsed() < KEYS {
         std::thread::sleep(Duration::from_millis(50));

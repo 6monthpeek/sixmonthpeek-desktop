@@ -4,6 +4,7 @@ mod app;
 mod autostart;
 mod clips;
 mod drop;
+mod gentle;
 mod goals;
 mod guard;
 mod icons;

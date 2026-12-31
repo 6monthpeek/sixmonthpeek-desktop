@@ -682,14 +682,16 @@ impl State {
         }
         smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
     }
-    /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     /// Whether an island is shown on a screen, where each has its own.
     pub fn shows_on(&self, monitor: isize, i: smooth_core::config::Island) -> bool {
         let b = &self.cfg.bar;
         if !b.per_screen || !b.all_screens || self.places.len() < 2 {
             return true;
         }
-        self.places.iter().find(|p| p.0 == monitor).and_then(|p| b.without.get(&p.1)).is_none_or(|w| !w.contains(&i))
+        let on = |p: &(isize, String)| b.without.get(&p.1).is_none_or(|w| !w.contains(&i));
+        // The screen it was on may have been unplugged.
+        let nowhere = i.fixed() && !self.places.iter().any(on);
+        self.places.iter().find(|p| p.0 == monitor).is_none_or(on) || nowhere && self.places[0].0 == monitor
     }
     /// The keys of a shortcut, see `recording`.
     pub fn chord(&self, i: usize) -> String {
@@ -711,6 +713,7 @@ impl State {
             None => self.program(app).map_or_else(|| self.app_name(app), |id| self.app_name(&id)),
         }
     }
+    /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
         let all: Vec<_> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect();
         let own: Vec<_> = all.iter().copied().filter(|w| w.monitor == monitor).collect();
@@ -812,6 +815,33 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_screen_has_islands_of_its_own() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let (pill, cpu) = (Island::Pill, Island::Cpu);
+        let two = ["0,0".to_string(), "-1920,0".to_string()];
+        st.places = vec![(1, two[0].clone()), (2, two[1].clone())];
+        st.cfg.bar.all_screens = true;
+        st.cfg.bar.show_on(&two[1], pill, false, &two);
+        st.cfg.bar.show_on(&two[0], pill, false, &two); // it has to be somewhere
+        for s in &two {
+            st.cfg.bar.show_on(s, cpu, false, &two);
+        }
+        let seen = |st: &State| [1, 2].map(|m| (st.shows_on(m, pill), st.shows_on(m, cpu)));
+        assert_eq!(seen(&st), [(true, true); 2], "off until somebody wants it");
+        st.cfg.bar.per_screen = true;
+        assert_eq!(seen(&st), [(true, false), (false, false)]);
+        // The screen with the pill is gone, another one is there.
+        st.cfg.bar.show_on("0,1080", pill, false, &[two[0].clone(), "0,1080".into()]);
+        st.places = vec![(2, two[1].clone()), (3, "0,1080".into())];
+        assert!(st.shows_on(2, pill) && !st.shows_on(3, pill));
+        st.places.truncate(1);
+        assert!(st.shows_on(2, pill) && st.shows_on(2, cpu), "one screen shows all");
+        let file = std::env::temp_dir().join(format!("smooth-screens-{}.toml", std::process::id()));
+        st.cfg.save(&file).unwrap();
+        assert_eq!(Config::load(&file).bar.without, st.cfg.bar.without);
+        let _ = std::fs::remove_file(file);
+    }
     #[test]
     fn music_can_be_hidden_from_the_pill_without_hiding_the_player() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

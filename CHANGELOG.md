@@ -1,5 +1,20 @@
 # Changes
 
+## 1.0.9
+
+- Windows go to their own button on the bar and come back out of it, wherever the bar stands: at the top, the left and the right as well. It works for the animation of Windows and for the genie effect (#52).
+- The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more. With it on, windows also come out of the bar when they are opened (#51, #52).
+- The corners of islands, panels and menus are perfectly round. Windows cuts them a little unevenly, which showed as small steps.
+- Your own keys for quick search, settings and what you copied (Settings, Shortcuts) (#51).
+- Type pause, play, next or previous into quick search to control the music; with several players there is a line for each (#53).
+- Each screen can have islands of its own (Settings, Bar). Off until you choose it (#18).
+- The windows of an app show when you point at it on the bar, and pointing at one of them now shows the whole window. Both can be switched off (Settings, Bar) (#31).
+- Several players: scroll over the pill for the next one, and pin the one that comes first (Settings, Home panel). Off until you choose it (#16).
+- Permanent mode starts faster: the desktop is there right after the bar instead of some tenths of a second later. The programs that start with Windows stand behind the bar, the desktop and the window you use until all of them are up.
+- The islands of an upright bar are easier to move: they change places as soon as one passes the middle of the next.
+- A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
+- The light under the pointer stays inside its button in the settings, also while you hold it.
+
 ## 1.0.8
 
 - The bar can stand at the left or the right edge of the screen too (Settings, Bar, "Place on the screen"). Everything on it goes from top to bottom, login codes included, and panels come out of what you clicked (after Smooth 0.7).

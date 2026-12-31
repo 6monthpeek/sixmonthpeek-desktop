@@ -142,11 +142,9 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         if desk() {
             winrust_common::stages::done("window");
             load(h, sh::desktop_dirs().into_iter().next().unwrap_or_default());
-            use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Videos};
-            let mut dirs: Vec<PathBuf> = [&FOLDERID_Desktop, &FOLDERID_Downloads, &FOLDERID_Documents, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Videos].iter().filter_map(|id| sh::known_dir(id)).collect();
-            dirs.extend(pins::load(&[]));
-            shellwin::register_resident(&dirs);
             winrust_common::stages::done("icons");
+            // The desktop is to be seen and painted first.
+            windows_sys::Win32::UI::WindowsAndMessaging::SetTimer(h, STAND_INS, 700, None);
             if !winrust_common::permanent::active() { classic::start(h); } // no window of Explorer comes up then
         } else {
             listing::start(h);

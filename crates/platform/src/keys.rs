@@ -878,6 +878,18 @@ mod tests {
     }
     const LWIN: u16 = VK_LWIN.0;
     #[test]
+    fn shortcuts_of_ones_own() {
+        let c = CTRL | super::ALT | VK_F9.0;
+        assert_eq!((chord_name(c).as_str(), chord_name(WIN_KEY | SHIFT | 0x4B).as_str()), ("Ctrl+Alt+F9", "Win+Shift+K"));
+        assert!(fits(c) && fits(VK_F9.0) && !fits(0x4B) && !fits(SHIFT | 0x4B));
+        CHORDS[1].store(c as u32, Relaxed);
+        let (ctrl, alt, f9) = (VK_LCONTROL.0, VK_LMENU.0, VK_F9.0);
+        let v = run(&mut Machine::default(), &ALL, &[(f9, true), (f9, false), (ctrl, true), (alt, true), (f9, true), (f9, true), (f9, false), (alt, false), (ctrl, false)]);
+        assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Settings], "once, and only with both held");
+        assert!(!v[0].swallow && v[4].swallow && v[5].swallow);
+        CHORDS[1].store(0, Relaxed);
+    }
+    #[test]
     fn touchpad_taps_and_directional_swipes() {
         let mut m = Machine::default();
         let tap = VK_BROWSER_SEARCH.0;
