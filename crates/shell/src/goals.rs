@@ -7,7 +7,7 @@ use smooth_core::rect;
 use smooth_platform::util::{hwnd, id};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -39,6 +39,8 @@ const AGAIN: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_millis(2000);
 /// So long after a window was shown it may go anywhere on its screen without being seen.
 const WIDE: Duration = Duration::from_millis(160);
+/// The animation of Windows for one that closes is over after this time.
+const CLEARS: Duration = Duration::from_millis(280);
 /// How far such a shadow reaches, at the usual scale.
 const REACH: i32 = 64;
 
@@ -185,8 +187,11 @@ impl Drop for Hurry {
 }
 
 thread_local! {
-    /// The windows of the bars, for the thread that looks at the screens.
-    static BARS: RefCell<Vec<isize>> = const { RefCell::new(vec![]) };
+    /// How the thread that listens tells the other one to look, and if it has to in any case.
+    static LOOKS: RefCell<Option<std::sync::mpsc::SyncSender<bool>>> = const { RefCell::new(None) };
+    /// Windows that were there before anything was started, from the top down, and when the screen is to be looked at again after one of them changed.
+    static KNOWN: RefCell<Vec<isize>> = const { RefCell::new(vec![]) };
+    static DUE: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
     static GOALS: RefCell<Goals> = RefCell::default();
     /// A window that is on its way, and shows no animation of Windows.
     static QUIET: RefCell<Option<(isize, NoTransitions)>> = const { RefCell::new(None) };
@@ -537,14 +542,23 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
         How::Coming => {
             let (area, bars) = with_shadow(h, f);
             // Nobody knows where it goes in the first moments, so all of its screen stays as it was for so long.
-            let known = before().take_if(|b| b.at.elapsed() < FRESH && b.holds(&area));
-            let p = match known {
-                Some(b) => {
-                    let screen = screen_of(&f).filter(|s| b.holds(s));
-                    wide = screen.is_some();
-                    Cover::new(b, screen.unwrap_or(area))?
+            let p = if size.is_some() {
+                Cover::new(without(&bars, || Shot::of(area))?, area)?
+            } else {
+                let screen = screen_of(&f).ok_or_else(none)?;
+                let (mut all, mut shot) = (ready(), before());
+                match shot.take_if(|b| b.at.elapsed() < FRESH && b.holds(&screen)) {
+                    Some(b) => {
+                        let r = all.iter().position(|r| r.screen == screen && r.has).map(|i| all.remove(i));
+                        wide = r.as_ref().is_none_or(|r| r.part == screen);
+                        match r {
+                            Some(r) => Cover::ready(r, b),
+                            None => Cover::new(b, screen)?,
+                        }
+                    }
+                    // It was faster than the first look at the screen.
+                    None => Cover::new(without(&bars, || Shot::of(area))?, area)?,
                 }
-                None => Cover::new(without(&bars, || Shot::of(area))?, area)?,
             };
             unsafe { SetWindowPos(hwnd(p.window), Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)? };
             Some(p)
@@ -664,6 +678,12 @@ impl Shot {
             taken.map(|_| me)
         }
     }
+    /// Give a part of it to a window that then lies there, and how much of that is seen.
+    fn show(&self, window: isize, part: RECT, seen: f32) -> Result<()> {
+        let (x, y) = (part.left.max(self.x), part.top.max(self.y));
+        let size = SIZE { cx: part.right.min(self.x + self.w) - x, cy: part.bottom.min(self.y + self.h) - y };
+        unsafe { UpdateLayeredWindow(hwnd(window), None, Some(&POINT { x, y }), Some(&size), Some(self.dc), Some(&POINT { x: x - self.x, y: y - self.y }), Default::default(), Some(&seen_by(seen)), ULW_ALPHA) }
+    }
     fn holds(&self, r: &RECT) -> bool {
         r.left >= self.x && r.top >= self.y && r.right <= self.x + self.w && r.bottom <= self.y + self.h
     }
@@ -684,12 +704,100 @@ static BEFORE: Mutex<Option<Shot>> = Mutex::new(None);
 fn before() -> std::sync::MutexGuard<'static, Option<Shot>> {
     BEFORE.lock().unwrap_or_else(|e| e.into_inner())
 }
+/// What will hide the window lies on every screen already, and lets everything through. So the thread that hears of the window can
+/// put it up at once, whatever the bar is busy with: a frame later it would have been seen.
+struct Ready {
+    window: isize,
+    screen: RECT,
+    /// How much of that is hidden.
+    part: RECT,
+    /// It has a picture.
+    has: bool,
+    /// It hides a window since then.
+    up: Option<Instant>,
+}
+/// A window is there, and hidden if that is possible.
+static HIDES: AtomicBool = AtomicBool::new(false);
+/// How often something went that was in the picture.
+static CHANGES: AtomicU32 = AtomicU32::new(0);
+static READY: Mutex<Vec<Ready>> = Mutex::new(vec![]);
+fn ready() -> std::sync::MutexGuard<'static, Vec<Ready>> {
+    READY.lock().unwrap_or_else(|e| e.into_inner())
+}
+/// So long the bar may take to notice a window that is hidden. After that it is shown as it is.
+const NOTICE: Duration = Duration::from_millis(400);
+fn lay_ready() {
+    let bars = GOALS.with_borrow(|g| g.bars.clone());
+    let Some(first) = bars.first() else { return };
+    let mut all = ready();
+    for m in smooth_platform::util::monitors() {
+        let screen = RECT { left: m.x, top: m.y, right: m.x + m.w, bottom: m.y + m.h };
+        let bar = bars.iter().find(|b| b.0.left < screen.right && b.0.right > screen.left && b.0.top < screen.bottom && b.0.bottom > screen.top).unwrap_or(first).1;
+        let made = veil(screen).and_then(|o| unsafe {
+            SetWindowPos(o, Some(hwnd(win::lowest(bar))), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW).inspect_err(|_| win::destroy(id(o)))?;
+            Ok(o)
+        });
+        if let Ok(o) = made {
+            all.push(Ready { window: id(o), screen, part: screen, has: false, up: None });
+        }
+    }
+}
+/// A window that is to show a picture of a part of the screen.
+fn veil(r: RECT) -> Result<HWND> {
+    unsafe {
+        let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED;
+        let o = CreateWindowExW(more, w!("STATIC"), w!(""), WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, None, None)?;
+        let still = BOOL(1);
+        let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
+        Ok(o)
+    }
+}
+/// The window of a program is there: nothing of it is to be seen.
+fn hide_opened(h: isize) {
+    HIDES.store(true, Relaxed);
+    let Some(screen) = seen(h).and_then(|r| screen_of(&r)) else { return };
+    let mut all = ready();
+    if let Some(r) = all.iter_mut().find(|r| r.screen == screen && r.has && r.up.is_none()) {
+        let place = seen(h).map(|f| around(h, f));
+        match (place, before().as_ref()) {
+            // One that was just closed is still in the picture. It must not come back, so only the place of the new one is hidden.
+            (Some(p), Some(s)) if DUE.get().is_some() && s.show(r.window, p, 1.0).is_ok() => r.part = p,
+            _ => fade(r.window, 1.0),
+        }
+        r.up = Some(Instant::now());
+    }
+}
+
 /// The thread that waits for a window; 0: none does.
 static WAITS: AtomicU32 = AtomicU32::new(0);
 
 /// A program makes its window some time before it shows it. That is the moment to look at what is there without it.
-unsafe extern "system" fn made(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
-    if WAITS.load(Relaxed) != unsafe { GetCurrentThreadId() } || object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() || before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
+unsafe extern "system" fn made(_: HWINEVENTHOOK, event: u32, h: HWND, object: i32, child: i32, _: u32, _: u32) {
+    if WAITS.load(Relaxed) != unsafe { GetCurrentThreadId() } || object != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
+        return;
+    }
+    if matches!(event, EVENT_OBJECT_HIDE | EVENT_SYSTEM_MINIMIZESTART | EVENT_SYSTEM_FOREGROUND) {
+        // What was seen until now is not there any more. It must not come back for the moment in which another window opens.
+        let changed = KNOWN.with_borrow_mut(|k| {
+            let at = k.iter().position(|k| *k == id(h));
+            // The one on top may get the keyboard back at any time: nothing looks different then.
+            at.filter(|i| *i > 0 || event != EVENT_SYSTEM_FOREGROUND).map(|i| k[..=i].rotate_right(1)).is_some()
+        });
+        if changed && !HIDES.load(Relaxed) {
+            let (mut lying, mut all) = (ready(), before());
+            CHANGES.fetch_add(1, Relaxed);
+            lying.iter_mut().for_each(|r| r.has = false);
+            *all = None;
+            // At once, and once more when nothing of it is left.
+            DUE.set(Some(Instant::now() + CLEARS));
+            LOOKS.with_borrow(|l| l.as_ref().map(|l| l.try_send(true)));
+        }
+        return;
+    }
+    if smooth_platform::wins::is_program(id(h)) {
+        return hide_opened(id(h));
+    }
+    if before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
         return;
     }
     let mut cloaked = 0u32;
@@ -701,15 +809,32 @@ unsafe extern "system" fn made(_: HWINEVENTHOOK, _: u32, h: HWND, object: i32, c
             return;
         }
     }
-    look();
+    LOOKS.with_borrow(|l| l.as_ref().map(|l| l.try_send(false)));
 }
-fn look() {
+/// All that we show ourselves: the bars, their panels, and windows that fly.
+fn ours() -> Vec<isize> {
+    unsafe {
+        let me = GetCurrentProcessId();
+        let mine = |h: &isize| { let mut p = 0; GetWindowThreadProcessId(hwnd(*h), Some(&mut p)); p == me && IsWindowVisible(hwnd(*h)).as_bool() && !smooth_platform::wins::is_program(*h) };
+        GetTopWindow(None).map(|t| std::iter::once(id(t)).chain(win::beneath(id(t))).filter(mine).collect()).unwrap_or_default()
+    }
+}
+/// `waits`: the thread that this is done for. As soon as the window is there, what is seen now is of no use.
+fn look(waits: u32, again: bool) {
+    let changes = CHANGES.load(Relaxed);
+    let wanted = || WAITS.load(Relaxed) == waits && !HIDES.load(Relaxed) && CHANGES.load(Relaxed) == changes;
+    if !wanted() || !again && before().as_ref().is_some_and(|b| b.at.elapsed() < AGAIN) {
+        return;
+    }
     let _first = Hurry::new();
     let [x, y, w, h] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| unsafe { GetSystemMetrics(m) });
-    let now = BARS.with_borrow(|b| without(b, || Shot::of(RECT { left: x, top: y, right: x + w, bottom: y + h }))).ok();
-    let mut all = before();
-    if now.is_some() && WAITS.load(Relaxed) == unsafe { GetCurrentThreadId() } {
-        *all = now;
+    let now = without(&ours(), || Shot::of(RECT { left: x, top: y, right: x + w, bottom: y + h })).ok();
+    let (mut lying, mut all) = (ready(), before());
+    if let Some(s) = now.filter(|_| wanted()) {
+        for r in lying.iter_mut() {
+            (r.has, r.part) = (s.show(r.window, r.screen, 0.0).is_ok(), r.screen);
+        }
+        *all = Some(s);
     }
 }
 /// Something was started, and its window will come within this time. It takes a while to look at whole screens, and the bar must
@@ -719,30 +844,49 @@ pub fn expect(time: Duration) {
         return;
     }
     expected();
-    let one = RECT { left: 0, top: 0, right: 1, bottom: 1 };
-    let _ = Shot::of(one).and_then(|s| Cover::new(s, one));
-    let bars: Vec<isize> = GOALS.with_borrow(|g| g.bars.iter().flat_map(|b| win::blurs(b.1).into_iter().chain([b.1])).collect());
+    lay_ready();
+    let (tell, told) = std::sync::mpsc::sync_channel(1);
+    HIDES.store(false, Relaxed);
     smooth_platform::util::thread("before", move || unsafe {
-        BARS.set(bars);
+        // The window may come at any moment, so this one only listens, and another one looks.
+        let me = GetCurrentThreadId();
+        smooth_platform::util::thread("looks", move || {
+            told.iter().for_each(|again| look(me, again));
+        });
+        LOOKS.set(Some(tell));
+        let look = |again| LOOKS.with_borrow(|l| l.as_ref().map(|l| l.try_send(again)));
+        let _first = Hurry::new();
         let mut m = MSG::default();
         // It has a queue from here on, and can be told to end.
         let _ = PeekMessageW(&mut m, None, 0, 0, PM_NOREMOVE);
         WAITS.store(GetCurrentThreadId(), Relaxed);
-        let hooks = [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].map(|e| SetWinEventHook(e, e, None, Some(made), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
+        let hooks = [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_OBJECT_HIDE, EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_FOREGROUND].map(|e| SetWinEventHook(e, e, None, Some(made), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
         let since = Instant::now();
-        SetTimer(None, 0, 300, None);
+        SetTimer(None, 0, 100, None);
         // Some are there before they could be heard of.
-        look();
+        look(true);
+        KNOWN.set(GetTopWindow(None).map(|t| std::iter::once(id(t)).chain(win::beneath(id(t))).filter(|h| smooth_platform::wins::is_program(*h)).collect()).unwrap_or_default());
         while GetMessageW(&mut m, None, 0, 0).as_bool() && since.elapsed() < time {
             if WAITS.load(Relaxed) != GetCurrentThreadId() {
                 break;
             }
+            for r in ready().iter_mut().filter(|r| r.up.is_some_and(|t| t.elapsed() > NOTICE)) {
+                fade(r.window, 0.0);
+                r.up = None;
+                HIDES.store(false, Relaxed);
+            }
+            if let Some(t) = DUE.get().filter(|_| m.message == WM_TIMER) {
+                DUE.set(Some(t).filter(|t| *t > Instant::now()));
+                look(true);
+            }
             if m.message == WM_TIMER && before().as_ref().is_none_or(|b| b.at.elapsed() > STALE) {
-                look();
+                look(false);
             }
         }
         hooks.into_iter().for_each(|h| { let _ = UnhookWinEvent(h); });
         if WAITS.compare_exchange(GetCurrentThreadId(), 0, Relaxed, Relaxed).is_ok() {
+            // Only the thread that made a window can destroy it.
+            ready().drain(..).for_each(|r| { let _ = PostMessageW(Some(hwnd(r.window)), WM_CLOSE, WPARAM(0), LPARAM(0)); });
             *before() = None;
         }
     });
@@ -750,6 +894,7 @@ pub fn expect(time: Duration) {
 /// It is there, or something else was started.
 pub fn expected() {
     seen_enough();
+    ready().drain(..).for_each(|r| win::destroy(r.window));
     *before() = None;
 }
 /// Nothing is looked at any more: that would only be in the way of the window.
@@ -768,17 +913,17 @@ struct Cover {
     part: RECT,
 }
 impl Cover {
+    /// One that lies there already.
+    fn ready(r: Ready, shot: Shot) -> Cover {
+        let me = Cover { window: r.window, shot, part: r.part };
+        me.fade(1.0);
+        me
+    }
     /// Not shown yet.
     fn new(shot: Shot, part: RECT) -> Result<Cover> {
-        unsafe {
-            let more = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED;
-            let o = CreateWindowExW(more, w!("STATIC"), w!(""), WS_POPUP, part.left, part.top, 1, 1, None, None, None, None)?;
-            let mut me = Cover { window: id(o), shot, part: RECT::default() };
-            let still = BOOL(1);
-            let _ = DwmSetWindowAttribute(o, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
-            me.only(part)?;
-            Ok(me)
-        }
+        let mut me = Cover { window: id(veil(part)?), shot, part: RECT::default() };
+        me.only(part)?;
+        Ok(me)
     }
     /// Only this part of the picture is seen from now on.
     fn only(&mut self, part: RECT) -> Result<()> {
@@ -786,15 +931,15 @@ impl Cover {
             return Ok(());
         }
         self.part = part;
-        let s = &self.shot;
-        let (x, y) = (part.left.max(s.x), part.top.max(s.y));
-        let size = SIZE { cx: part.right.min(s.x + s.w) - x, cy: part.bottom.min(s.y + s.h) - y };
-        unsafe { UpdateLayeredWindow(hwnd(self.window), None, Some(&POINT { x, y }), Some(&size), Some(s.dc), Some(&POINT { x: x - s.x, y: y - s.y }), Default::default(), Some(&seen_by(1.0)), ULW_ALPHA) }
+        self.shot.show(self.window, part, 1.0)
     }
     /// How much of it is seen.
     fn fade(&self, part: f32) {
-        let _ = unsafe { UpdateLayeredWindow(hwnd(self.window), None, None, None, None, None, Default::default(), Some(&seen_by(part)), ULW_ALPHA) };
+        fade(self.window, part);
     }
+}
+fn fade(cover: isize, part: f32) {
+    let _ = unsafe { UpdateLayeredWindow(hwnd(cover), None, None, None, None, None, Default::default(), Some(&seen_by(part)), ULW_ALPHA) };
 }
 fn seen_by(part: f32) -> BLENDFUNCTION {
     BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, SourceConstantAlpha: (part.clamp(0.0, 1.0) * 255.0).round() as u8, ..Default::default() }
