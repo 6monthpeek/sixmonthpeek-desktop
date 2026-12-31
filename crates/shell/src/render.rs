@@ -48,6 +48,10 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(t) = val("find") {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
+        if has("network") {
+            st.cfg.bar.order.retain(|i| !matches!(i, Island::Wallpaper | Island::Github));
+            st.cfg.bar.order.insert(0, Island::Network);
+        }
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
