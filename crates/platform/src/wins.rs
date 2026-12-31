@@ -769,6 +769,8 @@ pub enum Change {
     Minimised(isize),
     /// Another process took the foreground.
     Foreground,
+    /// Explorer changed the order of the windows: it may have lifted the desktop over them, or lowered it again.
+    Order,
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
     /// A taskbar window of Explorer was shown.
@@ -806,12 +808,19 @@ thread_local! {
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
 pub fn watch(post: Post<Change>) {
     unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+        if ev == EVENT_OBJECT_REORDER {
+            if crate::lifted::of_windows(h) {
+                tell(Change::Order);
+            }
+            return;
+        }
         if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
             return;
         }
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
                 follow(h);
+                crate::lifted::listen(Some(hook));
                 Change::Foreground
             }
             EVENT_SYSTEM_MINIMIZESTART => Change::Minimised(id(h)),
@@ -882,6 +891,7 @@ pub fn watch(post: Post<Change>) {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
         follow(GetForegroundWindow());
+        crate::lifted::listen(Some(hook));
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);

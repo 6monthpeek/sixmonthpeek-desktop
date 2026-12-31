@@ -5,6 +5,8 @@
 - A name and a place of its own: settings in `%LOCALAPPDATA%\Sixmonthpeek Desktop`, and its own windows, tasks and entries in the registry. Smooth Desktop on the same computer is left alone, and new versions of it are never installed over this program.
 - The settings of Smooth Desktop are copied at the first start. The original stays where it is.
 - If Smooth Desktop is running, this program asks before it takes the taskbar and the keys, and waits until they have been given back.
+- The bar stays where it is when you show the desktop, with Win+D, its button, three fingers on the touchpad or from another program. The desktop used to come up over the bar as well, and the bar was gone until a program was opened.
+- A bar that hides when a window is in the way comes out while the desktop is shown, also when a window did not let itself be minimised, like that of a program that runs as administrator.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to the version this one started from. It was not released there yet.
 

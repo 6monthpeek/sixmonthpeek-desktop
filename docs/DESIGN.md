@@ -38,6 +38,11 @@ One pair per screen, however many islands there are, is what makes a pill able t
 resized. With *Floating panels* enabled, the same pair draws the panel separately and leaves the islands in place.
 Neither window ever takes part in Alt+Tab, Win+Tab or “show desktop”.
 
+That last one takes more than a style (`platform/lifted.rs`). Some windows do not let themselves be minimised, those of administrators for one, so Explorer also lifts
+the desktop over everything, over windows that stay on top as well, and tells nobody. What can be heard is `EVENT_OBJECT_REORDER` from its process: the order of the windows
+has changed. Then the bar looks whether the desktop lies over it, and goes back on top without taking the keyboard, which would lower the desktop again. For the same time,
+windows under the desktop count as out of the way. Minimising the windows ourselves would keep the desktop down, but leave those of administrators standing on it.
+
 Above the painted content come live window pictures from the window manager (`compose/thumbs.rs`).
 
 ## Glass

@@ -13,6 +13,7 @@ use smooth_core::config::{Edge, Hide, Island, Stand};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
+use smooth_platform::lifted;
 use smooth_platform::taskbar::{strip_rect, Strip};
 use smooth_platform::util::Monitor;
 use smooth_platform::wins::{self, Landing};
@@ -1206,7 +1207,14 @@ impl Overlay {
     /// Does anything lie over the bar that is not to? Then `raise` helps; otherwise it would only have the whole screen
     /// put together anew, and race with programs that keep a picture of their own on top.
     pub fn beneath(&self) -> bool {
-        self.side != Side::Gone && wins::under_another(self.show) || (self.side != Side::Gone || !self.kept_off) && wins::under_another(self.input)
+        self.lies(wins::under_another)
+    }
+    /// Has the desktop been lifted over the bar? It never belongs there.
+    pub fn under_desktop(&self) -> bool {
+        self.lies(lifted::over)
+    }
+    fn lies(&self, under: fn(isize) -> bool) -> bool {
+        self.side != Side::Gone && under(self.show) || (self.side != Side::Gone || !self.kept_off) && under(self.input)
     }
     pub fn raise(&self) {
         if self.side != Side::Gone {

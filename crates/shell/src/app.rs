@@ -21,7 +21,7 @@ use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
-use smooth_platform::{audio, keys, media, net, notify, power, shell, taskbar, tray, util, wins};
+use smooth_platform::{audio, keys, lifted, media, net, notify, power, shell, taskbar, tray, util, wins};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -1279,10 +1279,16 @@ impl App {
                 self.after(Tick::Windows, 40);
             }
             Msg::Windows(wins::Change::Foreground) => {
+                self.over_desktop();
                 self.tray_foreground(false);
                 if self.game {
                     self.after(Tick::Windows, 40);
                 }
+            }
+            Msg::Windows(wins::Change::Order) => {
+                self.over_desktop();
+                // What the desktop lies over is not in the way of the bar, and what comes out from under it may be.
+                self.after(Tick::Windows, 40);
             }
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
             Msg::Windows(wins::Change::Bubble(h)) => {
@@ -1894,21 +1900,23 @@ impl App {
         let foreground = wins::foreground();
         // Start takes focus from the game. Keep checking the window it will return to.
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
+        // Not every window lets itself be minimised to show the desktop. Those lie under it, and cover nothing.
+        let seen = |w: &wins::Win| !w.minimized && !lifted::over(w.hwnd);
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
-            let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
+            let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st)) && seen(w);
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
-            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
+            let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && seen(w)).map(|w| w.hwnd);
             if [Some(front), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
             }
         }
         for s in &mut self.screens {
-            let under = self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.pills(&self.st)));
+            let under = self.st.wins.iter().any(|w| wins::reaches(w.hwnd, s.m.id, s.pills(&self.st)) && seen(w));
             if std::mem::replace(&mut s.under, under) != under {
                 self.dirty |= topic::CLOCK;
             }
@@ -1957,6 +1965,14 @@ impl App {
             self.close(false);
         }
         self.aside();
+        self.over_desktop();
+    }
+    /// Showing the desktop lifts it over the bar as well. Back on top, without taking the keyboard: that would lower the
+    /// desktop again.
+    fn over_desktop(&self) {
+        for s in self.screens.iter().filter(|s| s.under_desktop()) {
+            s.raise();
+        }
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
