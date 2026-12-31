@@ -628,6 +628,7 @@ impl App {
             }
         }
         self.tell_goals();
+        crate::goals::front(self.st.active);
         self.check_focus();
         self.demand();
         crate::uia::publish(self);
@@ -776,6 +777,7 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                crate::goals::front(self.st.active);
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
@@ -1284,7 +1286,7 @@ impl App {
                 crate::goals::advance();
                 // Where Windows shows no animation of its own, it does not ask for the place either.
                 if st.wins.iter().any(|w| w.hwnd == h && !w.minimized) {
-                    crate::goals::leave(h, false);
+                    crate::goals::minimised(h);
                 }
                 self.after(Tick::Windows, 40);
             }

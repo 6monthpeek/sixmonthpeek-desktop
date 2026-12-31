@@ -35,6 +35,66 @@ pub struct Genie {
     upright: bool,
 }
 
+/// A part of what Windows keeps of a window, as something that can be laid anywhere in `win`.
+fn picture(tree: &Tree, win: isize, of: isize, to: RECT, from: RECT) -> Result<(IDCompositionVisual2, isize)> {
+    const ENABLE_3D: u32 = 0x400_0000;
+    const FLAGS: u32 = DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D;
+    let make = shared().ok_or(Error::empty())?;
+    let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: FLAGS, rcDestination: to, rcSource: from, opacity: 255, fVisible: true.into(), ..Default::default() };
+    unsafe {
+        let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
+        make(HWND(win as _), HWND(of as _), 2, &p, tree.dev.as_raw(), &mut v, &mut id).ok()?;
+        Ok((IUnknown::from_raw(v).cast()?, id))
+    }
+}
+
+/// The whole picture of a window, as large as that is.
+pub struct Still {
+    tree: Tree,
+    win: isize,
+    held: Option<Held>,
+}
+struct Held {
+    visual: IDCompositionVisual2,
+    id: isize,
+    size: (i32, i32),
+}
+impl Still {
+    pub fn new(win: isize) -> Result<Still> {
+        Ok(Still { tree: Tree::new(HWND(win as _))?, win, held: None })
+    }
+    fn drop_it(&mut self) {
+        if let Some(h) = self.held.take() {
+            unsafe {
+                let _ = self.tree.host.RemoveVisual(&h.visual);
+                let _ = DwmUnregisterThumbnail(h.id);
+            }
+        }
+    }
+    pub fn hold(&mut self, source: isize) -> Result<()> {
+        self.drop_it();
+        let size = Genie::size(self.win, source).ok_or(Error::empty())?;
+        let (x, y) = border(source, size);
+        let (to, from) = (RECT { left: 0, top: 0, right: size.0, bottom: size.1 }, RECT { left: x, top: y, right: x + size.0, bottom: y + size.1 });
+        let (visual, id) = picture(&self.tree, self.win, source, to, from)?;
+        unsafe {
+            self.tree.host.AddVisual(&visual, false, None)?;
+            self.tree.dev.Commit()?;
+        }
+        self.held = Some(Held { visual, id, size });
+        Ok(())
+    }
+    /// How large the window was when its picture was taken up.
+    pub fn size(&self) -> Option<(i32, i32)> {
+        self.held.as_ref().map(|h| h.size)
+    }
+}
+impl Drop for Still {
+    fn drop(&mut self) {
+        self.drop_it();
+    }
+}
+
 /// The strips of a window, on whole pixels: begin, length, turn. `ahead`: the bar is on the side of the last one.
 fn cut(long: f32, ahead: bool) -> impl Iterator<Item = (f32, f32, f32)> {
     let n = (long as usize).clamp(1, STRIPS);
@@ -86,22 +146,10 @@ impl Genie {
     /// The picture of `source` lies on `frame`, and is to go to `goal`; both in pixels of `win`. To an `upright` bar it goes in
     /// columns. One that `comes` is to come from there, and cannot be seen until then.
     pub fn new(win: isize, source: isize, comes: bool, frame: Rect, goal: (f32, f32), upright: bool) -> Result<Genie> {
-        let make = shared().ok_or(Error::empty())?;
         let (w, h) = Self::size(win, source).ok_or(Error::empty())?;
         let tree = Tree::new(HWND(win as _))?;
         let all = unsafe { tree.dev.CreateVisual()? };
         let mut me = Genie { tree, all, strips: vec![], frame, goal, upright };
-        const ENABLE_3D: u32 = 0x400_0000;
-        const FLAGS: u32 = DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | ENABLE_3D;
-        let dev = me.tree.dev.clone();
-        let picture = |of: isize, to: RECT, from: RECT| -> Result<(IDCompositionVisual2, isize)> {
-            let p = DWM_THUMBNAIL_PROPERTIES { dwFlags: FLAGS, rcDestination: to, rcSource: from, opacity: 255, fVisible: true.into(), ..Default::default() };
-            unsafe {
-                let (mut v, mut id) = (std::ptr::null_mut(), 0isize);
-                make(HWND(win as _), HWND(of as _), 2, &p, dev.as_raw(), &mut v, &mut id).ok()?;
-                Ok((IUnknown::from_raw(v).cast()?, id))
-            }
-        };
         if comes {
             unsafe { me.all.cast::<IDCompositionVisual3>()?.SetOpacity2(0.0)? };
         }
@@ -118,7 +166,7 @@ impl Genie {
                 (RECT { left: 0, top: 0, right: frame.w as i32, bottom: deep as i32 }, RECT { left: 0, top: from, right: w, bottom: to })
             };
             let from = RECT { left: from.left + bx, top: from.top + by, right: from.right + bx, bottom: from.bottom + by };
-            let (picture, id) = picture(source, to, from)?;
+            let (picture, id) = picture(&me.tree, win, source, to, from)?;
             unsafe {
                 let visual = me.tree.dev.CreateVisual()?;
                 let size = me.tree.dev.CreateScaleTransform()?;

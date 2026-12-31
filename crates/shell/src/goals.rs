@@ -27,8 +27,13 @@ const PATIENCE: Duration = Duration::from_millis(400);
 const SHADE: Duration = Duration::from_millis(120);
 /// A window that was called back is there after this time. If it is not, it was sent away again meanwhile.
 const BACK: Duration = Duration::from_millis(300);
+/// So long Windows may take from telling that a window is minimised to asking for its place.
+const ASKS: Duration = Duration::from_millis(30);
 /// How far such a shadow reaches, at the usual scale.
 const REACH: i32 = 64;
+
+/// What a window is that shows a picture of another one.
+const SHOW: WINDOW_EX_STYLE = WINDOW_EX_STYLE(WS_EX_NOREDIRECTIONBITMAP.0 | WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0 | WS_EX_TOPMOST.0 | WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0);
 
 #[derive(Default)]
 pub struct Goals {
@@ -51,6 +56,8 @@ struct Flight {
     genie: Genie,
     /// What it is made of, when the window itself is closed; or what hides one that is there already.
     picture: Option<Picture>,
+    /// What lay on its place when it went, until this has set out.
+    cover: Option<Still>,
     /// The animation of Windows would be seen behind ours.
     _quiet: NoTransitions,
     /// Out of the bar, and not into it.
@@ -78,6 +85,7 @@ impl Flight {
         self.time = WAY.mul_f32((to - self.from).abs().max(0.05));
         let ok = self.genie.go(self.from, to, self.time).is_ok();
         self.left = Some(Instant::now());
+        self.cover = None;
         ok
     }
     fn turn(&mut self, comes: bool) -> bool {
@@ -121,6 +129,9 @@ thread_local! {
     static GOALS: RefCell<Goals> = RefCell::default();
     /// A window that is on its way, and shows no animation of Windows.
     static QUIET: RefCell<Option<(isize, NoTransitions)>> = const { RefCell::new(None) };
+    /// This one flies as Windows does it, for nothing of ours lies there.
+    static THEIRS: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    static STILL: RefCell<Option<Still>> = const { RefCell::new(None) };
     static FLIGHTS: RefCell<Vec<Flight>> = const { RefCell::new(vec![]) };
 }
 
@@ -136,6 +147,66 @@ pub fn set(mut g: Goals) {
             }
         }
         *old = g;
+    });
+}
+/// The picture of the window in front, which nobody sees. When Windows asks where that window is to go, it is gone as soon as it
+/// has the answer, and until then there is no new picture of it: this one lies on its place at once.
+struct Still {
+    show: isize,
+    window: isize,
+    /// How large that was, with its border.
+    outer: (i32, i32),
+    picture: smooth_compose::genie::Still,
+    /// It lies there since then.
+    shown: Option<Instant>,
+}
+impl Still {
+    fn new() -> Result<Still> {
+        unsafe {
+            let show = id(CreateWindowExW(SHOW, w!("STATIC"), w!(""), WS_POPUP, 0, 0, 8, 8, None, None, None, None)?);
+            let made = SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA).and_then(|_| smooth_compose::genie::Still::new(show));
+            let still = BOOL(1);
+            let _ = DwmSetWindowAttribute(hwnd(show), DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, 4);
+            Ok(Still { show, window: 0, outer: (0, 0), picture: made.inspect_err(|_| win::destroy(show))?, shown: None })
+        }
+    }
+    fn lie(&mut self, bar: isize) -> bool {
+        let Some(size) = self.picture.size() else { return false };
+        let Some(f) = frame_of(self.window, size).filter(|f| (f.right - f.left - size.0).abs() < 3 && (f.bottom - f.top - size.1).abs() < 40) else { return false };
+        self.shown = Some(Instant::now());
+        unsafe { SetWindowPos(hwnd(self.show), Some(hwnd(win::lowest(bar))), f.left, f.top, size.0, size.1, SWP_NOACTIVATE | SWP_SHOWWINDOW) }.is_ok()
+    }
+}
+impl Drop for Still {
+    fn drop(&mut self) {
+        win::destroy(self.show);
+    }
+}
+/// This window is in front now, or has another size.
+pub fn front(h: isize) {
+    let known = GOALS.with_borrow(|g| g.genie && g.windows.contains_key(&h));
+    STILL.with_borrow_mut(|s| {
+        if s.as_ref().is_some_and(|s| s.shown.is_some()) {
+            return;
+        }
+        if !known || unsafe { IsIconic(hwnd(h)) }.as_bool() {
+            *s = None;
+            return;
+        }
+        if s.is_none() {
+            *s = Still::new().ok();
+        }
+        if let Some(t) = s {
+            let mut r = RECT::default();
+            let _ = unsafe { GetWindowRect(hwnd(h), &mut r) };
+            let outer = (r.right - r.left, r.bottom - r.top);
+            if (t.window, t.outer) != (h, outer) {
+                (t.window, t.outer) = (h, outer);
+                if t.picture.hold(h).is_err() {
+                    *s = None;
+                }
+            }
+        }
     });
 }
 /// Where a window is, without the invisible border around it.
@@ -178,14 +249,19 @@ pub fn answer(l: LPARAM) -> bool {
             return false;
         }
         let h = id(q.window);
-        let Some((place, _)) = GOALS.with_borrow(|g| g.windows.get(&h).copied()) else { return false };
+        let Some((mut place, bar)) = GOALS.with_borrow(|g| g.windows.get(&h).copied()) else { return false };
         // It is what it is going to be already: small, or back again. Then nothing of it may still be on the way.
         if IsIconic(q.window).as_bool() {
-            if GOALS.with_borrow(|g| g.genie) {
+            if GOALS.with_borrow(|g| g.genie) && covered(h, bar) {
+                // A place without any size: Windows shows no animation of its own then. Only to forbid it would come too late.
+                (place.left, place.top) = ((place.left + place.right) / 2, (place.top + place.bottom) / 2);
+                (place.right, place.bottom) = (place.left, place.top);
                 // Its picture cannot be had while it waits for our answer. It flies right after that.
                 QUIET.set(Some((h, NoTransitions::new(h as _))));
                 SetTimer(None, 0, 200, Some(step));
                 win::push(win::Ev::Leaving(h));
+            } else {
+                THEIRS.set(h);
             }
         } else {
             // One that was sent away and called back several times catches up with that behind what hides it.
@@ -194,6 +270,52 @@ pub fn answer(l: LPARAM) -> bool {
         q.place = [place.left, place.top, place.right, place.bottom].map(|v| v as i16);
         WriteProcessMemory(GetCurrentProcess(), l.0 as _, &q as *const _ as _, size_of::<Question>(), None).is_ok()
     }
+}
+
+/// Windows says that a window is minimised. It asks for its place at the same time, and until it has the answer nobody gets a
+/// picture of that window: both would wait for each other, and the window would be gone meanwhile.
+pub fn minimised(h: isize) {
+    if !GOALS.with_borrow(|g| g.genie && g.windows.contains_key(&h)) || FLIGHTS.with_borrow(|f| f.iter().any(|f| f.window == h && !f.comes)) {
+        return;
+    }
+    let asked = || THEIRS.get() == h || QUIET.with_borrow(|q| q.as_ref().is_some_and(|q| q.0 == h));
+    let since = Instant::now();
+    while asks() && !asked() && since.elapsed() < ASKS {
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, (ASKS - since.elapsed().min(ASKS)).as_millis() as u32 + 1, QS_SENDMESSAGE);
+            // This lets in what other programs send, and takes nothing out of the queue.
+            let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+        }
+    }
+    if THEIRS.replace(0) != h {
+        leave(h, false);
+    }
+}
+/// Windows only asks if it shows an animation itself.
+fn asks() -> bool {
+    let mut a = ANIMATIONINFO { cbSize: size_of::<ANIMATIONINFO>() as u32, ..Default::default() };
+    unsafe { SystemParametersInfoW(SPI_GETANIMATION, a.cbSize, Some(&mut a as *mut _ as _), Default::default()) }.is_ok() && a.iMinAnimate != 0
+}
+
+/// Something of ours lies on the place of a window that is gone in a moment.
+fn covered(h: isize, bar: isize) -> bool {
+    if FLIGHTS.with_borrow(|f| f.iter().any(|f| f.window == h)) {
+        return true;
+    }
+    // "Show desktop" puts all of them away at once.
+    if FLIGHTS.with_borrow(|f| f.len() >= 2) {
+        return false;
+    }
+    STILL.with_borrow_mut(|s| match s {
+        Some(t) if t.window == h && t.shown.is_none() => {
+            let ok = t.lie(bar);
+            if !ok {
+                *s = None;
+            }
+            ok
+        }
+        _ => false,
+    })
 }
 
 /// Lay the picture of a window on it that is about to go, whether it is closed or minimised. Comes back when that can be seen,
@@ -206,6 +328,7 @@ pub fn send(h: isize) {
     go(h, false, true);
 }
 fn go(h: isize, closing: bool, ours: bool) {
+    let cover = STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some())).filter(|s| s.window == h);
     let Some((upright, (place, bar))) = GOALS.with_borrow(|g| g.windows.get(&h).filter(|_| g.genie).map(|w| (g.upright, *w))) else { return };
     // One that is still on its way out of the bar turns round. What hides the window stays until that is gone.
     let turned = !closing && FLIGHTS.with_borrow_mut(|f| {
@@ -224,7 +347,8 @@ fn go(h: isize, closing: bool, ours: bool) {
     if FLIGHTS.with_borrow(|f| f.len() >= 2 || f.iter().any(|f| f.window == h)) {
         return;
     }
-    let Ok(f) = lay(h, if closing { How::Closing } else { How::Going }, place, upright, bar) else { return };
+    let Ok(mut f) = lay(h, if closing { How::Closing } else { How::Going }, place, upright, bar) else { return };
+    f.cover = cover;
     FLIGHTS.with_borrow_mut(|all| all.push(f));
     unsafe {
         let _ = DwmFlush();
@@ -270,6 +394,7 @@ unsafe extern "system" fn step(_: HWND, _: u32, timer: usize, _: u32) {
     advance();
     if FLIGHTS.with_borrow(|f| f.is_empty()) {
         QUIET.take();
+        STILL.with_borrow_mut(|s| s.take_if(|s| s.shown.is_some()));
         let _ = unsafe { KillTimer(None, timer) };
     }
 }
@@ -354,8 +479,7 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
     let at = |a: i32, b: i32| ((a - x) as f32, (b - y) as f32);
     let ((fx, fy), goal) = (at(f.left, f.top), at(goal.0, goal.1));
     unsafe {
-        let style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED;
-        let show = id(CreateWindowExW(style, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
+        let show = id(CreateWindowExW(SHOW, w!("STATIC"), w!(""), WS_POPUP, x, y, w, t, None, None, None, None)?);
         let made = (|| {
             SetLayeredWindowAttributes(hwnd(show), Default::default(), 255, LWA_ALPHA)?;
             let from = picture.as_ref().filter(|_| how == How::Closing).map_or(h, |p| p.0);
@@ -368,17 +492,19 @@ fn lay(h: isize, how: How, place: RECT, upright: bool, bar: isize) -> Result<Fli
             Ok(genie)
         })();
         let genie = made.inspect_err(|_: &Error| win::destroy(show))?;
-        Ok(Flight { window: h, show, genie, picture, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f })
+        Ok(Flight { window: h, show, genie, picture, cover: None, _quiet: QUIET.take().filter(|q| q.0 == h).map_or_else(|| NoTransitions::new(h as _), |q| q.1), comes: how == How::Coming, since: Instant::now(), left: None, from: 0.0, time: WAY, turned: false, frame: f })
     }
 }
 
-/// With what is around it, as far as there is a screen, but without the strip of a bar: that lies above, and its shadow would be
-/// there twice. Where the window itself reaches under a bar, the windows of that have to be left out of the picture.
+/// With what is around it, as far as there is a screen, but without the strip of a bar, for that lies above. The shadow of a bar
+/// reaches further than its strip and would be there twice, so the windows of one that is near have to be left out of the picture.
 fn with_shadow(h: isize, f: RECT) -> (RECT, Vec<isize>) {
     let mut r = around(h, f);
     let mut out = vec![];
     for (b, bar) in GOALS.with_borrow(|g| g.bars.clone()) {
-        if !beside(&mut r, &f, &b) {
+        let by = reach(h);
+        let near = b.left - by < r.right && b.right + by > r.left && b.top - by < r.bottom && b.bottom + by > r.top;
+        if !beside(&mut r, &f, &b) || near {
             out.extend(win::blurs(bar));
             out.push(bar);
         }
@@ -416,9 +542,12 @@ fn without<T>(list: &[isize], f: impl FnOnce() -> T) -> T {
     }
     out
 }
+fn reach(h: isize) -> i32 {
+    REACH * unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd(h)) }.max(96) as i32 / 96
+}
 fn around(h: isize, f: RECT) -> RECT {
     unsafe {
-        let by = REACH * windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd(h)).max(96) as i32 / 96;
+        let by = reach(h);
         let [x, y, w, t] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN].map(|m| GetSystemMetrics(m));
         RECT { left: (f.left - by).max(x).min(f.left), top: (f.top - by).max(y).min(f.top), right: (f.right + by).min(x + w).max(f.right), bottom: (f.bottom + by).min(y + t).max(f.bottom) }
     }
