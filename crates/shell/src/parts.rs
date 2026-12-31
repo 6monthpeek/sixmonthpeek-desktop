@@ -103,6 +103,7 @@ fn look() -> home::Look {
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
         square: square(&cfg.look),
+        typing_filters: cfg.general.typing_filters,
         lang: Lang::parse(smooth_core::i18n::resolve(&cfg.general.language, sys.language)),
     }
 }

@@ -154,6 +154,8 @@ pub struct General {
     /// Folders and Win+E open the file manager in here.
     #[serde(alias = "own_apps")]
     pub own_files: bool,
+    /// Typing in a folder of our file manager filters it. Otherwise it jumps to a name, as in Windows.
+    pub typing_filters: bool,
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
@@ -435,6 +437,7 @@ impl Default for General {
             clips_key: true,
             touchpad_gestures: None,
             own_files: true,
+            typing_filters: false,
             smooth_snip: None,
             own_tasks: true,
             own_desktop: true,

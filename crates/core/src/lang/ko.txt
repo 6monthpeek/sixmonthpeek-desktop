@@ -677,3 +677,6 @@ Highlight icons while pointing = 가리킨 아이콘 강조 표시
 Start opens = 시작이 열리는 위치
 From the pill = 캡슐에서
 From its button = 버튼에서
+Typing in a folder = 폴더에서 입력하면
+Jumps to the name = 이름으로 이동
+Filters the folder = 폴더 필터링

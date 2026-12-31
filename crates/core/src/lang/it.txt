@@ -675,3 +675,6 @@ Highlight icons while pointing = Evidenzia le icone al passaggio
 Start opens = Start si apre
 From the pill = Dalla pillola
 From its button = Dal suo pulsante
+Typing in a folder = Digitare in una cartella
+Jumps to the name = Salta al nome
+Filters the folder = Filtra la cartella

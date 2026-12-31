@@ -676,3 +676,6 @@ Highlight icons while pointing = Mettre en valeur les icônes au survol
 Start opens = Démarrer s'ouvre
 From the pill = Depuis la pilule
 From its button = Depuis son bouton
+Typing in a folder = Saisie dans un dossier
+Jumps to the name = Va au nom
+Filters the folder = Filtre le dossier

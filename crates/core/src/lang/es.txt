@@ -678,3 +678,6 @@ Highlight icons while pointing = Resaltar iconos al señalar
 Start opens = Inicio se abre
 From the pill = Desde la píldora
 From its button = Desde su botón
+Typing in a folder = Escribir en una carpeta
+Jumps to the name = Salta al nombre
+Filters the folder = Filtra la carpeta

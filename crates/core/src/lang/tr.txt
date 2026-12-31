@@ -678,3 +678,6 @@ Highlight icons while pointing = Üzerine gelinen simgeleri vurgula
 Start opens = Başlat açılır
 From the pill = Kapsülden
 From its button = Kendi düğmesinden
+Typing in a folder = Klasörde yazınca
+Jumps to the name = Ada gider
+Filters the folder = Klasörü süzer

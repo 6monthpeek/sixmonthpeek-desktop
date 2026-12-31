@@ -679,3 +679,6 @@ Highlight icons while pointing = Làm nổi bật biểu tượng khi trỏ chu�
 Start opens = Start mở ra
 From the pill = Từ nút trung tâm
 From its button = Từ nút của nó
+Typing in a folder = Gõ trong thư mục
+Jumps to the name = Nhảy đến tên
+Filters the folder = Lọc thư mục

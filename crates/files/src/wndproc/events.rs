@@ -133,6 +133,11 @@ pub(super) unsafe fn on_dirsize(h: HWND, wp: WPARAM) -> LRESULT {
 
 pub(super) unsafe fn on_go(h: HWND, wp: WPARAM) -> LRESULT {
     let (edit, list) = ST.with_borrow(|st| (st.edit, st.list));
+    if crate::finding::end_filter() {
+        if wp == 27 || GetWindowTextLengthW(edit) == 0 { load(h, cur_dir()); }
+        SetFocus(list);
+        return 0;
+    }
     if wp == 13 {
         let mut buf = vec![0u16; GetWindowTextLengthW(edit) as usize + 1];
         let n = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32) as usize;

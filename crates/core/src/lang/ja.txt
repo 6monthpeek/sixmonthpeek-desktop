@@ -678,3 +678,6 @@ Highlight icons while pointing = ポイントしたアイコンを強調表示�
 Start opens = スタートの開き方
 From the pill = ピルから
 From its button = ボタンから
+Typing in a folder = フォルダー内での文字入力
+Jumps to the name = 名前に移動
+Filters the folder = フォルダーを絞り込む

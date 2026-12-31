@@ -676,3 +676,6 @@ Highlight icons while pointing = Symbole beim Zeigen hervorheben
 Start opens = Start öffnet sich
 From the pill = Aus der Pille
 From its button = Aus seiner Schaltfläche
+Typing in a folder = Tippen in einem Ordner
+Jumps to the name = Springt zum Namen
+Filters the folder = Filtert den Ordner

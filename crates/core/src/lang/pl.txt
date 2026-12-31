@@ -675,3 +675,6 @@ Highlight icons while pointing = Podświetlaj ikony pod kursorem
 Start opens = Start otwiera się
 From the pill = Z pigułki
 From its button = Ze swojego przycisku
+Typing in a folder = Pisanie w folderze
+Jumps to the name = Przechodzi do nazwy
+Filters the folder = Filtruje folder

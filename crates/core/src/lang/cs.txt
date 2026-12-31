@@ -676,3 +676,6 @@ Highlight icons while pointing = Zvýraznit ikony při najetí
 Start opens = Start se otevírá
 From the pill = Z pilulky
 From its button = Ze svého tlačítka
+Typing in a folder = Psaní ve složce
+Jumps to the name = Přejde na název
+Filters the folder = Filtruje složku

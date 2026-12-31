@@ -676,3 +676,6 @@ Highlight icons while pointing = Ikonok kiemelése rámutatáskor
 Start opens = A Start megnyílik
 From the pill = A pirulából
 From its button = A saját gombjából
+Typing in a folder = Gépelés egy mappában
+Jumps to the name = A névre ugrik
+Filters the folder = Szűri a mappát

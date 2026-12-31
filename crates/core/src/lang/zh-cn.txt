@@ -678,3 +678,6 @@ Highlight icons while pointing = 指向图标时高亮显示
 Start opens = 开始菜单打开位置
 From the pill = 从胶囊
 From its button = 从其按钮
+Typing in a folder = 在文件夹中键入时
+Jumps to the name = 跳转到名称
+Filters the folder = 筛选文件夹

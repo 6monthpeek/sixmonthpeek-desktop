@@ -678,3 +678,6 @@ Highlight icons while pointing = 指向圖示時醒目提示
 Start opens = 開始功能表開啟位置
 From the pill = 從膠囊列
 From its button = 從其按鈕
+Typing in a folder = 在資料夾中輸入時
+Jumps to the name = 跳至名稱
+Filters the folder = 篩選資料夾

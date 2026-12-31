@@ -83,6 +83,16 @@ pub(super) unsafe extern "system" fn label_proc(h: HWND, m: u32, wp: WPARAM, lp:
     }
 }
 
+/// The text of the box is another one now: so is what the folder shows, if that is being filtered.
+unsafe fn refilter(edit: HWND) {
+    if !ui::asking() || !crate::finding::filtering() { return; }
+    unsafe {
+        let mut buf = vec![0u16; GetWindowTextLengthW(edit) as usize + 1];
+        let n = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32);
+        crate::finding::filter_here(GetAncestor(edit, GA_ROOT), &String::from_utf16_lossy(&buf[..n as usize]));
+    }
+}
+
 /// Address bar subclass: Enter / Esc go to the main window, everything else is the normal edit control.
 pub(super) unsafe extern "system" fn edit_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
@@ -90,8 +100,10 @@ pub(super) unsafe extern "system" fn edit_proc(h: HWND, m: u32, wp: WPARAM, lp: 
             if m == WM_KEYDOWN { PostMessageW(GetAncestor(h, GA_ROOT), WM_GO, wp, 0); }
             return 0; // WM_CHAR swallowed so there is no beep
         }
-        if m == WM_CHAR && wp == CTRL_BACKSPACE { delete_word(h); return 0; }
+        if m == WM_CHAR && wp == CTRL_BACKSPACE { delete_word(h); refilter(h); return 0; }
         let result = CallWindowProcW(std::mem::transmute::<isize, WNDPROC>(EDIT_OLD.load(std::sync::atomic::Ordering::Relaxed)), h, m, wp, lp);
+        if m == WM_KILLFOCUS { crate::finding::end_filter(); }
+        if matches!(m, WM_CHAR | WM_PASTE | WM_CUT) || m == WM_KEYDOWN && wp == 46 { refilter(h); }
         result
     }
 }
