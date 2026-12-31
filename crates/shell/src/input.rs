@@ -93,6 +93,7 @@ impl App {
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
+            Ev::Pan(h, by, x, y) => self.pan(h, by, x, y),
             Ev::Key(k) => self.key_down(k),
             Ev::Char(c) => self.typed(c),
             Ev::Ime(ime) => self.ime(ime),
@@ -996,6 +997,20 @@ impl App {
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();
+    }
+    /// A list stays under the finger that moves it.
+    fn pan(&mut self, h: isize, by: i32, sx: i32, sy: i32) {
+        let Some(n) = self.index(h) else { return };
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        let Some((slot, _)) = self.screens[n].hit(x, y) else { return };
+        self.hide_tip();
+        // There is no pointer that could be on anything.
+        self.point(n, None);
+        let by = by as f32 / self.screens[n].scale;
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let what = s.what.clone();
+            s.page.drag(cx, &what, by)
+        });
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {

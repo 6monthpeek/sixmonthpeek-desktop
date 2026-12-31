@@ -942,6 +942,15 @@ impl Page {
         }
     }
 
+    /// The same with a finger on it: at once, as the finger does the moving.
+    pub fn drag(&mut self, cx: &Cx, w: &What, by: f32) -> Result<()> {
+        self.body.as_mut().map_or(Ok(()), |b| b.go(cx, w, b.scroll + by, None))
+    }
+    /// The list on it, if there is more of it than can be seen.
+    pub fn list(&self) -> Option<Rect> {
+        self.body.as_ref().filter(|b| b.limit() > 0.0).map(|b| b.area)
+    }
+
     fn leave(&self, time: Duration) -> Result<()> {
         fade(&self.root, None, 0.0, time, Duration::ZERO)?;
         fade(&self.above, None, 0.0, time, Duration::ZERO)
@@ -971,6 +980,8 @@ pub struct Surface {
     pub swapped: bool,
     /// An island on its way to a panel, or back.
     pub turning: bool,
+    /// It has come out of what was clicked, and showed a picture on its way. See `grow`.
+    pub grown: bool,
     /// The numbers it shows, to tell whether there is anything to paint.
     figures: Option<(String, i32)>,
     pub glass: Glass,
@@ -996,7 +1007,7 @@ impl Surface {
             glass.panel_shadow(false);
         }
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, turning: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, turning: false, grown: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
@@ -1026,8 +1037,30 @@ impl Surface {
         }
         Ok(())
     }
+    /// Open out of what was clicked, over the blur of Windows: like an island that becomes a panel. The glass has all its colour
+    /// from the start, and what is on it appears where it belongs.
+    pub fn grow(&mut self, cx: &Cx, from: Option<Shape>, time: Duration) -> Result<()> {
+        let to = self.glass.target();
+        self.page.fixed = true;
+        self.page.hold(&self.glass, self.page.size)?;
+        self.glass.live_in(to.rect.center_point(), time)?;
+        if let Some(from) = from.filter(|_| !cx.motion.reduced) {
+            self.glass.move_to(from, None)?;
+            self.glass.move_to(to, cx.motion.panel().map(|s| Spring::new(s.omega * 1.45, 0.86)))?;
+            (self.turning, self.grown) = (true, true);
+        }
+        Ok(())
+    }
     /// Go back into it. When Start itself leaves, there is none any more.
-    pub fn fold(&self, motion: Motion, icon: Option<Shape>) -> Result<()> {
+    pub fn fold(&mut self, motion: Motion, icon: Option<Shape>) -> Result<()> {
+        if self.grown && icon.is_some() && !motion.reduced {
+            // Back to the picture: the blur of Windows would not keep up.
+            self.turning = true;
+            self.glass.native_underlay(false);
+            self.page.leave(motion.content_out())?;
+            self.glass.move_to(icon.unwrap_or(self.glass.target()), motion.retreat().map(|s| Spring::new(s.omega * 1.4, s.zeta)))?;
+            return self.glass.fade_out(motion.popover().mul_f32(0.65), motion.popover().mul_f32(0.65));
+        }
         if let Some(to) = icon.filter(|_| !motion.reduced) {
             self.page.leave(motion.content_out())?;
             self.glass.move_to(to, motion.retreat())?;

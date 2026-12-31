@@ -4,6 +4,7 @@ use smooth_platform::util::{hwnd, id};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use windows::core::*;
+use winrust_common::touch;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -41,6 +42,8 @@ pub enum Ev {
     /// The mouse was taken away in the middle of a drag.
     Lost,
     Wheel(isize, i32, i32, i32),
+    /// A finger, or its momentum, moves a list by so many pixels. The point is where it was put down.
+    Pan(isize, i32, i32, i32),
     Key(u16),
     Char(char),
     Ime(Ime),
@@ -87,6 +90,9 @@ thread_local! {
     static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
+    /// The windows with lists that a finger can move, and where on the desktop those are.
+    static LISTS: RefCell<Vec<(isize, Vec<RECT>)>> = const { RefCell::new(vec![]) };
+    static PUT_DOWN: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
     static IDS: Cell<[u32; 4]> = const { Cell::new([0; 4]) };
 }
@@ -118,6 +124,18 @@ pub fn next() -> Option<Ev> {
         CALLED.set(false);
     }
     e
+}
+/// Where a finger scrolls in this window. Anywhere else it drags, like a mouse.
+pub fn lists(h: isize, at: Vec<RECT>) {
+    LISTS.with_borrow_mut(|l| {
+        l.retain(|w| w.0 != h);
+        if !at.is_empty() {
+            l.push((h, at));
+        }
+    });
+}
+fn on_list(h: isize, (x, y): (i32, i32)) -> bool {
+    LISTS.with_borrow(|l| l.iter().filter(|w| w.0 == h).flat_map(|w| &w.1).any(|r| (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y)))
 }
 /// The pointer over text: a text cursor.
 pub fn text_cursor(on: bool) {
@@ -203,6 +221,22 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_CAPTURECHANGED => push(Ev::Lost),
             WM_MOUSEWHEEL => {
                 push(Ev::Wheel(me, (w.0 >> 16) as i16 as i32, x, y));
+            }
+            // Then on to Windows, which asks for this before every touch.
+            touch::WM_GESTURENOTIFY => {
+                if let Some(at) = touch::began_at(l.0) {
+                    PUT_DOWN.set(at);
+                    if on_list(me, at) { touch::allow_vertical_pan(h.0 as _) } else { touch::refuse_pan(h.0 as _) }
+                }
+            }
+            touch::WM_GESTURE => {
+                if let Some(by) = touch::vertical_pan(h.0 as _, l.0) {
+                    let (x, y) = PUT_DOWN.get();
+                    if by != 0 {
+                        push(Ev::Pan(me, by, x, y));
+                    }
+                    return LRESULT(0);
+                }
             }
             WM_SETCURSOR => {
                 if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.get() { IDC_IBEAM } else { IDC_ARROW }) {
@@ -879,6 +913,15 @@ pub fn behind(screen: &smooth_platform::image::Pixels, wide: i32, at: [f32; 4]) 
     }
     as_acrylic(&mut all.bgra);
     all
+}
+#[cfg(test)]
+#[test]
+fn a_finger_scrolls_only_on_lists() {
+    lists(7, vec![RECT { left: -100, top: 10, right: 50, bottom: 60 }]);
+    assert!(on_list(7, (-100, 10)) && on_list(7, (49, 59)));
+    assert!(!on_list(7, (50, 20)) && !on_list(8, (0, 20)));
+    lists(7, vec![]);
+    assert!(!on_list(7, (0, 20)));
 }
 #[cfg(test)]
 #[test]

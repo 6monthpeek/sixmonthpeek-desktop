@@ -1104,16 +1104,23 @@ impl Glass {
         if time.is_zero() || !self.visible() {
             return self.hide();
         }
-        self.visible.set(false);
-        self.fade_until.set(Some(Instant::now() + time));
-        self.gone_in.set(time);
-        self.dim(None, 0.0, time, Duration::ZERO)?;
+        self.fade_out(time, Duration::ZERO)?;
         if self.native.get() {
             // The blur beneath it is a window of its own and keeps its size.
             return Ok(());
         }
         self.steady(true)?;
         zoom(&self.root, None, 0.96, time)
+    }
+    /// Only that it fades, after `wait`: for one that goes back into what it came out of, which is to be seen.
+    pub fn fade_out(&self, time: Duration, wait: Duration) -> Result<()> {
+        if time.is_zero() || !self.visible() {
+            return self.hide();
+        }
+        self.visible.set(false);
+        self.fade_until.set(Some(Instant::now() + wait + time));
+        self.gone_in.set(time);
+        self.dim(None, 0.0, time, wait)
     }
     /// How much of it is still to be seen on its way out, for the blur beneath it.
     pub fn strength(&self, now: Instant) -> f32 {

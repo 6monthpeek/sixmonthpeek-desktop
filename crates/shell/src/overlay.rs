@@ -72,9 +72,9 @@ pub fn panel_owner(w: &What) -> Option<Island> {
         _ => None,
     }
 }
-/// Beside an upright bar a panel comes out of what was clicked, as it does out of its island on one that lies.
+/// The panel of one thing in the bar comes out of that, as others do out of their island. Beside an upright bar all of them do.
 fn springs(st: &State, w: &What) -> bool {
-    st.cfg.bar.edge.upright() && (panel_owner(w).is_some() || matches!(w, What::Weather | What::Widget(_)))
+    matches!(w, What::Weather | What::Widget(_)) || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
@@ -474,9 +474,47 @@ impl Overlay {
                 p.1 = self.edge.slide(p.1, x - self.edge.turn((p.1.w, p.1.h)).0 / 2.0);
             }
         }
+        // What floats: at most one popover, one sheet, one menu, one tooltip.
+        let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
+        let ctx = self.ctx;
+        let side = self.edge;
+        let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
+        let rect_of = |p: &Panel| {
+            let s = views::size(st, &sh, ctx, &p.what);
+            match &p.what {
+                What::Weather if !side.upright() => {
+                    let anchor = places.iter().find(|i| i.0 == Island::Status).map_or(p.from, |(_,r)| {
+                        let mut a = p.from;
+                        a.x = r.x + 4.0;
+                        a.y = r.y;
+                        a
+                    });
+                    layout::above(st, ctx, anchor, s, 10.0)
+                }
+                What::Find => layout::upper(ctx, s),
+                What::StartFolder(_) => p.from.center(s.0, s.1),
+                What::Settings(_) => {
+                    let mut r = layout::middle(ctx, s);
+                    if let Some((x,y)) = shown.settings_pos {
+                        r.x = x.round().clamp(0., (ctx.w - r.w).max(0.));
+                        r.y = y.round().clamp(0., (ctx.h - r.h).max(0.));
+                    }
+                    r
+                }
+                w if in_the_middle(w) => layout::middle(ctx, s),
+                What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
+                // Magnified apps reach above the bar.
+                What::Tip(_) => layout::above(st, ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
+                w if panel_owner(w).is_some_and(|i| apart(st, w) || !st.shows_on(ctx.monitor, i)) => layout::popover(st, ctx, p.from, s),
+                _ => layout::above(st, ctx, p.from, s, 10.0),
+            }
+        };
         // The blur of Windows takes its place once the panel stands, and is not to be seen coming.
         if let (Some(layer), Some((all, made))) = (&self.frame_layer, &mut self.panel_screen) {
-            let to = grown.and_then(|(i, _)| places.iter().find(|p| p.0 == i)).map(|p| p.1);
+            let to = match grown {
+                Some((i, _)) => places.iter().find(|p| p.0 == i).map(|p| p.1),
+                None => panel.as_ref().filter(|p| springs(st, &p.what)).map(&rect_of),
+            };
             if self.panel_frame.is_none() || to.is_some() && *made != to {
                 let at = to.map_or([0.0; 4], |r| [r.x, r.y, r.w, r.h].map(|v| v * self.scale));
                 let frame = win::behind(all, self.m.w, at);
@@ -488,7 +526,6 @@ impl Overlay {
         }
         let edge = self.edge.anchor();
         let screen = (self.ctx.w, self.ctx.h);
-        let side = self.edge;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
@@ -569,39 +606,6 @@ impl Overlay {
         }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
-        // What floats: at most one popover, one sheet, one menu, one tooltip.
-        let floating = |p: &Option<Panel>, sheet: bool| p.clone().filter(|p| grown.is_none() && in_the_middle(&p.what) == sheet);
-        let apps = places.iter().find(|i| i.0 == Island::Apps && st.cfg.bar.magnify).map(|i| i.1);
-        let rect_of = |p: &Panel| {
-            let s = views::size(st, &sh, cx.ctx, &p.what);
-            match &p.what {
-                What::Weather if !side.upright() => {
-                    let anchor = places.iter().find(|i| i.0 == Island::Status).map_or(p.from, |(_,r)| {
-                        let mut a = p.from;
-                        a.x = r.x + 4.0;
-                        a.y = r.y;
-                        a
-                    });
-                    layout::above(st, cx.ctx, anchor, s, 10.0)
-                }
-                What::Find => layout::upper(cx.ctx, s),
-                What::StartFolder(_) => p.from.center(s.0, s.1),
-                What::Settings(_) => {
-                    let mut r = layout::middle(cx.ctx, s);
-                    if let Some((x,y)) = shown.settings_pos {
-                        r.x = x.round().clamp(0., (cx.ctx.w - r.w).max(0.));
-                        r.y = y.round().clamp(0., (cx.ctx.h - r.h).max(0.));
-                    }
-                    r
-                }
-                w if in_the_middle(w) => layout::middle(cx.ctx, s),
-                What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
-                // Magnified apps reach above the bar.
-                What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if panel_owner(w).is_some_and(|i| apart(st, w) || !st.shows_on(cx.ctx.monitor, i)) => layout::popover(st, cx.ctx, p.from, s),
-                _ => layout::above(st, cx.ctx, p.from, s, 10.0),
-            }
-        };
         // Start stays where it is, and an open folder lies on it.
         let mut sheet = floating(&panel, true);
         let mut folder_icon = None;
@@ -652,7 +656,7 @@ impl Overlay {
                     }
                     let r = rect_of(&p);
                     let over = matches!(p.what, What::StartFolder(_)) || matches!(p.what, What::Menu(_)) && lower.iter().any(|b| b.x < r.right() && r.x < b.right() && b.y < r.bottom() && r.y < b.bottom());
-                    let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, over)?;
+                    let mut s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, over)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
@@ -668,11 +672,13 @@ impl Overlay {
                         What::Widget(_) => 1.65,
                         What::Switcher | What::Find => 0.85,
                         What::Menu(_) | What::Tip(_) => 1.0,
+                        What::Windows(_) => 1.85,
                         _ => 1.4,
                     });
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
-                    if self.style.limited_host { s.glass.live_in(from, time)?; }
+                    if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin, time)?; }
+                    else if self.style.limited_host { s.glass.live_in(from, time)?; }
                     else if matches!(p.what, What::StartFolder(_)) { s.unfold(&cx, folder_icon, motion.popover())?; }
                     else if springs(st, &p.what) { s.unfold(&cx, origin, motion.popover())?; }
                     else { s.glass.pop_in(from, time)?; }
@@ -688,7 +694,7 @@ impl Overlay {
                     *slot = Some(s);
                 }
                 (Some(_), None) => {
-                    let s = slot.take().unwrap();
+                    let mut s = slot.take().unwrap();
                     if s.what == What::Find && motion.retreat().is_some() {
                         s.glass.move_to(narrow(s.glass.target(), 0.7), motion.retreat())?;
                     }
@@ -697,7 +703,8 @@ impl Overlay {
                     } else if springs(st, &s.what) {
                         s.fold(motion, back)?;
                     } else {
-                        s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                        // With the pictures of windows that are on it.
+                        s.glass.pop_out(motion.popover().mul_f32(if s.page.out.thumbs.is_empty() { 0.8 } else { 1.0 }))?;
                     }
                     self.leaving.push((s, None));
                 }
@@ -808,7 +815,7 @@ impl Overlay {
         if list.is_empty() {
             // With the glass, or with the page that was on it.
             let stays = self.pop.is_some() || self.sheet.is_some();
-            let (time, size) = if stays { (motion.content_out(), None) } else { (motion.popover().mul_f32(0.8), Some(0.96)) };
+            let (time, size) = if stays { (motion.content_out(), None) } else { (motion.popover(), Some(0.96)) };
             self.thumbs.leave(time, size);
         } else {
             let on = [&self.sheet, &self.pop].into_iter().flatten().find(|s| !s.page.out.thumbs.is_empty());
@@ -855,6 +862,8 @@ impl Overlay {
             let box_r = (r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect) * k) as i32);
             v.push(box_r);
         }
+        let lists = self.bar.iter().map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()).filter_map(|s| Some(px(s.page.list()?.offset(s.rect.x, s.rect.y), k)));
+        win::lists(self.input, lists.map(|r| windows::Win32::Foundation::RECT { left: self.m.x + r.x as i32, top: self.m.y + r.y as i32, right: self.m.x + r.right() as i32, bottom: self.m.y + r.bottom() as i32 }).collect());
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
             if bounds != self.input_bounds {
@@ -1183,7 +1192,7 @@ impl Overlay {
         // Those that leave keep theirs until they are gone, and it fades with them: without it the glass would for a moment
         // show little else than what is behind it, which over something white is a flash.
         let leaving = self.leaving.iter().filter(|l| l.1.is_none() && l.0.glass.leaving()).map(|l| &l.0);
-        for (_, s) in &mut self.bar {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain(self.pop.iter_mut()) {
             s.turning &= !s.glass.left(then).is_zero();
         }
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()).chain(leaving) {
@@ -1198,7 +1207,7 @@ impl Overlay {
                 next = Some(now + Duration::from_millis(8));
                 continue;
             }
-            let of_bar = self.bar.iter().any(|b| std::ptr::eq(&b.1, s));
+            let of_bar = self.bar.iter().any(|b| std::ptr::eq(&b.1, s)) || s.grown;
             let mut back = false;
             if island && !out {
                 let here = self.side == Side::Here && !self.alone;
@@ -1319,6 +1328,7 @@ impl Drop for Overlay {
         self.thumbs.clear();
         self.strip = None;
         crate::uia::forget(self.input);
+        win::lists(self.input, vec![]);
         crate::drop::refuse(self.input);
         win::destroy(self.input);
         win::destroy(self.show);
