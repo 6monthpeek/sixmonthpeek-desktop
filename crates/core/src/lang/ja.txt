@@ -645,3 +645,4 @@ In the row, or in a corner of the screen = 列の中、または画面の隅
 Install Smooth Desktop = Smooth Desktop をインストール
 Copies it to your programs and adds it to Start and to Installed apps = プログラムのフォルダーにコピーし、スタートと「インストールされているアプリ」に追加します
 Install = インストール
+Smooth Desktop is installed = Smooth Desktop はインストール済みです

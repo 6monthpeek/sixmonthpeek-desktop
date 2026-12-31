@@ -645,3 +645,4 @@ In the row, or in a corner of the screen = Sırada veya ekranın bir köşesinde
 Install Smooth Desktop = Smooth Desktop’u yükle
 Copies it to your programs and adds it to Start and to Installed apps = Programlarına kopyalar, Başlat’a ve Yüklü uygulamalar’a ekler
 Install = Yükle
+Smooth Desktop is installed = Smooth Desktop yüklü

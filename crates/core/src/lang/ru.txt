@@ -642,3 +642,4 @@ In the row, or in a corner of the screen = В ряду или в углу экр
 Install Smooth Desktop = Установить Smooth Desktop
 Copies it to your programs and adds it to Start and to Installed apps = Добавляет его к вашим программам, в «Пуск» и в «Установленные приложения»
 Install = Установить
+Smooth Desktop is installed = Smooth Desktop установлен

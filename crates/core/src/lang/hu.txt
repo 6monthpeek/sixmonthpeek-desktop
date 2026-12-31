@@ -643,3 +643,4 @@ In the row, or in a corner of the screen = A sorban vagy a képernyő sarkában
 Install Smooth Desktop = Smooth Desktop telepítése
 Copies it to your programs and adds it to Start and to Installed apps = A programjaid közé másolja, és felveszi a Start menübe és a telepített alkalmazások közé
 Install = Telepítés
+Smooth Desktop is installed = A Smooth Desktop telepítve van

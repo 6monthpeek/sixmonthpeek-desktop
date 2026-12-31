@@ -643,3 +643,4 @@ In the row, or in a corner of the screen = V řadě, nebo v rohu obrazovky
 Install Smooth Desktop = Nainstalovat Smooth Desktop
 Copies it to your programs and adds it to Start and to Installed apps = Zkopíruje ho mezi vaše programy a přidá do Startu a do Nainstalovaných aplikací
 Install = Nainstalovat
+Smooth Desktop is installed = Smooth Desktop je nainstalován

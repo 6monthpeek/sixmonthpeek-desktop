@@ -644,3 +644,4 @@ In the row, or in a corner of the screen = 줄 안 또는 화면 모서리
 Install Smooth Desktop = Smooth Desktop 설치
 Copies it to your programs and adds it to Start and to Installed apps = 프로그램 폴더로 복사하고 시작과 설치된 앱에 추가합니다
 Install = 설치
+Smooth Desktop is installed = Smooth Desktop이 설치되어 있습니다

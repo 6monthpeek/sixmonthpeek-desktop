@@ -516,9 +516,9 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             // The shell itself runs from a place of its own.
-            Act::Install if self.st.permanent.fixed() => {}
-            Act::Install => {
-                if let Err(e) = crate::install::begin() {
+            Act::Install(_) if self.st.permanent.fixed() => {}
+            Act::Install(on) => {
+                if let Err(e) = crate::install::begin(on) {
                     self.say(tr("That did not work"), &e.message());
                 }
             }

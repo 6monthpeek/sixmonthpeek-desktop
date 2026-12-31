@@ -346,8 +346,12 @@ fn rows(l: &mut List, p: Page) {
             if !p.fixed() {
                 l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             }
-            if !p.fixed() && !st.installed {
-                l.button(tr("Install Smooth Desktop"), tr("Copies it to your programs and adds it to Start and to Installed apps"), tr("Install"), Act::Install);
+            if p.fixed() {
+                // The shell runs from a place of its own.
+            } else if st.installed {
+                l.button(tr("Smooth Desktop is installed"), &crate::install::home().to_string_lossy(), tr("Uninstall"), Act::Install(false));
+            } else {
+                l.button(tr("Install Smooth Desktop"), tr("Copies it to your programs and adds it to Start and to Installed apps"), tr("Install"), Act::Install(true));
             }
             l.switch(tr("Permanent mode"), if p.busy { tr("Windows asks for permission") } else { tr("Stops Explorer at sign-in to save RAM and CPU") }, p.on, Act::Permanent(!p.on));
             if p.fixed() {

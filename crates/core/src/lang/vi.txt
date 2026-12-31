@@ -646,3 +646,4 @@ In the row, or in a corner of the screen = Trong hàng hoặc ở góc màn hìn
 Install Smooth Desktop = Cài đặt Smooth Desktop
 Copies it to your programs and adds it to Start and to Installed apps = Chép vào thư mục chương trình của bạn, thêm vào Start và Ứng dụng đã cài đặt
 Install = Cài đặt
+Smooth Desktop is installed = Smooth Desktop đã được cài đặt

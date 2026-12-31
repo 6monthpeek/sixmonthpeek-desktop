@@ -645,3 +645,4 @@ In the row, or in a corner of the screen = 在行中，或在屏幕角落
 Install Smooth Desktop = 安装 Smooth Desktop
 Copies it to your programs and adds it to Start and to Installed apps = 复制到你的程序文件夹，并添加到“开始”和“已安装的应用”
 Install = 安装
+Smooth Desktop is installed = Smooth Desktop 已安装

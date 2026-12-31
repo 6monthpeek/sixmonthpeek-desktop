@@ -646,3 +646,4 @@ In the row, or in a corner of the screen = Na fila ou num canto da tela
 Install Smooth Desktop = Instalar o Smooth Desktop
 Copies it to your programs and adds it to Start and to Installed apps = Copia para os seus programas e adiciona ao Iniciar e aos Aplicativos instalados
 Install = Instalar
+Smooth Desktop is installed = O Smooth Desktop está instalado
