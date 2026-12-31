@@ -4,7 +4,7 @@
 
 - Windows go to their own button on the bar and come back out of it, wherever the bar stands: at the top, the left and the right as well. It works for the animation of Windows and for the genie effect (#52).
 - The genie effect is new. It runs in the compositor of Windows, so it moves at the full rate of the screen (144 Hz and more), also on integrated graphics, and there is no second animation under it any more, and the shadow of a window waits until the window has arrived. With it on, windows also come out of the bar when they are opened (#51, #52).
-- The corners of islands, panels and menus are perfectly round. Windows cuts them a little unevenly, which showed as small steps. The edge of a panel keeps its colour when what is behind it changes: next to a video or a page that moves it turned into a row of dots, darker or lighter than the rest.
+- The corners of islands, panels and menus are perfectly round. Windows cuts them a little unevenly, which showed as small steps. The edge of a panel follows what is behind it at once: next to a video or a page that moves it turned into a row of dots, darker or lighter than the rest.
 - The shadow under the islands can be switched on and off, and its strength, size and distance chosen (Settings, Appearance): the usual one is in the middle of each slider. It looks the same on every screen, whatever its scale, and one button brings the usual one back.
 - "Restore default settings" (Settings, General) puts everything back to how it was at first. Pinned apps, folders, your name, places and accounts stay.
 - Your own keys for quick search, settings and what you copied (Settings, Shortcuts) (#51).

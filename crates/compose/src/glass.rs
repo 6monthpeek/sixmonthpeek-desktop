@@ -118,8 +118,6 @@ fn full_corner(corner: f32) -> f32 {
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
     Whole,
-    /// Pixels at the curve that are only partly in it.
-    Fringe,
     /// One pixel along the edge.
     Line,
 }
@@ -141,13 +139,10 @@ fn curve_pixels(radius: u32, part: Part) -> Vec<u8> {
             };
             let axis = |p: u32| (radius as f32 - p.min(n-1-p) as f32 - 0.5).max(0.);
             let inside = radius as f32 - axis(x).hypot(axis(y));
-            // Match the native region exactly. Only partial corner pixels need
-            // the opening blur beneath the tint. All straight edges stay live.
             let coverage = match part {
                 Part::Line => within(radius as f32) - within(radius as f32 - 1.0),
                 _ if inside <= -0.71 => 0.,
-                _ if inside >= 0.5 => (part == Part::Whole) as u32 as f32,
-                Part::Fringe => 1.,
+                _ if inside >= 0.5 => 1.,
                 Part::Whole => within(radius as f32),
             };
             let a = (255. * coverage).round() as u8;
@@ -163,7 +158,6 @@ fn smooth_curve_has_no_inner_ring() {
     for radius in [11, 18, 24, 26, 28, 42] {
         let n = (radius * 2 + 2) as usize;
         let pixels = curve_pixels(radius, Part::Whole);
-        let fringe = curve_pixels(radius, Part::Fringe);
         for y in 0..n {
             let at = |x: usize| pixels[4 * (y * n + x) + 3];
             for x in 0..n/2 {
@@ -174,10 +168,6 @@ fn smooth_curve_has_no_inner_ring() {
         }
         assert_eq!(pixels[4 * (n/2) + 3], 255);
         assert!(pixels.iter().any(|&a| a > 0 && a < 255));
-        for (&a,&b) in pixels.iter().zip(&fringe) {
-            if a > 0 && a < 255 { assert_eq!(b, 255); }
-        }
-        assert_eq!(fringe[4 * (n/2) + 3], 0);
         // The line is one pixel thick all the way: as much of it in every row and column that goes through a side.
         let line = curve_pixels(radius, Part::Line);
         assert_eq!((line[4 * (n/2) + 3], line[4 * (n + n/2) + 3]), (255, 0));
@@ -239,7 +229,7 @@ pub struct Glass {
     line: CompositionMaskBrush,
     /// The size of the whole screen.
     all: Cell<(f32, f32)>,
-    masked: RefCell<Option<(ContainerVisual, SpriteVisual, Option<Edge>)>>,
+    masked: RefCell<Option<(ContainerVisual, SpriteVisual)>>,
     clip: CompositionClip,
     mask_radius: Cell<u32>,
     /// What gives each layer of a live glass its corners, see `smooth_layers`.
@@ -277,16 +267,6 @@ pub struct Glass {
     coming: Cell<Option<Instant>>,
     /// Of the glass and its rim, as last told: top to bottom, twice.
     colours: Cell<Option<[Color; 4]>>,
-}
-
-/// The pixels at the corners that are only partly in the glass. What Windows blurs under it does not reach them.
-struct Edge {
-    /// What was there when the glass came, blurred.
-    fill: SpriteVisual,
-    /// What the glass looks like right beside them, see `match_edge`; one for each corner.
-    cover: SpriteVisual,
-    colours: [CompositionColorBrush; 4],
-    shown: Cell<Option<[Color; 4]>>,
 }
 
 /// How long glass that has just come is still painted as a whole.
@@ -492,50 +472,6 @@ impl Glass {
         let result = c.CreateMaskBrush()?;
         result.SetSource(&c.CreateSurfaceBrushWithSurface(&surface)?)?;
         result.SetMask(&self.coverage(radius, Part::Whole)?)?;
-        let mut under = None;
-        if self.native.get() {
-            // Crop the shared screen brush to panel-local coordinates before masking.
-            let source = c.CreateSpriteVisual()?;
-            source.SetSize(self.backdrop.Size()?)?;
-            source.SetBrush(&self.backdrop.Brush()?)?;
-            let crop = c.CreateVisualSurface()?;
-            crop.SetSourceVisual(&source)?;
-            crop.StartAnimation(h!("SourceOffset"), &self.expr(h!("Vector2(g.px-g.w*g.ax, g.py-g.h*g.ay)"))?)?;
-            crop.StartAnimation(h!("SourceSize"), &size)?;
-            let edge = c.CreateMaskBrush()?;
-            edge.SetSource(&c.CreateSurfaceBrushWithSurface(&crop)?)?;
-            edge.SetMask(&self.coverage(radius, Part::Fringe)?)?;
-            let fill = c.CreateSpriteVisual()?;
-            fill.SetBrush(&edge)?;
-            fill.StartAnimation(h!("Size"), &size)?;
-            fill.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
-            body.Children()?.InsertAbove(&fill, &self.backdrop)?;
-            let whole = c.CreateContainerVisual()?;
-            whole.StartAnimation(h!("Size"), &size)?;
-            let part = |x: f32, y: f32| -> Result<CompositionColorBrush> {
-                let (b, v) = (c.CreateColorBrush()?, c.CreateSpriteVisual()?);
-                v.SetRelativeSizeAdjustment(Vector2 { X: 0.5, Y: 0.5 })?;
-                v.SetRelativeOffsetAdjustment(Vector3 { X: x, Y: y, Z: 0.0 })?;
-                v.SetBrush(&b)?;
-                whole.Children()?.InsertAtTop(&v)?;
-                Ok(b)
-            };
-            let colours = [part(0.0, 0.0)?, part(0.5, 0.0)?, part(0.0, 0.5)?, part(0.5, 0.5)?];
-            let picture = c.CreateVisualSurface()?;
-            picture.SetSourceVisual(&whole)?;
-            picture.StartAnimation(h!("SourceSize"), &size)?;
-            let edge = c.CreateMaskBrush()?;
-            edge.SetSource(&c.CreateSurfaceBrushWithSurface(&picture)?)?;
-            edge.SetMask(&self.coverage(radius, Part::Fringe)?)?;
-            let cover = c.CreateSpriteVisual()?;
-            cover.SetBrush(&edge)?;
-            cover.StartAnimation(h!("Size"), &size)?;
-            cover.StartAnimation(h!("Offset"), &self.expr(h!("Vector3(g.px-g.w*g.ax, g.py-g.h*g.ay, 0)"))?)?;
-            cover.SetOpacity(0.0)?;
-            // Over the tint: that is in the colour already.
-            body.Children()?.InsertBelow(&cover, &self.content)?;
-            under = Some(Edge { fill, cover, colours, shown: Cell::new(None) });
-        }
         let output = c.CreateSpriteVisual()?;
         output.SetBrush(&result)?;
         output.StartAnimation(h!("Size"), &size)?;
@@ -543,7 +479,7 @@ impl Glass {
         let children = self.root.Children()?;
         children.InsertAbove(&output, &body)?;
         children.Remove(&body)?;
-        self.masked.replace(Some((body.clone(), output, under)));
+        self.masked.replace(Some((body.clone(), output)));
         body.SetClip(None::<&CompositionClip>)?;
         Ok(())
     }
@@ -597,11 +533,7 @@ impl Glass {
             self.content.SetClip(None::<&CompositionClip>)?;
             self.content.Parent()?.SetClip(&self.clip)?;
         }
-        if let Some((body, output, fill)) = self.masked.borrow_mut().take() {
-            if let Some(edge) = fill {
-                body.Children()?.Remove(&edge.fill)?;
-                body.Children()?.Remove(&edge.cover)?;
-            }
+        if let Some((body, output)) = self.masked.borrow_mut().take() {
             body.SetClip(&self.clip)?;
             let children = self.root.Children()?;
             children.InsertAbove(&body, &output)?;
@@ -892,38 +824,6 @@ impl Glass {
         self.update_mask(self.corner());
         let _ = self.backdrop.StopAnimation(h!("Opacity"));
         let _ = self.backdrop.SetOpacity(if on { 0.0 } else { self.host_alpha() });
-    }
-
-    /// Points of the overlay right inside each corner, past the line around the glass and before anything that lies on it.
-    pub fn beside_edge(&self) -> [(f32, f32); 4] {
-        let s = self.target();
-        let d = s.radius.min(s.rect.w.min(s.rect.h) / 2.0) * (1.0 - std::f32::consts::FRAC_1_SQRT_2) + 2.5;
-        let (l, t, r, b) = (s.rect.x + d, s.rect.y + d, s.rect.right() - d - 1.0, s.rect.bottom() - d - 1.0);
-        [(l, t), (r, t), (l, b), (r, b)]
-    }
-    /// Make the edge at the corners look like the glass at those points does right now. What is behind the glass goes on
-    /// moving, and next to that the edge would soon be a row of dots, darker or lighter than both sides of it.
-    pub fn match_edge(&self, to: [Color; 4]) -> Result<()> {
-        let masked = self.masked.borrow();
-        let Some((_, _, Some(e))) = masked.as_ref() else { return Ok(()) };
-        let was = e.shown.replace(Some(to));
-        if was == Some(to) {
-            return Ok(());
-        }
-        for (b, v) in e.colours.iter().zip(to) {
-            if was.is_none() {
-                b.SetColor(ui_color(v))?;
-            } else {
-                let a = self.gfx.compositor.CreateColorKeyFrameAnimation()?;
-                a.InsertKeyFrame(1.0, ui_color(v))?;
-                a.SetDuration(span(Duration::from_millis(150)))?;
-                b.StartAnimation(h!("Color"), &a)?;
-            }
-        }
-        if was.is_none() {
-            fade(&e.cover, Some(0.0), 1.0, Duration::from_millis(100), Duration::ZERO)?;
-        }
-        Ok(())
     }
 
     pub fn live_in(&self, from: (f32, f32), time: Duration) -> Result<()> {

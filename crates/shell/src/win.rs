@@ -341,85 +341,188 @@ pub fn frame_time() -> std::time::Duration {
     std::time::Duration::from_secs_f64(s.clamp(0.002, 0.034))
 }
 
-pub struct Frost(pub isize, std::cell::Cell<[i32; 3]>);
+/// What Windows blurs under a panel. It knows only whole pixels, so a round corner of one window alone would have steps. The
+/// pixels that are only partly in the panel belong to further windows, which let as much through as the panel leaves free there:
+/// so they show at any moment what is behind them, as the rest does.
+pub struct Frost {
+    /// From the thinnest to the one that covers all of its pixels.
+    panes: [isize; STEPS],
+    /// Width, height and corners they are cut for.
+    cut: std::cell::Cell<[i32; 3]>,
+    /// How much of the colour of the panel lies over it, see `through`.
+    tint: std::cell::Cell<f32>,
+}
+/// In how many steps a corner fades out.
+const STEPS: usize = 3;
 
-// Test pixel centres against the same circular arc as the composition mask.
-// Each strip is reflected exactly, including odd window sizes.
-fn corner_cut(radius: i32, y: i32) -> i32 {
-    let r = radius as f64;
-    let dy = r - y as f64 - 0.5;
-    (r - ((r-0.5).powi(2) - dy*dy).max(0.).sqrt()).round() as i32
+/// To which of the windows each pixel of the top left corner belongs, line by line: 0 to none, `STEPS` to the one that covers.
+fn corner_steps(radius: i32) -> std::rc::Rc<Vec<u8>> {
+    thread_local!(static KNOWN: std::cell::RefCell<Vec<(i32, std::rc::Rc<Vec<u8>>)>> = const { std::cell::RefCell::new(vec![]) });
+    KNOWN.with_borrow_mut(|k| {
+        if let Some(i) = k.iter().position(|k| k.0 == radius) {
+            return k[i].1.clone();
+        }
+        const FINE: i32 = 8;
+        let far = |p: i32, i: i32| radius as f32 - p as f32 - (i as f32 + 0.5) / FINE as f32;
+        let step = |x: i32, y: i32| {
+            let hits = (0..FINE * FINE).filter(|n| far(x, n % FINE).hypot(far(y, n / FINE)) <= radius as f32).count();
+            (hits as f32 / (FINE * FINE) as f32 * STEPS as f32).round() as u8
+        };
+        let all = std::rc::Rc::new((0..radius * radius).map(|n| step(n % radius, n / radius)).collect::<Vec<_>>());
+        // A panel that grows out of an island has only a few.
+        if k.len() > 64 { k.clear(); }
+        k.push((radius, all.clone()));
+        all
+    })
+}
+/// The part of a window of this size that belongs to a step, in lines from top to bottom and pieces from left to right.
+fn pane_parts([w, h, r]: [i32; 3], step: usize) -> Vec<RECT> {
+    let steps = corner_steps(r);
+    let whole = step == STEPS;
+    let mut out = vec![];
+    let line = |y: i32, from: i32, out: &mut Vec<RECT>| {
+        let row = &steps[(from * r) as usize..((from + 1) * r) as usize];
+        if whole {
+            let x = row.iter().position(|s| *s as usize == STEPS).unwrap_or(r as usize) as i32;
+            out.push(RECT { left: x, top: y, right: w - x, bottom: y + 1 });
+            return;
+        }
+        // All pixels of a step in a line lie side by side.
+        let Some(a) = row.iter().position(|s| *s as usize == step) else { return };
+        let b = row.iter().rposition(|s| *s as usize == step).unwrap() + 1;
+        let (a, b) = (a as i32, b as i32);
+        out.push(RECT { left: a, top: y, right: b, bottom: y + 1 });
+        out.push(RECT { left: w - b, top: y, right: w - a, bottom: y + 1 });
+    };
+    (0..r).for_each(|y| line(y, y, &mut out));
+    if whole && h > 2 * r {
+        out.push(RECT { left: 0, top: r, right: w, bottom: h - r });
+    }
+    (0..r).rev().for_each(|y| line(h - 1 - y, y, &mut out));
+    out.retain(|p| p.right > p.left);
+    out
+}
+/// How dense the window under a pixel has to be of which `part` is in the panel, so that with the colour of the panel over it,
+/// `tint` of it at full strength, just as much of what is behind shows as beside the panel.
+fn through(part: f32, tint: f32) -> f32 {
+    (part * (1.0 - tint) / (1.0 - part * tint).max(0.01)).clamp(0.0, 1.0)
 }
 
-#[test]
-fn frost_arc_matches_pixel_centres() {
-    for r in [10, 17, 23, 25, 27, 38, 51] {
-        for y in 0..r {
-            for x in 0..r {
-                let d = ((r-x) as f64 - 0.5).hypot((r-y) as f64 - 0.5);
-                assert_eq!(x >= corner_cut(r, y), d <= r as f64 - 0.5);
+#[cfg(test)]
+mod frost_tests {
+    use super::*;
+    #[test]
+    fn every_pixel_of_a_corner_has_one_window() {
+        for r in [1, 10, 18, 23, 28, 51] {
+            let (w, h) = (2 * r + 7, 2 * r + 4);
+            let mut seen = vec![0u8; (w * h) as usize];
+            for step in 1..=STEPS {
+                let parts = pane_parts([w, h, r], step);
+                assert!(parts.windows(2).all(|p| (p[0].top, p[0].right) <= (p[1].top, p[1].left) || p[0].bottom <= p[1].top), "Windows wants them in order");
+                for p in parts {
+                    for y in p.top..p.bottom {
+                        for x in p.left..p.right {
+                            assert_eq!(std::mem::replace(&mut seen[(y * w + x) as usize], step as u8), 0, "{r}: {x} {y}");
+                        }
+                    }
+                }
+            }
+            let steps = corner_steps(r);
+            for y in 0..h {
+                for x in 0..w {
+                    let (a, b) = (x.min(w - 1 - x), y.min(h - 1 - y));
+                    let want = if a < r && b < r { steps[(b * r + a) as usize] } else { STEPS as u8 };
+                    assert_eq!(seen[(y * w + x) as usize], want, "{r}: {x} {y}");
+                }
             }
         }
+    }
+    #[test]
+    fn the_colour_over_a_pane_is_counted_in() {
+        for (part, tint) in [(0.5, 0.3), (0.2, 0.9), (0.8, 0.0)] {
+            let behind = (1.0 - part * tint) * (1.0 - through(part, tint));
+            assert!((behind - (1.0 - part)).abs() < 1e-5);
+        }
+        assert_eq!(through(1.0, 0.4), 1.0);
     }
 }
 impl Drop for Frost {
-    fn drop(&mut self) { destroy(self.0); }
+    fn drop(&mut self) {
+        self.panes.iter().filter(|p| **p != 0).for_each(|p| destroy(*p));
+    }
 }
 impl Frost {
-    pub fn new(show: isize, [x,y,w,h,r]: [i32;5]) -> Result<Self> {
+    pub fn new(show: isize, at: [i32; 5], tint: f32) -> Result<Self> {
+        let [x, y, w, h, _] = at;
+        let mut me = Self { panes: [0; STEPS], cut: Default::default(), tint: std::cell::Cell::new(-1.0) };
         unsafe {
             let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
-            let win = CreateWindowExW(style, FROST, w!(""), WS_POPUP, x,y,w,h,None,None,Some(GetModuleHandleW(None)?.into()),None)?;
-            let guard = Self(id(win), std::cell::Cell::new([0; 3]));
-            // The composited surface already paints the rim and shadow.
-            use windows::Win32::Graphics::Dwm::*;
-            let policy = DWMNCRP_DISABLED;
-            let _ = DwmSetWindowAttribute(win, DWMWA_NCRENDERING_POLICY, &policy as *const _ as _, 4);
-            let border = 0xfffffffeu32;
-            let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
-            SetLayeredWindowAttributes(win, COLORREF(0), 255, LWA_ALPHA)?;
-            guard.place(show, [x,y,w,h,r], false)?;
-            if !winrust_common::style::set_glass(win.0, 0x101010, Some(1)) {
-                return Err(Error::from_thread());
+            for pane in &mut me.panes {
+                let win = CreateWindowExW(style, FROST, w!(""), WS_POPUP, x,y,w,h,None,None,Some(GetModuleHandleW(None)?.into()),None)?;
+                *pane = id(win);
+                // The composited surface already paints the rim and shadow.
+                use windows::Win32::Graphics::Dwm::*;
+                let policy = DWMNCRP_DISABLED;
+                let _ = DwmSetWindowAttribute(win, DWMWA_NCRENDERING_POLICY, &policy as *const _ as _, 4);
+                let border = 0xfffffffeu32;
+                let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
             }
-            SetWindowPos(win, Some(hwnd(show)), x,y,w,h,SWP_SHOWWINDOW | SWP_NOACTIVATE)?;
-            Ok(guard)
-        }
-    }
-    pub fn lies(&self, [x,y,w,h,_]: [i32;5]) -> bool { place_of(self.0) == Some((x,y,w,h)) }
-    pub fn place(&self, show: isize, [x,y,w,h,r]: [i32;5], moving: bool) -> Result<()> {
-        unsafe {
-            let win = hwnd(self.0);
-            let r = r.min(w/2).min(h/2).max(0);
-            if self.1.get() != [w,h,r] {
-                let region = CreateRectRgn(0, r, w, h-r);
-                if region.is_invalid() { return Err(Error::from_thread()); }
-                let mut y = 0;
-                while y < r {
-                    let cut = corner_cut(r, y);
-                    let mut end = y + 1;
-                    while end < r && corner_cut(r, end) == cut { end += 1; }
-                    for (top, bottom) in [(y, end), (h-end, h-y)] {
-                        let part = CreateRectRgn(cut, top, w-cut, bottom);
-                        let ok = !part.is_invalid() && CombineRgn(Some(region), Some(region), Some(part), RGN_OR).0 != 0;
-                        let _ = DeleteObject(part.into());
-                        if !ok {
-                            let _ = DeleteObject(region.into());
-                            return Err(Error::from_thread());
-                        }
-                    }
-                    y = end;
-                }
-                if SetWindowRgn(win, Some(region), moving) == 0 {
-                    let _ = DeleteObject(region.into());
+            me.dense(tint)?;
+            me.place(show, at, false)?;
+            for pane in me.panes {
+                if !winrust_common::style::set_glass(hwnd(pane).0, 0x101010, Some(1)) {
                     return Err(Error::from_thread());
                 }
-                self.1.set([w,h,r]);
+                SetWindowPos(hwnd(pane), Some(hwnd(show)), x,y,w,h,SWP_SHOWWINDOW | SWP_NOACTIVATE)?;
             }
-            if moving { SetWindowPos(win, Some(hwnd(show)), x,y,w,h,SWP_NOACTIVATE)?; }
+        }
+        Ok(me)
+    }
+    /// `tint`: how much of the colour of the panel lies over it.
+    pub fn dense(&self, tint: f32) -> Result<()> {
+        if self.tint.replace(tint) != tint {
+            for (i, pane) in self.panes.iter().enumerate() {
+                let a = through((i + 1) as f32 / STEPS as f32, tint);
+                unsafe { SetLayeredWindowAttributes(hwnd(*pane), COLORREF(0), (a * 255.0).round() as u8, LWA_ALPHA)? };
+            }
+        }
+        Ok(())
+    }
+    pub fn lies(&self, [x,y,w,h,_]: [i32;5]) -> bool { self.panes.iter().all(|p| place_of(*p) == Some((x,y,w,h))) }
+    pub fn place(&self, show: isize, [x,y,w,h,r]: [i32;5], moving: bool) -> Result<()> {
+        unsafe {
+            let r = r.min(w/2).min(h/2).max(0);
+            if self.cut.get() != [w,h,r] {
+                for (i, pane) in self.panes.iter().enumerate() {
+                    let region = region_of(&pane_parts([w,h,r], i + 1));
+                    if region.is_invalid() { return Err(Error::from_thread()); }
+                    if SetWindowRgn(hwnd(*pane), Some(region), moving) == 0 {
+                        let _ = DeleteObject(region.into());
+                        return Err(Error::from_thread());
+                    }
+                }
+                self.cut.set([w,h,r]);
+            }
+            if moving {
+                // All in the same image of the screen.
+                let mut all = BeginDeferWindowPos(STEPS as i32)?;
+                for pane in self.panes {
+                    all = DeferWindowPos(all, hwnd(pane), Some(hwnd(show)), x,y,w,h,SWP_NOACTIVATE)?;
+                }
+                EndDeferWindowPos(all)?;
+            }
             Ok(())
         }
     }
+}
+/// `parts` in order, as `pane_parts` gives them.
+unsafe fn region_of(parts: &[RECT]) -> HRGN {
+    let head = RGNDATAHEADER { dwSize: size_of::<RGNDATAHEADER>() as u32, iType: RDH_RECTANGLES, nCount: parts.len() as u32, nRgnSize: size_of_val(parts) as u32,
+        rcBound: RECT { left: 0, top: 0, right: parts.iter().map(|p| p.right).max().unwrap_or(0), bottom: parts.last().map_or(0, |p| p.bottom) } };
+    let words = |p: *const u8, n: usize| unsafe { std::slice::from_raw_parts(p.cast::<u32>(), n / 4) }.to_vec();
+    let mut data = words(&head as *const _ as _, size_of::<RGNDATAHEADER>());
+    data.extend(words(parts.as_ptr() as _, size_of_val(parts)));
+    unsafe { ExtCreateRegion(None, (data.len() * 4) as u32, data.as_ptr() as _) }
 }
 
 pub fn register() -> Result<()> {
@@ -681,35 +784,6 @@ mod tests {
     }
 }
 
-
-/// The colours of single pixels of the screen.
-pub fn pixels<const N: usize>(at: [(i32, i32); N]) -> Option<[smooth_core::color::Color; N]> {
-    let mut info = BITMAPINFO::default();
-    info.bmiHeader = BITMAPINFOHEADER {
-        biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: N as i32, biHeight: -1,
-        biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default()
-    };
-    let mut bits = std::ptr::null_mut();
-    unsafe {
-        let screen = GetDC(None);
-        if screen.is_invalid() { return None; }
-        let dc = CreateCompatibleDC(Some(screen));
-        let made = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok().and_then(|bmp| {
-            let old = SelectObject(dc, bmp.into());
-            let ok = at.iter().enumerate().all(|(i, p)| BitBlt(dc, i as i32, 0, 1, 1, Some(screen), p.0, p.1, SRCCOPY).is_ok());
-            let v = (ok && !bits.is_null() && GdiFlush().as_bool()).then(|| {
-                let b = std::slice::from_raw_parts(bits.cast::<[u8; 4]>(), N);
-                std::array::from_fn(|i| smooth_core::color::rgb(u32::from_be_bytes([0, b[i][2], b[i][1], b[i][0]])))
-            });
-            SelectObject(dc, old);
-            let _ = DeleteObject(bmp.into());
-            v
-        });
-        let _ = DeleteDC(dc);
-        ReleaseDC(None, screen);
-        made
-    }
-}
 
 /// Downsample before reading any pixels back. Only the blurred frame leaves this function.
 pub fn panel_background(x: i32, y: i32, width: i32, height: i32) -> Option<smooth_platform::image::Pixels> {
