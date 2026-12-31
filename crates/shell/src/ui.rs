@@ -182,6 +182,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    /// The places of the pins in Start, while one of them is being moved too.
+    pub pin_cells: Vec<Rect>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -346,6 +348,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         let s = self.spot(r, placeholder, 14.0, Act::Field(f));
         s.role = Role::Field;
         s.glow = None;
+        if f == Field::FolderName {
+            // Its name stays in the middle, also while it is written.
+            let w = self.p.measure(self.st.draft(f), size, 400).max(self.p.measure(placeholder, size, 400) * self.st.draft(f).is_empty() as u8 as f32) + 8.0;
+            a = a.center(w.min(a.w), a.h);
+        }
         self.edit(a, f, placeholder, size);
     }
     /// The text of a field, its selection, inline IME composition and caret.

@@ -529,6 +529,7 @@ impl Overlay {
                     layout::above(st, cx.ctx, anchor, s, 10.0)
                 }
                 What::Find => layout::upper(cx.ctx, s),
+                What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Settings(_) => {
                     let mut r = layout::middle(cx.ctx, s);
                     if let Some((x,y)) = shown.settings_pos {
@@ -545,10 +546,24 @@ impl Overlay {
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
+        // Start stays where it is, and an open folder lies on it.
+        let mut sheet = floating(&panel, true);
+        let mut folder_icon = None;
+        if let Some(p) = panel.as_ref().filter(|p| p.what == What::Start) {
+            if let Some(f) = st.start_folder() {
+                let from = grown.and_then(|(i, _)| places.iter().find(|x| x.0 == i)).map_or_else(|| rect_of(p), |x| x.1);
+                sheet = Some(Panel { what: What::StartFolder(f.id), monitor: p.monitor, from });
+            }
+            // One that closes is no longer in the state, but still here.
+            let change = sheet.as_ref().map(|p| &p.what).xor(self.sheet.as_ref().map(|s| &s.what));
+            if let Some(What::StartFolder(id)) = change {
+                folder_icon = self.surface(grown.map_or(Slot::Pop, |(i, _)| Slot::Bar(i))).and_then(|s| s.folder_icon(*id, self.scale));
+            }
+        }
         let under = [&self.pop, &self.sheet].into_iter().flatten().map(|s| s.rect).collect::<Vec<_>>();
         // The line of the quick search stays, and the list grows down from it.
         let middle = (0.5, if panel.as_ref().is_some_and(|p| p.what == What::Find) { 0.0 } else { 0.5 });
-        let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, floating(&panel, true), middle), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
+        let slots = [(&mut self.pop, floating(&panel, false), edge), (&mut self.sheet, sheet, middle), (&mut self.menu, menu, (0.0, 0.0)), (&mut self.tip, tip, edge)];
         let mut opened = None;
         let lower: Vec<Rect> = self.bar.iter().map(|b| b.1.rect).chain(under).collect();
         for (slot, want, anchor) in slots {
@@ -576,12 +591,13 @@ impl Overlay {
                         }
                     }
                     let r = rect_of(&p);
-                    let over = matches!(p.what, What::Menu(_)) && lower.iter().any(|b| b.x < r.right() && r.x < b.right() && b.y < r.bottom() && r.y < b.bottom());
+                    let over = matches!(p.what, What::StartFolder(_)) || matches!(p.what, What::Menu(_)) && lower.iter().any(|b| b.x < r.right() && r.x < b.right() && b.y < r.bottom() && r.y < b.bottom());
                     let s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, over)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         w if in_the_middle(w) => (r.cx(), r.cy()),
+                        What::StartFolder(_) => folder_icon.map_or((r.cx(), r.cy()), |i| (i.rect.cx() / self.scale, i.rect.cy() / self.scale)),
                         _ => {
                             // The side towards the bar, right next to what it belongs to.
                             let foot = side.place(screen, Seat { at: side.seat(screen, p.from).middle(), len: 0.0, off: side.seat(screen, r).off, deep: 0.0 });
@@ -597,6 +613,7 @@ impl Overlay {
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
                     if self.style.limited_host { s.glass.live_in(from, time)?; }
+                    else if matches!(p.what, What::StartFolder(_)) { s.unfold(&cx, folder_icon, motion.popover())?; }
                     else { s.glass.pop_in(from, time)?; }
                     // The line of the quick search opens to both sides.
                     if let Some(spring) = motion.panel().filter(|_| p.what == What::Find) {
@@ -614,7 +631,11 @@ impl Overlay {
                     if s.what == What::Find && motion.retreat().is_some() {
                         s.glass.move_to(narrow(s.glass.target(), 0.7), motion.retreat())?;
                     }
-                    s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    if matches!(s.what, What::StartFolder(_)) {
+                        s.fold(motion, folder_icon)?;
+                    } else {
+                        s.glass.pop_out(motion.popover().mul_f32(0.8))?;
+                    }
                     self.leaving.push((s, None));
                 }
                 (None, None) => {}

@@ -129,6 +129,34 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
+        "start-folders" | "start-folder" | "start-rename" | "start-group" | "start-insert" => {
+            use smooth_core::start::{Drag, Tile, Zone};
+            let mut pins = st.start_pins();
+            let app = |i: usize| Tile::App(st.taskbar_pins[i].clone());
+            pins.group(&app(1), &app(0), "Work");
+            if name != "start-insert" && name != "start-group" {
+                pins.group(&app(2), &Tile::Folder(1), "Work");
+            }
+            st.cfg.bar.start_pins = Some(pins);
+            match name {
+                "start-folder" | "start-rename" => {
+                    st.start_folder = Some(1);
+                    if name == "start-rename" {
+                        st.field = Some(Field::FolderName);
+                        st.drafts.insert(Field::FolderName, TextBox::new("Work"));
+                    }
+                    return Some(vec![What::StartFolder(1)]);
+                }
+                "start-group" | "start-insert" => {
+                    let mut d = Drag::new(&st.start_pins(), None, &Tile::App(st.taskbar_pins[4].clone()))?;
+                    d.aim(Some(if name == "start-group" { Zone::Over(1) } else { Zone::Between(1) }), false);
+                    d.arm();
+                    st.pin_drag = Some(d);
+                }
+                _ => {}
+            }
+            What::Start
+        }
         "find" => {
             st.field = Some(Field::Search);
             What::Find
@@ -468,6 +496,14 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 }
                 if let Some(c) = o.caret {
                     p.fill(c, 0.8, st.pal.accent);
+                }
+                if let Some(d) = &st.pin_drag {
+                    for (i, t) in d.tiles.iter().enumerate().filter(|(i, _)| *i != d.from) {
+                        p.inner(o.pin_cells[d.position(i)], |p| {
+                            let ui = Ui::new(p, st, ctx);
+                            views::start::paint_tile(&ui, ui.p.area(), t, d.preview(i));
+                        });
+                    }
                 }
             });
             p.unclip();

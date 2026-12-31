@@ -87,7 +87,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         let deep = match grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill && !edge.upright() => bar::pill_height(st),
-            _ => bar::H,
+            _ => rest,
         };
         // A taller pill, with a notification, keeps to the edge of its neighbours.
         let rest = if p.kind == Island::Pill && deep > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::H } else { rest };
@@ -155,6 +155,10 @@ mod tests {
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+    }
+    fn toast() -> crate::state::Toast {
+        let note = smooth_platform::notify::Note { id: 1, app: "Mail".into(), aumid: String::new(), title: "Dinner on Friday".into(), body: "Are you coming?".into(), at: 0, face: None, click: None };
+        crate::state::Toast { note, until: std::time::Instant::now() + std::time::Duration::from_secs(60), to: crate::state::To::Sender }
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
@@ -282,13 +286,14 @@ mod tests {
                     }
                     for (i, r) in &rest {
                         let s = edge.seat((w, h), *r);
+                        assert_eq!((r.w, r.h), bar::size(&st, &sh, ctx, *i), "{i:?} has the room it was drawn for");
                         assert!(s.at >= 0.0 && s.end() <= h && s.off >= 8.0 && s.far() <= bar_depth(&st), "{i:?} {r:?} on {w}x{h}");
                     }
                     // Panels never move it, and what the pill says for a moment neither.
                     assert_eq!(islands(&st, &sh, &mut ctx, Some((Island::Pill, (640.0, 700.0)))), rest);
-                    st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+                    st.toast = Some(toast());
                     let lying = islands(&st, &sh, &mut ctx, None);
-                    st.volume_until = None;
+                    st.toast = None;
                     for ((i, a), (_, b)) in lying.iter().zip(&rest) {
                         assert!(if *i == Island::Pill { a.w > 200.0 && a.cy() == b.cy() && a.x >= 0.0 && a.right() <= w } else { a == b }, "{i:?} {a:?} {b:?}");
                     }

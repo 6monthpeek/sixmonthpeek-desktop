@@ -3,6 +3,7 @@ use crate::search;
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::painter::Shared;
+use smooth_core::start::{Pin, Tile};
 use smooth_core::i18n::tr;
 use smooth_core::rect;
 use smooth_core::removal::{self, Remove};
@@ -66,29 +67,25 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
-        Menu::StartFolder(name) => vec![
-            i(g::FOLDER, tr("Open"), Act::ViewFolder(Some(name.clone()))),
-            None,
-            bad(g::DELETE, tr("Delete"), Act::RemoveFolder(name.clone())),
-        ],
+        Menu::StartFolder(id) => {
+            vec![i(g::FOLDER, tr("Open folder"), Act::StartTile(Tile::Folder(*id))), i(g::EDIT, tr("Rename"), Act::EditFolder(*id)), i(g::APPS, tr("Ungroup"), Act::Ungroup(*id))]
+        }
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
             let mut v = vec![i(g::WINDOW, tr("Open"), Act::Launch(id.clone()))];
             v.extend(run.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             v.push(None);
-            v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
-            let pinned = crate::views::start::pinned(st);
-            if pinned.contains(id) {
-                v.push(i(g::FOLDER, &format!("+  {}…", tr("Folder")), Act::GroupPin(id.clone(), None)));
-                let current = st.cfg.bar.start_folders.get(id);
-                if current.is_some() {
-                    v.push(i(g::PIN, tr("Pinned"), Act::GroupPin(id.clone(), Some(String::new()))));
-                }
-                let names = pinned.iter().filter_map(|k| st.cfg.bar.start_folders.get(k)).collect::<std::collections::BTreeSet<_>>();
-                for name in names.into_iter().filter(|n| Some(*n) != current).take(6) {
-                    v.push(i(g::FOLDER, name, Act::GroupPin(id.clone(), Some(name.clone()))));
+            let start = st.start_pins();
+            if let Some(f) = st.start_folder().filter(|f| f.apps.contains(id)) {
+                v.push(i(g::BACK, tr("Move out of folder"), Act::MoveOut(f.id, id.clone())));
+            } else if start.0.iter().any(|p| matches!(p, Pin::App(a) if a == id)) {
+                // What dragging does, for the keyboard.
+                v.extend(start.folders().take(4).map(|f| i(g::FOLDER, &tr("Move to {}").replacen("{}", &f.name, 1), Act::Group(id.clone(), Tile::Folder(f.id)))));
+                if let Some(next) = start.neighbour(id) {
+                    v.push(i(g::ADD, &tr("New folder with {}").replacen("{}", &st.app_name(next), 1), Act::Group(id.clone(), Tile::App(next.into()))));
                 }
             }
+            v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));

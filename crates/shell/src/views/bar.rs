@@ -61,6 +61,19 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn wide(&self, s: &str, size: f32, weight: u16) -> f32 {
         self.sh.measure(s, size, weight, None).0
     }
+    /// How wide a line on an upright bar may be.
+    fn room(&self) -> f32 {
+        self.h - 12.0
+    }
+    /// A number with its unit: on an upright bar each has a line.
+    fn number(&mut self, s: &str, size: f32, weight: u16, col: Color) {
+        let (n, unit) = s.rsplit_once(' ').unwrap_or((s, ""));
+        self.text(n, size, weight, col);
+        if !unit.is_empty() {
+            let dim = self.c.dim;
+            self.text(unit, 10.0, 400, dim);
+        }
+    }
     /// Between a sign and its number. They are closer below each other.
     fn step(&mut self, w: f32) {
         self.x += if self.down { 2.0 } else { w };
@@ -82,8 +95,8 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
         let w = self.wide(s, size, weight).max(self.wide(like, size, weight));
         if self.down {
-            // Smaller, if it has to be, but in a line of the same height.
-            let size = (size * ((self.h - 7.0) / w.max(1.0)).min(1.0) * 4.0).floor().max(32.0) / 4.0;
+            // Smaller, if it has to be: clear of the edges, and of the round ends.
+            let size = (size * (self.room() / w.max(1.0)).min(1.0) * 4.0).floor().max(28.0) / 4.0;
             return self.add((size.max(11.0) * 1.2).ceil(), |ui, r| ui.center(s, r, size, weight, col));
         }
         let w = w.ceil() + 1.0;
@@ -145,7 +158,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 /// How much of an upright bar the pill keeps, also while it lies there and says something else.
 pub fn pill_slot(st: &State, sh: &Shared) -> f32 {
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H, down: true };
-    brief(&mut f, st, st.pill_rest());
+    brief(&mut f, st, if st.pill_lies() { st.pill_rest() } else { st.pill() });
     f.x.ceil()
 }
 pub fn pill_height(st: &State) -> f32 {
@@ -417,7 +430,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill if f.down => return brief(f, st, st.pill_rest()),
+        Island::Pill if f.down => return brief(f, st, st.pill()),
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
@@ -472,7 +485,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let detail = if custom { time.clone() } else { smooth_core::i18n::long_date(day) + ", " + &time };
             chunk(f, tr("Home"), detail, Act::Toggle(What::Home), &mut |f| {
                 if f.down {
-                    return lines(f, &st.bar_clock(""), &format!("{} {}", weekday_short(day.weekday()), day.d));
+                    return lines(f, &st.bar_clock(""), &[weekday_short(day.weekday()), &day.d.to_string()]);
                 }
                 if !custom {
                     f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), TEXT, 400, c.dim);
@@ -604,7 +617,11 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
         Island::Disk => {
             let d = s.disks.first().cloned().unwrap_or_default();
             match st.cfg.bar.disk {
-                DiskShows::Free => short(f, if d.total > 0 { 1.0 - part(d.free, d.total) } else { 0.0 }, g::DISK, &bytes(d.free), ""),
+                DiskShows::Free => {
+                    gauge(f, if d.total > 0 { 1.0 - part(d.free, d.total) } else { 0.0 }, g::DISK);
+                    f.step(0.0);
+                    f.number(&bytes(d.free), 13.0, 600, c.text);
+                }
                 DiskShows::Activity => short(f, d.busy, g::DISK, &percent(d.busy), "88%"),
             }
         }
@@ -613,12 +630,13 @@ fn meter_down(f: &mut Flow, st: &State, i: Island, day: Date) {
             for (way, v) in [('↑', s.up), ('↓', s.down)] {
                 let says = speed(v);
                 let (n, unit) = says.rsplit_once(' ').unwrap_or((&says, ""));
-                let w = f.wide(n, 12.0, 600).ceil() + 1.0;
+                let size = (12.0 * ((f.room() - 8.0) / f.wide(n, 12.0, 600)).min(1.0) * 4.0).floor() / 4.0;
+                let w = f.wide(n, size, 600).ceil() + 1.0;
                 f.gap(if way == '↓' { 4.0 } else { 1.0 });
                 f.add(14.0, |ui, r| {
                     let mut l = r.center(w + 9.0, r.h);
                     ui.text(&way.to_string(), l.cut_left(9.0), 11.0, 600, c.accent);
-                    ui.text(n, l, 12.0, 600, c.text);
+                    ui.text(n, l, size, 600, c.text);
                 });
                 f.text(unit, 10.0, 400, c.dim);
             }
@@ -774,6 +792,10 @@ pub fn music_color(st: &State) -> Color {
 /// Where the picture of a screenshot sits in the pill.
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
+    if st.cfg.bar.edge.upright() {
+        let h = (SHOT_H * p.h as f32 / p.w.max(1) as f32).clamp(SHOT_H * 0.6, SHOT_H).round();
+        return Some(rect((PILL_H - SHOT_H) / 2.0, SHOT_GAP + 2.0, SHOT_H, h));
+    }
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
@@ -1020,12 +1042,55 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.text(if min > 0 { tr("min") } else { "" }, 10.5, 400, c.dim);
             f.gap(8.0);
         }
-        // The rest lies down to say it.
+        Pill::Code => {
+            let Some(k) = &st.code else { return };
+            f.gap(12.0);
+            f.icon(g::KEY, 13.0, c.dim);
+            f.gap(4.0);
+            for part in spaced(&k.digits).split([' ', '-']) {
+                f.text(part, 15.0, 600, c.text);
+            }
+            f.gap(6.0);
+            f.icon(if k.copied { g::CHECK } else { g::COPY }, 13.0, if k.copied { c.good } else { c.dim });
+            f.gap(12.0);
+        }
+        Pill::Volume => {
+            let bright = st.brightness_hint;
+            let v = bright.unwrap_or(if st.sound.muted { 0.0 } else { st.sound.volume });
+            let full = if bright.is_some() { st.brightness_shown } else { v };
+            f.gap(9.0);
+            f.add(30.0, |ui, r| {
+                ui.p.ring(r.cx(), r.cy(), 13.5, 2.8, full, c.accent, c.track);
+                ui.p.icon_mid(if bright.is_some() { g::SUN } else { volume_glyph(st) }, r, 13.0, c.text);
+            });
+            f.gap(2.0);
+            f.sized(&percent(v), "100%", 12.5, 600, c.text);
+            f.gap(9.0);
+        }
+        Pill::Shot => {
+            let Some((shot, item, place)) = st.shot.and_then(|s| Some((s, st.stash.get(s.id)?, shot_place(st)?))) else { return };
+            f.gap(place.y);
+            f.add(place.h, |ui, r| {
+                let r = r.center(place.w, place.h);
+                match item.face().and_then(|p| st.icon(&format!("{}{p}", crate::icons::BIG))) {
+                    Some(b) if !shot.away => {
+                        ui.p.image(&b, r, SHOT_ROUND, 1.0);
+                        ui.p.stroke(r, SHOT_ROUND, 1.0, c.line);
+                    }
+                    // Its place, until it is there.
+                    _ => ui.p.fill(r, SHOT_ROUND, c.track),
+                }
+            });
+            f.gap(5.0);
+            f.icon(g::CAMERA, 13.0, c.dim);
+            f.gap(11.0);
+        }
+        // A notification lies down to be read, and otherwise there is nothing to tell.
         _ => f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
     }
 }
-/// The clock of an upright bar: a line for the hours, the minutes and whatever else belongs to the time, and one for the date.
-fn lines(f: &mut Flow, time: &str, date: &str) {
+/// The clock of an upright bar: a line for the hours, the minutes and whatever else belongs to the time, and those of the date.
+fn lines(f: &mut Flow, time: &str, date: &[&str]) {
     let c = f.c;
     for (i, n) in time.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).enumerate() {
         // The seconds are not as important.
@@ -1036,7 +1101,7 @@ fn lines(f: &mut Flow, time: &str, date: &str) {
         }
     }
     let half: String = time.chars().filter(|c| c.is_alphabetic() || *c == '.').collect();
-    for part in [half.as_str(), date].into_iter().filter(|p| !p.is_empty()) {
+    for part in std::iter::once(half.as_str()).chain(date.iter().copied()).filter(|p| !p.is_empty()) {
         f.text(part, 11.0, 400, c.dim);
     }
 }

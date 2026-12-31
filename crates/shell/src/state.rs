@@ -1,5 +1,6 @@
 //! Everything the interface can show, and everything it can ask for.
 use smooth_compose::Bitmap;
+use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, AppsOn, Config, Island};
@@ -24,6 +25,8 @@ pub enum What {
     Island(Island),
     Home,
     Start,
+    /// One of its folders, open above it.
+    StartFolder(u32),
     /// The quick search in the upper part of the screen.
     Find,
     Code,
@@ -60,7 +63,7 @@ pub enum Quick {
 pub enum Menu {
     App(String),
     StartApp(String),
-    StartFolder(String),
+    StartFolder(u32),
     /// Asks first: many uninstallers do not.
     Uninstall(String),
     File(String),
@@ -102,7 +105,7 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
-    Folder,
+    FolderName,
     Search,
     Todo,
     Agenda,
@@ -160,9 +163,12 @@ pub enum Act {
     Pin(String),
     Unpin(String),
     StartPin(String, bool),
-    GroupPin(String, Option<String>),
-    ViewFolder(Option<String>),
-    RemoveFolder(String),
+    StartTile(Tile),
+    EditFolder(u32),
+    Ungroup(u32),
+    /// Put an app into a folder, or into a new one together with another.
+    Group(String, Tile),
+    MoveOut(u32, String),
     Uninstall(String),
     HideApp(String),
     ChooseIcon(String),
@@ -340,9 +346,9 @@ pub enum Pill {
     Idle,
 }
 impl Pill {
-    /// Whether it is there only for a moment.
-    fn passes(&self) -> bool {
-        matches!(self, Pill::Volume | Pill::Toast | Pill::Shot | Pill::Code)
+    /// Whether it has sentences to tell. Everything else fits on an upright bar, one thing below the other.
+    fn has_words(&self) -> bool {
+        matches!(self, Pill::Toast)
     }
 }
 
@@ -428,8 +434,10 @@ pub struct State {
     pub tab: Tab,
     pub day: Date,
     pub month: bool,
-    pub folder_edit: Option<String>,
-    pub folder_view: Option<String>,
+    /// The folder that is open over Start.
+    pub start_folder: Option<u32>,
+    /// A pin of Start on the pointer.
+    pub pin_drag: Option<smooth_core::start::Drag>,
     pub drafts: BTreeMap<Field, TextBox>,
     pub field: Option<Field>,
     pub results: Vec<Hit>,
@@ -554,8 +562,8 @@ impl State {
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,
-            folder_edit: None,
-            folder_view: None,
+            start_folder: None,
+            pin_drag: None,
             drafts: Default::default(),
             field: None,
             results: vec![],
@@ -636,6 +644,17 @@ impl State {
     pub fn pins(&self) -> &[String] {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
+    /// What is pinned in Start: the user's choice, or else the pins of the taskbar.
+    pub fn start_pins(&self) -> StartPins {
+        self.cfg.bar.start_pins.clone().unwrap_or_else(|| {
+            let mut pins = StartPins::from_bar(self.pins());
+            pins.adopt(&self.cfg.bar.start_folders);
+            pins
+        })
+    }
+    pub fn start_folder(&self) -> Option<Folder> {
+        self.start_pins().folder(self.start_folder?).cloned()
+    }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
@@ -658,10 +677,9 @@ impl State {
             own
         }
     }
-    /// Whether the pill of an upright bar lies down over the windows, to say all of what is there only for a moment. What
-    /// goes on for longer is a sign and a number.
+    /// Whether the pill of an upright bar lies down over the windows, for something that has to be read.
     pub fn pill_lies(&self) -> bool {
-        self.cfg.bar.edge.upright() && self.pill().passes()
+        self.cfg.bar.edge.upright() && self.pill().has_words()
     }
     pub fn pill(&self) -> Pill {
         self.pill_of(true)

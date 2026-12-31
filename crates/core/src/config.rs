@@ -227,8 +227,10 @@ pub struct Bar {
     /// How it was said until 1.0.5, before Start went along with the pill.
     #[serde(skip_serializing)]
     start_on_left: Option<bool>,
+    /// Where folders were kept before `start_pins` had them: the name of the folder of an app.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub start_folders: BTreeMap<String, String>,
-    pub start_pins: Option<Vec<String>>,
+    pub start_pins: Option<crate::start::StartPins>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
@@ -505,6 +507,10 @@ impl Config {
             self.bar.start_far = !self.bar.pill_left();
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        if let Some(pins) = &mut self.bar.start_pins {
+            pins.adopt(&std::mem::take(&mut self.bar.start_folders));
+            pins.repair();
+        }
         self.look.corners = if self.look.corners.is_finite() { self.look.corners.clamp(0.0, 100.0).round() } else { 100.0 };
         self.bar.work_area_gap = self.bar.work_area_gap.min(Bar::GAP_MAX);
         self.bar.edge_gap = self.bar.edge_gap.min(Bar::GAP_MAX);
