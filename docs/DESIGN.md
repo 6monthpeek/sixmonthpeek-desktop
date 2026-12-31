@@ -1,4 +1,6 @@
-# How Smooth Desktop works
+# How Sixmonthpeek Desktop works
+
+Most of this was written for [Smooth Desktop](https://github.com/laroping/smooth-desktop), from which this program comes, and holds here as well. Where it says Smooth, it means the program.
 
 This is the map: what the parts are, which rules hold them together, and the reasons that cannot be read from the code.
 
@@ -222,23 +224,32 @@ Packages are removed by Windows directly, games by Steam, and the rest by their 
 names what the entry says: “Git”, not the “Git Bash” that was clicked. As uninstallers copy themselves elsewhere and end at once, the end of the
 process means nothing. An app counts as gone when its entry is, and only then do its pins go.
 
+## Beside Smooth Desktop
+
+Both programs write the same kind of entries into the registry and look for their windows by class. So everything that names one of them is in
+`core/identity.rs`: files, tasks, the folder in Program Files, the names the file manager and the task manager go by. An entry that starts a program of Smooth
+Desktop is somebody else's, like that of any other program: it is neither replaced nor removed.
+
+`shell/origin.rs` runs before anything is taken from Windows. If Smooth Desktop is there it asks, ends it the way `--quit` does, and then waits for its guard as well.
+That guard brings the taskbar back for as long as it finds it hidden, and cannot know that somebody else hides it now.
+
 ## Updating
 
-`shell/update.rs` does it, `core/release.rs` reads what GitHub says. Smooth Desktop looks a minute after it starts and every six hours, unless *Auto-update* is off.
+`shell/update.rs` does it, `core/release.rs` reads what GitHub says. The program looks a minute after it starts and every six hours, unless *Auto-update* is off.
 
-A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `smooth-desktop.exe` in this repository with a
+A release counts if it is neither a draft nor a preview, its number is higher, and it has a file `sixmonthpeek-desktop.exe` in this repository with a
 SHA-256 sum. The sum is the one GitHub works out for every uploaded file, and nothing is run before it matches. It guards against a broken download, not
 against somebody who can publish releases here; that would take a signature.
 
 A running program cannot be overwritten, but it can be renamed. So:
 
-1. The download goes next to the program as `smooth-desktop.new.exe`, and has to answer `--version` with `Smooth Desktop x.y.z`, the version it was announced as.
+1. The download goes next to the program as `sixmonthpeek-desktop.new.exe`, and has to answer `--version` with `Sixmonthpeek Desktop x.y.z`, the version it was announced as.
    A file for another processor, or one that a virus scanner took away, fails here, while nothing has changed yet.
 2. It waits there until nobody has touched the computer for two minutes, and nothing covers a screen, no panel is open and no timer runs. The bar is gone for a moment
    while the versions change places, and nobody should have to see that.
-3. The program is renamed to `smooth-desktop.old.exe`, the new one to `smooth-desktop.exe`. Open windows of the explorer go on in the old version; if one of them still
+3. The program is renamed to `sixmonthpeek-desktop.old.exe`, the new one to `sixmonthpeek-desktop.exe`. Open windows of the explorer go on in the old version; if one of them still
    keeps the file from the time before, that one steps aside as `old2`, `old3`…
-4. `smooth-desktop.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
+4. `sixmonthpeek-desktop.old.exe --handover` waits for the running copy to end, starts the new one and watches it for 20 seconds. If it ends badly or has no
    windows by then, the names are changed back and the old version starts. The version that failed is remembered and not tried again.
 5. The new copy deletes the old files once that is over.
 
@@ -246,7 +257,7 @@ So two things have to stay as they are, because older versions rely on them: the
 
 ## Files
 
-In `%LOCALAPPDATA%\Smooth Desktop` (or the folder in `SMOOTH_HOME`):
+In `%LOCALAPPDATA%\Sixmonthpeek Desktop` (or the folder in `SMOOTH_HOME`):
 
 | | |
 |---|---|

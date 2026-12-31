@@ -1,5 +1,13 @@
 # Changes
 
+## Not released yet
+
+- A name and a place of its own: settings in `%LOCALAPPDATA%\Sixmonthpeek Desktop`, and its own windows, tasks and entries in the registry. Smooth Desktop on the same computer is left alone, and new versions of it are never installed over this program.
+- The settings of Smooth Desktop are copied at the first start. The original stays where it is.
+- If Smooth Desktop is running, this program asks before it takes the taskbar and the keys, and waits until they have been given back.
+
+What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to the version this one started from. It was not released there yet.
+
 ## 1.0.9
 
 - Windows go to their own button on the bar and come back out of it, wherever the bar stands: at the top, the left and the right as well. It works for the animation of Windows and for the genie effect (#52).
