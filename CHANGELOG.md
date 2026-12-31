@@ -14,11 +14,12 @@
 - A panel that opens out of an island no longer shows the outline of the island at its foot, also while it opens and closes.
 - Everything written on the bar has one size and stands exactly in the middle, and so do the icons, the weather and login codes.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
-- Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.
+- Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\` too.
 - The arrow stays an arrow over the buttons of the screenshot tool.
 - Start closes when a folder opens right after the Windows key alone, for those whose keyboard keeps the E of Win+E to itself (#26).
 - Libraries of Windows are only ever loaded from Windows. Files such as `version.dll` that tools for games leave next to a program no longer get into this one (#20).
-- The program no longer needs the Visual C++ runtime.
+- "Start with Windows" can be switched off again after Permanent mode, or after the program once ran as administrator: Windows asks for permission instead of "Access denied" (#46).
+- The program no longer needs the Visual C++ runtime. There is one for Windows on ARM too.
 
 ## 1.0.6
 

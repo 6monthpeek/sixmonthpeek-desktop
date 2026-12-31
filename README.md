@@ -5,11 +5,11 @@ This is an independent project, not affiliated with Smooth or WinRust.
 <p align="center">A calm, fast desktop for Windows 11: a floating glass bar, Start, quick search, a file explorer and a task manager.<br>One file. Everything is undone the moment you quit.</p>
 <p align="center">
   <a href="https://github.com/laroping/smooth-desktop/releases/latest"><img src="https://img.shields.io/github/v/release/laroping/smooth-desktop?label=download&color=8f7cf0" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/Windows%2011-x64-5aa8ff" alt="Windows 11, x64">
+  <img src="https://img.shields.io/badge/Windows%2011-x64%20%7C%20ARM64-5aa8ff" alt="Windows 11, x64 and ARM64">
   <img src="https://img.shields.io/badge/written%20in-Rust-f07a5a" alt="Written in Rust">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-35d6b4" alt="GPL 3.0"></a>
 </p>
-<p align="center"><a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop.exe"><b>Download</b></a> · <a href="#what-is-better-here">What is better</a> · <a href="#what-it-costs">What it costs</a> · <a href="#quit-and-it-is-gone">Quit, and it is gone</a> · <a href="CHANGELOG.md">Changes</a></p>
+<p align="center"><a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop.exe"><b>Download</b></a> (<a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop-arm64.exe">ARM64</a>) · <a href="#what-is-better-here">What is better</a> · <a href="#what-it-costs">What it costs</a> · <a href="#quit-and-it-is-gone">Quit, and it is gone</a> · <a href="CHANGELOG.md">Changes</a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.webp)
 
@@ -231,7 +231,7 @@ computer and nothing else. It can be switched off, and leaves out what password 
 - While a program that runs as administrator is in front, Windows keeps its keys from normal programs. `smooth-desktop --keys-install` sets up a small helper with
   administrator rights that passes them on; `--keys-remove` takes it away. It is not updated by itself.
 - Archives other than ZIP open in the program you have for them.
-- Not tried: touch screens, ARM64.
+- Not tried: touch screens. The ARM64 file is built and started on Windows on ARM, but has not been used there for long.
 
 ## Building it
 
