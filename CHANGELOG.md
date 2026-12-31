@@ -10,6 +10,9 @@
 - Your own keys for quick search, settings, what you copied and a screenshot (Settings, Shortcuts) (#51).
 - Type pause, play, next or previous into quick search to control the music; with several players there is a line for each (#53).
 - Drag the icons of the tray into the order you like, on the bar and in the list of quick settings (#55).
+- Drop a program, a shortcut or a Steam game from the desktop or a folder on the bar to pin it there, right where you let go. Dropped on the Start button or in Start, which opens when you wait on its button, it is pinned in Start (#56).
+- "Start opens" (Settings, Bar): from the pill, as before, or from its own button (#57).
+- A picture or a video that is opened in the explorer lets its program go on to the files beside it, in the order they are sorted (#58).
 - "Highlight icons while pointing" (Settings, Bar) lights up the app under the pointer. Off until you choose it.
 - Each screen can have islands of its own (Settings, Bar). Off until you choose it (#18).
 - The windows of an app show when you point at it on the bar, and pointing at one of them shows the whole window above all others until you leave it. Both can be switched off (Settings, Bar) (#31).
@@ -22,7 +25,8 @@
 - Lighter at rest and at the start: the bar wakes up a third as often while nothing happens, and an open processor or memory panel needs about a third of what it did.
 - A program that was updated shows its new icon at once. The old one could stay for a week.
 - A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
-- Live glass shows a window at once when it is dragged behind the bar, and not up to two seconds later.
+- In Permanent mode the islands show live what is behind them. Before, all of them turned to a paler picture of the wallpaper as soon as a window was behind one. Now each looks for itself, at once and not up to two seconds later.
+- A panel that grows out of an island, or goes back into it, has a clean edge all the way.
 - The light under the pointer stays inside its button in the settings, also while you hold it.
 - A panel keeps its blur until it has closed. Before, it could turn bright for a moment over something white, mostly the quick search.
 - No slightly darker box around an open panel any more.

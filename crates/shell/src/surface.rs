@@ -963,6 +963,8 @@ pub struct Surface {
     key: views::Key,
     /// The list under the chrome changed since anyone asked: places have new numbers.
     pub swapped: bool,
+    /// An island on its way to a panel, or back.
+    pub turning: bool,
     /// The numbers it shows, to tell whether there is anything to paint.
     figures: Option<(String, i32)>,
     pub glass: Glass,
@@ -988,7 +990,7 @@ impl Surface {
             glass.panel_shadow(false);
         }
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, turning: false, figures: None, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
         s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)

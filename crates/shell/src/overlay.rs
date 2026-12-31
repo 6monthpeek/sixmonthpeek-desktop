@@ -174,6 +174,8 @@ pub struct Overlay {
     pub(crate) frost_moving: bool,
     /// Of which glass, where, and the window with the blur beneath it.
     frost: Vec<(usize, [i32;5], Option<win::Frost>)>,
+    /// Those nothing needs any more, and until when they stay, see `spend`.
+    spent: Vec<(Instant, win::Frost)>,
     frame_layer: Option<Layer>,
     panel_frame: Option<Rc<Bitmap>>,
     lens: Lens,
@@ -258,6 +260,7 @@ impl Overlay {
             frost_moving: false,
             frost: Vec::new(),
             frame_layer: None,
+            spent: vec![],
             panel_frame: None,
             lens: Lens::new(gfx)?,
             thumbs: Thumbs::new(show),
@@ -513,6 +516,7 @@ impl Overlay {
                     };
                     s.glass.calm(on, time, delay)?;
                     s.glass.wake(!matches!(what, What::Island(_)))?;
+                    s.turning |= opens || closes;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
                         // Panels lie above the other islands.
@@ -1139,12 +1143,20 @@ impl Overlay {
     }
     fn clear_frost(&mut self) {
         if self.frost.is_empty() { return; }
-        self.frost.clear();
+        self.spend(Instant::now(), &[]);
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
             s.glass.native_underlay(false);
         }
     }
 
+    /// Do without all but these. A window is gone at once, but what the glass shows in its place comes with one of the next
+    /// images: without some time between them, what is behind it would be seen as it is for a moment, as a flash.
+    fn spend(&mut self, now: Instant, but: &[usize]) {
+        let until = now + win::frame_time() * 3;
+        for (_, _, f) in self.frost.extract_if(.., |f| !but.contains(&f.0)) {
+            self.spent.extend(f.map(|f| (until, f)));
+        }
+    }
     // One region per settled panel. Drop obsolete regions before the next compositor frame.
     fn sync_frost(&mut self, now: Instant, tint: f32) -> Option<Instant> {
         if !self.style.limited_host || self.side == Side::Gone {
@@ -1161,11 +1173,22 @@ impl Overlay {
         // Those that leave keep theirs until they are gone, and it fades with them: without it the glass would for a moment
         // show little else than what is behind it, which over something white is a flash.
         let leaving = self.leaving.iter().filter(|l| l.1.is_none() && l.0.glass.leaving()).map(|l| &l.0);
+        for (_, s) in &mut self.bar {
+            s.turning &= !s.glass.left(then).is_zero();
+        }
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()).chain(leaving) {
             let island = matches!(s.what, What::Island(_));
             s.glass.panel_shadow(island && self.shaded);
             let key = s.glass.root.as_raw() as usize;
             let out = s.glass.leaving();
+            // Windows moves its windows, and so the blur, some moments before or after the glass, which at this speed is seen
+            // as a stripe along the edge. So the glass shows a picture of what is behind it until it stands.
+            if s.turning {
+                s.glass.native_underlay(false);
+                next = Some(now + Duration::from_millis(8));
+                continue;
+            }
+            let of_bar = self.bar.iter().any(|b| std::ptr::eq(&b.1, s));
             let mut back = false;
             if island && !out {
                 let here = self.side == Side::Here && !self.alone;
@@ -1211,11 +1234,11 @@ impl Overlay {
             match frost {
                 _ if out => {}
                 Some(_) if back => {}
-                Some(_) if island => s.glass.uncover(FADE),
+                Some(_) if of_bar => s.glass.uncover(FADE),
                 f => s.glass.native_underlay(f.is_some()),
             }
         }
-        self.frost.retain(|f| seen.contains(&f.0));
+        self.spend(now, &seen);
         next
     }
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
@@ -1243,6 +1266,8 @@ impl Overlay {
         });
         let frost_tick = self.sync_frost(now, self.tint);
         self.frost_moving = frost_tick.is_some();
+        self.spent.retain(|s| now < s.0);
+        soon(self.spent.iter().map(|s| s.0).min());
         soon(frost_tick);
         soon(self.thumbs.tick(now));
         let panels = &self.panels;
@@ -1280,6 +1305,7 @@ impl Overlay {
 impl Drop for Overlay {
     fn drop(&mut self) {
         self.clear_frost();
+        self.spent.clear();
         self.thumbs.clear();
         self.strip = None;
         crate::uia::forget(self.input);
