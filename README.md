@@ -92,7 +92,7 @@ dropped there, to-dos, notifications and a calendar. “Dentist at 3 pm tomorrow
 
 **Quick search** opens with <kbd>Alt</kbd>+<kbd>Space</kbd> in any program: one line, the best answer on top, and the rest sorted into apps, commands, files and the web.
 
-**The explorer** opens with <kbd>Win</kbd>+<kbd>E</kbd> and wherever a folder is opened. It has tabs, a tidy side pane, thumbnails, folder sizes, search, renaming of many
+**The explorer** opens with <kbd>Win</kbd>+<kbd>E</kbd> and wherever a folder is opened. It has tabs, two folders side by side, a tidy side pane, thumbnails, folder sizes, search, renaming of many
 files at once, and undo. <kbd>Space</kbd> shows a look into the selected file, until the next tap or for as long as you hold it: pictures, Photoshop files, and music and videos that play. ZIP archives open
 like folders and are packed and unpacked without another program. The same menu, and pasting, work on the desktop.
 

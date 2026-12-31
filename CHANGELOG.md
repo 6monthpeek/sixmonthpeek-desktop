@@ -1,5 +1,16 @@
 # Changes
 
+## 1.0.10
+
+- Two folders side by side in one window of the explorer: drag a tab onto the left or the right half of the folder and let go. Each side has tabs, an address and a view of its own, the line between them can be moved, and tabs and files go from one side to the other. Close the last tab of a side and the other one has the window to itself again (#59).
+- Windows of the explorer open with the animation of Windows. They used to be there at once (#59).
+- Drag an app from Start or from what quick search found to the desktop or into a folder: that makes a shortcut to it, right where you let go. The app stays in Start (#62).
+- The keyboard layout beside the clock, such as ENG or POL. It follows the window you type in, and a click switches to the next one (Settings, Bar). Off until you choose it (#61).
+- Files can be found with Everything, if that program runs: it knows every disk (Settings, Search). Off until you choose it (#54).
+- Win+Space switches the keyboard layout in Permanent mode too.
+- Text in panels is sharp and stands still from the moment it appears. It used to be a little blurred, and to tremble, until the panel had stopped growing.
+- With the genie effect, programs that move or enlarge their window right after it opens are no longer seen before they fly out of the bar.
+
 ## 1.0.9
 
 - Typing in a Smooth Explorer folder can filter it again, as before 1.0.6: Settings > General > "Typing in a folder". It jumps to the name if you change nothing (#60).
