@@ -413,14 +413,6 @@ impl Overlay {
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
-        // Restore the texture before a surface becomes an island or starts leaving.
-        if !self.frost.is_empty() {
-            for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
-                if ![&panel,&menu,&tip].iter().any(|p| p.as_ref().is_some_and(|p| p.what == s.what || matches!((&p.what, &s.what), (What::Settings(_), What::Settings(_))))) {
-                    s.glass.native_underlay(false);
-                }
-            }
-        }
         // Reuse the screen-aligned glass texture while switching between panels.
         // Never sample again while our own panel is in the frame.
         let needs_frame = self.style.limited_host && (panel.is_some() || menu.is_some() || tip.is_some());
@@ -1107,6 +1099,12 @@ impl Overlay {
         }
     }
 
+    /// The lowest of our windows a panel consists of: what is to be behind the panel has to be behind its blur as well.
+    pub fn lowest(&self) -> isize {
+        if self.frost.is_empty() { return self.show; }
+        let ours = |h: isize| self.frost.iter().any(|f| f.2.as_ref().is_some_and(|f| f.has(h)));
+        win::beneath(self.show).take(64).filter(|h| ours(*h)).last().unwrap_or(self.show)
+    }
     fn clear_frost(&mut self) {
         if self.frost.is_empty() { return; }
         self.frost.clear();
@@ -1128,12 +1126,19 @@ impl Overlay {
         let mut seen = vec![];
         // What the compositor moves begins with the next frame it makes. A window that is moved now would be ahead of it by one.
         let then = now.checked_sub(win::frame_time()).unwrap_or(now);
-        for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()) {
+        // Those that leave keep theirs until they are gone, and it fades with them: without it the glass would for a moment
+        // show little else than what is behind it, which over something white is a flash.
+        let leaving = self.leaving.iter().filter(|l| l.1.is_none() && l.0.glass.leaving()).map(|l| &l.0);
+        for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()).chain(leaving) {
             let island = matches!(s.what, What::Island(_));
             s.glass.panel_shadow(island && self.shaded);
             if island { s.glass.native_underlay(false); continue; }
+            let key = s.glass.root.as_raw() as usize;
+            let out = s.glass.leaving();
+            // One that never had any does not get it now.
+            if out && !self.frost.iter().any(|f| f.0 == key) { continue; }
             let shape = s.glass.shape(then);
-            if !s.glass.settled(then) { next = Some(now + Duration::from_millis(8)); }
+            if out || !s.glass.settled(then) { next = Some(now + Duration::from_millis(8)); }
             let r = shape.rect;
             let (x,y) = (r.x.round() as i32, r.y.round() as i32);
             let bounds = [self.m.x+x,self.m.y+y,r.right().round() as i32-x,r.bottom().round() as i32-y,
@@ -1144,7 +1149,6 @@ impl Overlay {
             }
             // Each glass has a window of its own. One taken over from the panel before would change its shape and its place
             // one after the other, and could be seen where that panel was.
-            let key = s.glass.root.as_raw() as usize;
             seen.push(key);
             let at = self.frost.iter().position(|f| f.0 == key).unwrap_or_else(|| {
                 self.frost.push((key, bounds, win::Frost::new(self.show, bounds, tint).ok()));
@@ -1153,10 +1157,10 @@ impl Overlay {
             let (_, old, frost) = &mut self.frost[at];
             if let Some(f) = frost {
                 // Also when something else moved it.
-                if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint).is_err() { *frost = None; }
+                if (*old != bounds || !f.lies(bounds)) && f.place(self.show, bounds, true).is_err() || f.dense(tint, s.glass.strength(then)).is_err() { *frost = None; }
             }
             *old = bounds;
-            s.glass.native_underlay(frost.is_some());
+            if !out { s.glass.native_underlay(frost.is_some()); }
         }
         self.frost.retain(|f| seen.contains(&f.0));
         next

@@ -24,6 +24,8 @@
 - A double click in a text field selects the word, a third one everything. A click into a word no longer cuts off the letter that was typed last.
 - Live glass shows a window at once when it is dragged behind the bar, and not up to two seconds later.
 - The light under the pointer stays inside its button in the settings, also while you hold it.
+- A panel keeps its blur until it has closed. Before, it could turn bright for a moment over something white, mostly the quick search.
+- No slightly darker box around an open panel any more.
 
 ## 1.0.8
 

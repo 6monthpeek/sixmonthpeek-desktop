@@ -369,7 +369,7 @@ impl App {
             self.peeked.push(p);
             self.later(Tick::Peeked, time.as_millis() as u64 + 30);
         }
-        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| s.show);
+        let over = self.shown.panel.as_ref().and_then(|p| self.screen(p.monitor)).map(|s| s.lowest());
         self.peeking = h.zip(over).and_then(|(h, over)| Peek::new(h, over, time));
     }
     fn previews(&mut self, hit: Option<(isize, Slot, Option<Place>)>, spot: Option<(Act, Option<String>)>) {

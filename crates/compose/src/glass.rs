@@ -252,6 +252,8 @@ pub struct Glass {
     /// Those there are, from the style.
     shadows: RefCell<Option<[Shadow; 5]>>,
     fade_until: Cell<Option<Instant>>,
+    /// How long that takes.
+    gone_in: Cell<Duration>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
     /// Lies over the live backdrop while the glass is calm.
@@ -377,6 +379,7 @@ impl Glass {
             cast: Cell::new((Cast::Panel, 1.0)),
             shadows: RefCell::new(None),
             fade_until: Cell::new(None),
+            gone_in: Cell::new(Duration::ZERO),
             frost: RefCell::new(None),
             still,
             calm: Cell::new(false),
@@ -824,6 +827,9 @@ impl Glass {
         self.update_mask(self.corner());
         let _ = self.backdrop.StopAnimation(h!("Opacity"));
         let _ = self.backdrop.SetOpacity(if on { 0.0 } else { self.host_alpha() });
+        // Windows would blur for it even though nothing of it is to be seen, and it needs no surrounding that is always repainted.
+        let _ = self.backdrop.SetIsVisible(!on);
+        if self.awake.get() { let _ = self.stir(!on); }
     }
 
     pub fn live_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
@@ -908,13 +914,17 @@ impl Glass {
         if self.awake.replace(on) == on {
             return Ok(());
         }
+        self.stir(on && !self.native.get())
+    }
+    fn stir(&self, on: bool) -> Result<()> {
         self.halo.SetIsVisible(on)?;
         if !on {
             return self.halo.StopAnimation(h!("Opacity"));
         }
         let c = &self.gfx.compositor;
         let (a, line) = (c.CreateScalarKeyFrameAnimation()?, c.CreateLinearEasingFunction()?);
-        for (t, v) in [(0.0, 0.5), (0.5, 1.0), (1.0, 0.5)] {
+        // Always less than half a step of a colour, or it would be seen as a slightly darker box around the glass.
+        for (t, v) in [(0.0, 0.2), (0.5, 0.4), (1.0, 0.2)] {
             a.InsertKeyFrameWithEasingFunction(t, v, &line)?;
         }
         a.SetDuration(span(Duration::from_secs(1)))?;
@@ -1004,8 +1014,23 @@ impl Glass {
         }
         self.visible.set(false);
         self.fade_until.set(Some(Instant::now() + time));
+        self.gone_in.set(time);
         self.dim(None, 0.0, time, Duration::ZERO)?;
+        if self.native.get() {
+            // The blur beneath it is a window of its own and keeps its size: only what is on the glass moves.
+            return [&self.content, &self.above].iter().try_for_each(|v| zoom(*v, None, 0.96, time));
+        }
         zoom(&self.root, None, 0.96, time)
+    }
+    /// How much of it is still to be seen on its way out, for the blur beneath it.
+    pub fn strength(&self, now: Instant) -> f32 {
+        match self.fade_until.get() {
+            Some(t) => {
+                let left = t.saturating_duration_since(now).as_secs_f64() / self.gone_in.get().as_secs_f64().max(0.001);
+                1.0 - crate::thumbs::eased(1.0 - left.min(1.0)) as f32
+            }
+            None => 1.0,
+        }
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {

@@ -341,6 +341,11 @@ pub fn frame_time() -> std::time::Duration {
     std::time::Duration::from_secs_f64(s.clamp(0.002, 0.034))
 }
 
+/// All windows below this one, from the top down.
+pub fn beneath(h: isize) -> impl Iterator<Item = isize> {
+    let next = |h: isize| unsafe { GetWindow(hwnd(h), GW_HWNDNEXT) }.ok().map(id).filter(|h| *h != 0);
+    std::iter::successors(next(h), move |h| next(*h))
+}
 /// What Windows blurs under a panel. It knows only whole pixels, so a round corner of one window alone would have steps. The
 /// pixels that are only partly in the panel belong to further windows, which let as much through as the panel leaves free there:
 /// so they show at any moment what is behind them, as the rest does.
@@ -350,7 +355,7 @@ pub struct Frost {
     /// Width, height and corners they are cut for.
     cut: std::cell::Cell<[i32; 3]>,
     /// How much of the colour of the panel lies over it, see `through`.
-    tint: std::cell::Cell<f32>,
+    tint: std::cell::Cell<(f32, f32)>,
 }
 /// In how many steps a corner fades out.
 const STEPS: usize = 3;
@@ -454,7 +459,7 @@ impl Drop for Frost {
 impl Frost {
     pub fn new(show: isize, at: [i32; 5], tint: f32) -> Result<Self> {
         let [x, y, w, h, _] = at;
-        let mut me = Self { panes: [0; STEPS], cut: Default::default(), tint: std::cell::Cell::new(-1.0) };
+        let mut me = Self { panes: [0; STEPS], cut: Default::default(), tint: std::cell::Cell::new((-1.0, 1.0)) };
         unsafe {
             let style = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED | WS_EX_TOPMOST;
             for pane in &mut me.panes {
@@ -467,7 +472,7 @@ impl Frost {
                 let border = 0xfffffffeu32;
                 let _ = DwmSetWindowAttribute(win, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
             }
-            me.dense(tint)?;
+            me.dense(tint, 1.0)?;
             me.place(show, at, false)?;
             for pane in me.panes {
                 if !winrust_common::style::set_glass(hwnd(pane).0, 0x101010, Some(1)) {
@@ -478,16 +483,18 @@ impl Frost {
         }
         Ok(me)
     }
-    /// `tint`: how much of the colour of the panel lies over it.
-    pub fn dense(&self, tint: f32) -> Result<()> {
-        if self.tint.replace(tint) != tint {
+    /// `tint`: how much of the colour of the panel lies over it. `strength`: below 1 while the panel fades.
+    pub fn dense(&self, tint: f32, strength: f32) -> Result<()> {
+        if self.tint.replace((tint, strength)) != (tint, strength) {
             for (i, pane) in self.panes.iter().enumerate() {
-                let a = through((i + 1) as f32 / STEPS as f32, tint);
+                let a = through((i + 1) as f32 / STEPS as f32, tint * strength) * strength;
                 unsafe { SetLayeredWindowAttributes(hwnd(*pane), COLORREF(0), (a * 255.0).round() as u8, LWA_ALPHA)? };
             }
         }
         Ok(())
     }
+    /// Is this one of its windows?
+    pub fn has(&self, h: isize) -> bool { self.panes.contains(&h) }
     pub fn lies(&self, [x,y,w,h,_]: [i32;5]) -> bool { self.panes.iter().all(|p| place_of(*p) == Some((x,y,w,h))) }
     pub fn place(&self, show: isize, [x,y,w,h,r]: [i32;5], moving: bool) -> Result<()> {
         unsafe {

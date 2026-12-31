@@ -18,7 +18,7 @@ pub struct Peek {
     thumbs: Thumbs,
 }
 impl Peek {
-    /// `under`: our window with the small pictures, which stays above it.
+    /// `under`: the lowest of our windows with the small pictures, which stay above it.
     pub fn new(window: isize, under: isize, time: Duration) -> Option<Peek> {
         let f = goals::frame_of(window, Genie::size(under, window)?).filter(|f| f.right > f.left && f.bottom > f.top)?;
         let (w, h) = (f.right - f.left, f.bottom - f.top);

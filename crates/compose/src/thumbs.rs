@@ -116,7 +116,7 @@ fn bend(s: f64) -> (f64, f64) {
     (a * 0.16 + b * 0.3 + c, a + b + c)
 }
 /// How far it is at a part of its time.
-fn eased(t: f64) -> f64 {
+pub(crate) fn eased(t: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, 1.0);
     for _ in 0..20 {
         let m = (lo + hi) / 2.0;
