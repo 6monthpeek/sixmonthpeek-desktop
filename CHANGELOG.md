@@ -14,6 +14,7 @@
 - A panel that opens out of an island no longer shows the outline of the island at its foot, also while it opens and closes.
 - Everything written on the bar has one size and stands exactly in the middle, and so do the icons, the weather and login codes.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
+- The look into a file with the space bar works as on a Mac: a tap leaves it open until the next, a long press shows it until you let go. Settings, General has only holding and only pressing as well.
 - Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\` too.
 - The arrow stays an arrow over the buttons of the screenshot tool.
 - Start closes when a folder opens right after the Windows key alone, for those whose keyboard keeps the E of Win+E to itself (#26).
