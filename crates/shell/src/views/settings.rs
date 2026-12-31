@@ -449,7 +449,7 @@ fn rows(l: &mut List, p: Page) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            l.toggle(tr("Round battery"), tr("A ring instead of the battery icon"), cfg.bar.round_battery, |c| c.bar.round_battery ^= true);
+            l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
             for (index, &island) in cfg.bar.order.iter().enumerate() {
                 let Some(row) = l.row(island_name(island), "", 82.0) else { continue; };

@@ -5,7 +5,7 @@ use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{DiskShows, Island};
+use smooth_core::config::{BatteryLook, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
@@ -250,10 +250,19 @@ pub fn volume_glyph(st: &State) -> char {
         _ => g::VOLUME[3],
     }
 }
-/// How full the battery is: the picture of one, or a ring like that of the memory and the disk, with a bolt in it on the cable.
+/// How wide each look of the battery is, and how far from it its figure stands.
+fn battery_room(look: BatteryLook) -> (f32, f32) {
+    match look {
+        BatteryLook::Classic => (17.0, 3.0),
+        BatteryLook::Ring => (18.0, 5.0),
+        BatteryLook::Rounded => (25.0, 5.0),
+    }
+}
+/// How full the battery is, in the look that is chosen: see `BatteryLook`. On the cable there is a bolt in it.
 pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
     let c = ui.c;
-    if !ui.st.cfg.bar.round_battery {
+    let look = ui.st.cfg.bar.battery;
+    if look == BatteryLook::Classic {
         let i = (b.percent as usize + 5) / 10;
         let glyph = if b.plugged { g::CHARGING[i.min(10)] } else { g::BATTERY[i.min(10)] };
         return ui.p.icon(glyph, r, r.w.min(18.0), if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
@@ -264,6 +273,25 @@ pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
         11..=20 => c.warn,
         _ => c.text,
     };
+    if look == BatteryLook::Rounded {
+        let q = r.center(25.0, 12.0);
+        let body = rect(q.x, q.y, 22.0, q.h);
+        // Never so little that nothing of it is seen, and only all of it when it is full.
+        let full = match b.percent {
+            100.. => 1.0,
+            p => (f32::from(p) / 100.0).clamp(0.1, 0.94),
+        };
+        let rest = c.text.alpha(0.32);
+        ui.p.fill_gradient(body, 4.0, &[(0.0, col), (full, col), (full, rest), (1.0, rest)], true);
+        ui.p.fill(rect(body.right() + 1.2, q.cy() - 2.1, 1.8, 4.2), 0.9, rest);
+        if b.plugged {
+            let (x, y) = (body.cx(), body.cy());
+            let bolt = [(1.7, -6.3), (-4.0, 0.9), (-0.4, 0.9), (-1.7, 6.3), (4.0, -0.9), (0.4, -0.9)].map(|p| (x + p.0, y + p.1));
+            ui.p.cut(&bolt, 3.4);
+            ui.p.polygon(&bolt, 0.9, c.text);
+        }
+        return;
+    }
     let q = r.center(18.0, 18.0);
     ui.p.ring(q.cx(), q.cy(), 7.8, 2.2, f32::from(b.percent.min(100)) / 100.0, col, c.track);
     if b.plugged {
@@ -363,9 +391,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
                 if let Some(b) = &st.battery {
                     f.gap(8.0);
-                    let round = st.cfg.bar.round_battery;
-                    f.add(if round { 18.0 } else { 17.0 }, |ui, r| battery(ui, r, b));
-                    f.gap(if round { 5.0 } else { 3.0 });
+                    let (wide, gap) = battery_room(st.cfg.bar.battery);
+                    f.add(wide, |ui, r| battery(ui, r, b));
+                    f.gap(gap);
                     f.text(&smooth_core::i18n::percent(b.percent), TEXT, 400, c.dim);
                 }
             });

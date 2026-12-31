@@ -7,11 +7,11 @@
 - Settings have a search. Type anywhere in them or press Ctrl+F; English names are found in every language.
 - Your own clock format knows the year (`yyyy`), understands `HH:mm` and `DD.MM.YYYY` as well, and shows what it will look like.
 - Lock the islands (Settings, Bar): the pill stays in the middle, an island that changes no longer pushes the others, and none can be dragged by accident (#45).
-- The battery on the bar can be a ring (Settings, Bar; off at first). The brightness glides in the pill at once instead of after a moment, and can be switched off there (#45).
+- The battery on the bar can be a ring, or a filled one with round corners and a bolt cut into it (Settings, Bar; the usual icon at first). The brightness glides in the pill at once instead of after a moment, and can be switched off there (#45).
 - Start can show buttons for your folders at its foot. Off until you choose them (thanks to @thexjacob, #25).
 - Swipes and taps with three and four fingers on precision touchpads: windows, desktops, search and panels. On by themselves in Permanent mode, elsewhere under Settings, Shortcuts (thanks to @thexjacob, #44).
 - Letters fade softly into text fields, and the caret glides along.
-- A panel that opens out of an island no longer shows the outline of the island at its foot.
+- A panel that opens out of an island no longer shows the outline of the island at its foot, also while it opens and closes.
 - Everything written on the bar has one size and stands exactly in the middle.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
 - Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.

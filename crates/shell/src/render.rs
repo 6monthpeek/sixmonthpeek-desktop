@@ -49,7 +49,7 @@ pub fn run(args: &[String]) -> Result<()> {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
         st.cfg.bar.locked = has("locked");
-        st.cfg.bar.round_battery = has("ring");
+        st.cfg.bar.battery = if has("ring") { smooth_core::config::BatteryLook::Ring } else if has("rounded") { smooth_core::config::BatteryLook::Rounded } else { Default::default() };
         let name = args.first().map_or("bar", |s| s.as_str());
         if name=="snip" {
             let (w,h)=((368.*scale).round() as u32,(76.*scale).round() as u32);
