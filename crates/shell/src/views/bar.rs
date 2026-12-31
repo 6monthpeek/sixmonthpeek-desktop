@@ -50,7 +50,13 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         self.add(w, |ui, r| ui.text(s, on_line(r, size), size, weight, col));
     }
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
-        self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));
+        self.add(size + 2.0, |ui, r| ui.p.icon_mid(glyph, r, size, col));
+    }
+    /// The weather is a letter too, but hangs below the line of the others.
+    fn sky(&mut self, glyph: &str) {
+        const SIZE: f32 = 13.0;
+        let (w, col) = (self.sh.measure(glyph, SIZE, 400, None).0.ceil() + 1.0, self.c.text);
+        self.add(w, |ui, r| ui.text(glyph, on_line(r, SIZE).offset(0.0, -1.0), SIZE, 400, col));
     }
 }
 
@@ -210,7 +216,7 @@ fn gauge(f: &mut Flow, v: f32, glyph: char) {
     let c = f.c;
     f.add(24.0, |ui, r| {
         ui.p.ring(r.cx(), r.cy(), 11.0, 2.4, v, load_color(&c, v), c.track);
-        ui.p.icon(glyph, r, 10.0, c.dim);
+        ui.p.icon_mid(glyph, r, 10.0, c.dim);
     });
 }
 
@@ -254,8 +260,8 @@ pub fn volume_glyph(st: &State) -> char {
 fn battery_room(look: BatteryLook) -> (f32, f32) {
     match look {
         BatteryLook::Classic => (17.0, 3.0),
-        BatteryLook::Ring => (18.0, 5.0),
-        BatteryLook::Rounded => (25.0, 5.0),
+        BatteryLook::Ring => (15.0, 5.0),
+        BatteryLook::Rounded => (20.5, 4.5),
     }
 }
 /// How full the battery is, in the look that is chosen: see `BatteryLook`. On the cable there is a bolt in it.
@@ -265,7 +271,7 @@ pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
     if look == BatteryLook::Classic {
         let i = (b.percent as usize + 5) / 10;
         let glyph = if b.plugged { g::CHARGING[i.min(10)] } else { g::BATTERY[i.min(10)] };
-        return ui.p.icon(glyph, r, r.w.min(18.0), if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
+        return ui.p.icon_mid(glyph, r, r.w.min(18.0), if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
     }
     let col = match b.percent {
         _ if b.plugged => c.good,
@@ -274,28 +280,28 @@ pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
         _ => c.text,
     };
     if look == BatteryLook::Rounded {
-        let q = r.center(25.0, 12.0);
-        let body = rect(q.x, q.y, 22.0, q.h);
+        let q = r.center(20.5, 10.0);
+        let body = rect(q.x, q.y, 18.0, q.h);
         // Never so little that nothing of it is seen, and only all of it when it is full.
         let full = match b.percent {
             100.. => 1.0,
             p => (f32::from(p) / 100.0).clamp(0.1, 0.94),
         };
         let rest = c.text.alpha(0.32);
-        ui.p.fill_gradient(body, 4.0, &[(0.0, col), (full, col), (full, rest), (1.0, rest)], true);
-        ui.p.fill(rect(body.right() + 1.2, q.cy() - 2.1, 1.8, 4.2), 0.9, rest);
+        ui.p.fill_gradient(body, 3.4, &[(0.0, col), (full, col), (full, rest), (1.0, rest)], true);
+        ui.p.fill(rect(body.right() + 1.0, q.cy() - 1.75, 1.5, 3.5), 0.75, rest);
         if b.plugged {
             let (x, y) = (body.cx(), body.cy());
-            let bolt = [(1.7, -6.3), (-4.0, 0.9), (-0.4, 0.9), (-1.7, 6.3), (4.0, -0.9), (0.4, -0.9)].map(|p| (x + p.0, y + p.1));
-            ui.p.cut(&bolt, 3.4);
-            ui.p.polygon(&bolt, 0.9, c.text);
+            let bolt = [(1.4, -5.3), (-3.4, 0.8), (-0.3, 0.8), (-1.4, 5.3), (3.4, -0.8), (0.3, -0.8)].map(|p| (x + p.0, y + p.1));
+            ui.p.cut(&bolt, 3.0);
+            ui.p.polygon(&bolt, 0.8, c.text);
         }
         return;
     }
-    let q = r.center(18.0, 18.0);
-    ui.p.ring(q.cx(), q.cy(), 7.8, 2.2, f32::from(b.percent.min(100)) / 100.0, col, c.track);
+    let q = r.center(15.0, 15.0);
+    ui.p.ring(q.cx(), q.cy(), 6.5, 2.0, f32::from(b.percent.min(100)) / 100.0, col, c.track);
     if b.plugged {
-        ui.p.icon(g::BOLT, q, 9.0, col);
+        ui.p.icon_mid(g::BOLT, q, 7.5, col);
     }
 }
 
@@ -353,7 +359,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon_mid(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(4.0);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
@@ -371,7 +377,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             };
             if let Some(w) = &st.weather {
                 chunk(f, tr("Weather"), degrees(st, w.temp), Act::Toggle(What::Weather), &mut |f| {
-                    f.text(sky_glyph(w.sky, w.day), 14.0, 400, c.text);
+                    f.sky(sky_glyph(w.sky, w.day));
                     f.gap(5.0);
                     f.text(&degrees(st, w.temp), TEXT, 600, c.text);
                 });
@@ -579,7 +585,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if n < tasks.len() {
         f.add(SLOT, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
-            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
+            ui.p.icon_mid(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
             let s = ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
             s.alt = Act::Open(What::Menu(Menu::Bar));
         });
@@ -643,7 +649,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(11.0);
             f.add(26.0, |ui, r| match st.t3() {
                 Some(a) => ui.picture(&IconRef::App(a.id.clone()), r.center(26.0, 26.0)),
-                None => ui.p.icon(g::CODE, r, 16.0, c.dim),
+                None => ui.p.icon_mid(g::CODE, r, 16.0, c.dim),
             });
             f.gap(10.0);
             let n = list.len() as u64;
@@ -698,7 +704,7 @@ fn pill(f: &mut Flow, st: &State) {
             f.gap(10.0);
             f.add(28.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 12.0, 3.0, left / t.total.max(1) as f32, c.accent, c.track);
-                ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
+                ui.p.icon_mid(if t.focus { g::FOCUS } else { g::TIMER }, r, 11.0, c.dim);
             });
             f.gap(10.0);
             f.sized(&countdown(left.ceil() as i64), &countdown(t.total), 15.0, 600, c.text);
@@ -730,7 +736,7 @@ fn pill(f: &mut Flow, st: &State) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),
                 Some(picked) => ui.p.fill(r.center(30.0, 30.0), 9.0, picked),
                 None if n.app == smooth_core::APP => super::welcome::drops(ui, r.center(26.0, 26.0)),
-                None => ui.p.icon(g::BELL, r, 20.0, c.dim),
+                None => ui.p.icon_mid(g::BELL, r, 20.0, c.dim),
             });
             f.gap(13.0);
             let body = n.body.replace('\n', " · ");
@@ -771,11 +777,11 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Code => {
             let Some(k) = &st.code else { return };
             f.gap(18.0);
-            f.icon(g::KEY, 14.0, c.dim);
+            f.icon(g::KEY, 13.0, c.dim);
             f.gap(9.0);
-            f.text(&spaced(&k.digits), 16.0, 600, c.text);
+            f.text(&spaced(&k.digits), TEXT, 600, c.text);
             f.gap(10.0);
-            f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
+            f.icon(if k.copied { g::CHECK } else { g::COPY }, 13.0, if k.copied { c.good } else { c.dim });
             f.gap(18.0);
         }
         Pill::Volume => {
@@ -831,7 +837,7 @@ pub fn code(ui: &mut Ui) {
     let mut a = ui.p.area().inset(22.0, 20.0);
     let mut head = a.cut_top(22.0);
     ui.icon_button(head.cut_right(24.0), g::CLOSE, tr("Close"), Act::Close);
-    ui.p.icon(g::KEY, head.cut_left(18.0), 14.0, c.dim);
+    ui.p.icon_mid(g::KEY, head.cut_left(18.0), 14.0, c.dim);
     head.cut_left(8.0);
     ui.text(&tr("Code from {}").replace("{}", &k.from), head, 13.0, 400, c.dim);
     a.cut_top(16.0);
