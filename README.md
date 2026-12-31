@@ -65,6 +65,7 @@ It appears on every screen, at any of its four edges, and can hide by itself. Ea
 screen.
 
 **The clock** can show seconds. In *Settings → General*, turn on *Show seconds* for Automatic, 24 h or 12 h.
+Turn on *Use the same style for date and time* to give the date the same weight and colour as the time, including in custom formats.
 To replace the date and time together, enter a *Custom format*. The preview changes as you type. Press Enter to apply it, or clear
 the field to return to the built-in clock.
 

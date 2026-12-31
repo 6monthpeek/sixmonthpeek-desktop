@@ -262,6 +262,7 @@ Large = 大
 Larger = 特大
 Clock = 時計
 Show seconds = 秒を表示
+Use the same style for date and time = 日付と時刻に同じスタイルを使用
 Custom format = カスタム書式
 Leave blank to use the clock settings above. = 空欄の場合は上の時計設定を使用します。
 Preview = プレビュー

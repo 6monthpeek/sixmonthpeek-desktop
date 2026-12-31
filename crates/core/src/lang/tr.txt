@@ -262,6 +262,7 @@ Large = Büyük
 Larger = Daha büyük
 Clock = Saat
 Show seconds = Saniyeleri göster
+Use the same style for date and time = Tarih ve saat için aynı stili kullan
 Custom format = Özel biçim
 Leave blank to use the clock settings above. = Yukarıdaki saat ayarları için boş bırakın.
 Preview = Önizleme

@@ -172,6 +172,7 @@ pub struct General {
     pub snip_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
+    pub uniform_clock_style: bool,
     pub clock_format: String,
     pub week_starts_monday: bool,
     /// New versions are fetched and put in place without a question.
@@ -449,6 +450,7 @@ impl Default for General {
             snip_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
+            uniform_clock_style: false,
             clock_format: String::new(),
             week_starts_monday: true,
             updates: true,
@@ -759,6 +761,8 @@ mod tests {
     fn taskbar_clock_defaults_and_round_trip() {
         let mut c = Config::parse("[general]\nclock = 'h12'");
         assert!(!c.general.show_seconds && c.general.clock_format.is_empty());
+        assert!(!c.general.uniform_clock_style);
+        c.general.uniform_clock_style = true;
         c.general.show_seconds = true;
         c.general.clock_format = "d/m | dddd dd mmmm | HH:nn:ss".into();
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());

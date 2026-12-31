@@ -260,6 +260,7 @@ Large = Grande
 Larger = Très grande
 Clock = Horloge
 Show seconds = Afficher les secondes
+Use the same style for date and time = Utiliser le même style pour la date et l’heure
 Custom format = Format personnalisé
 Leave blank to use the clock settings above. = Laisser vide pour utiliser les réglages ci-dessus.
 Preview = Aperçu

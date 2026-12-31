@@ -196,14 +196,17 @@ mod tests {
         let sh = shared();
         let (mut ctx, mut st) = screen(1366.0, 768.0);
         st.cfg.general.show_seconds = true;
-        for format in ["", "d/m | dddd dd mmmm | HH:nn:ss", "HH:nn:s", "h:nn:ss tt • ddd dd mmm", "yyyy-mm-dd"] {
-            st.cfg.general.clock_format = format.into();
-            st.now = 14 * 3600;
-            let original = islands(&st, &sh, &mut ctx, None);
-            assert!(original.iter().any(|(i, _)| *i == Island::Status));
-            for _ in 1..60 {
-                st.now += 1;
-                assert_eq!(islands(&st, &sh, &mut ctx, None), original, "{format} at {}", st.now);
+        for uniform in [false, true] {
+            st.cfg.general.uniform_clock_style = uniform;
+            for format in ["", "d/m | dddd dd mmmm | HH:nn:ss", "HH:nn:s", "h:nn:ss tt • ddd dd mmm", "yyyy-mm-dd"] {
+                st.cfg.general.clock_format = format.into();
+                st.now = 14 * 3600;
+                let original = islands(&st, &sh, &mut ctx, None);
+                assert!(original.iter().any(|(i, _)| *i == Island::Status));
+                for _ in 1..60 {
+                    st.now += 1;
+                    assert_eq!(islands(&st, &sh, &mut ctx, None), original, "{format} at {}", st.now);
+                }
             }
         }
     }

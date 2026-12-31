@@ -260,6 +260,7 @@ Large = Nagy
 Larger = Nagyobb
 Clock = Óra
 Show seconds = Másodpercek megjelenítése
+Use the same style for date and time = Azonos stílus a dátumhoz és az időhöz
 Custom format = Egyéni formátum
 Leave blank to use the clock settings above. = Hagyd üresen a fenti órabeállításokhoz.
 Preview = Előnézet

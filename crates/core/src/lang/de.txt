@@ -260,6 +260,7 @@ Large = Groß
 Larger = Sehr groß
 Clock = Uhr
 Show seconds = Sekunden anzeigen
+Use the same style for date and time = Datum und Uhrzeit im selben Stil anzeigen
 Custom format = Eigenes Format
 Leave blank to use the clock settings above. = Leer lassen, um die Uhr oben zu verwenden.
 Preview = Vorschau

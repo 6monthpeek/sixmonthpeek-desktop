@@ -262,6 +262,7 @@ Large = 大
 Larger = 特大
 Clock = 時鐘
 Show seconds = 顯示秒數
+Use the same style for date and time = 日期和時間使用相同的樣式
 Custom format = 自訂格式
 Leave blank to use the clock settings above. = 留空以使用上方的時鐘設定。
 Preview = 預覽

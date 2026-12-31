@@ -259,6 +259,7 @@ Large = Большой
 Larger = Крупнее
 Clock = Часы
 Show seconds = Показывать секунды
+Use the same style for date and time = Одинаковый стиль даты и времени
 Custom format = Свой формат
 Leave blank to use the clock settings above. = Оставьте пустым для настроек часов выше.
 Preview = Предпросмотр

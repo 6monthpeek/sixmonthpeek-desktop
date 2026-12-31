@@ -260,6 +260,7 @@ Large = Velká
 Larger = Větší
 Clock = Hodiny
 Show seconds = Zobrazit sekundy
+Use the same style for date and time = Stejný styl pro datum a čas
 Custom format = Vlastní formát
 Leave blank to use the clock settings above. = Pro nastavení hodin výše ponechte pole prázdné.
 Preview = Náhled

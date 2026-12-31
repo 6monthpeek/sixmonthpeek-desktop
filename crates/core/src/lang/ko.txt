@@ -261,6 +261,7 @@ Large = 크게
 Larger = 더 크게
 Clock = 시계
 Show seconds = 초 표시
+Use the same style for date and time = 날짜와 시간에 같은 스타일 사용
 Custom format = 사용자 지정 형식
 Leave blank to use the clock settings above. = 비워 두면 위의 시계 설정을 사용합니다.
 Preview = 미리 보기

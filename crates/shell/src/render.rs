@@ -38,6 +38,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         st.cfg.general.show_seconds = has("seconds");
+        st.cfg.general.uniform_clock_style = has("uniform-clock");
         if let Some(format) = val("clock") {
             st.cfg.general.clock_format = smooth_core::bar_clock::pattern(format).into();
             st.drafts.insert(Field::ClockFormat, TextBox::new(&st.cfg.general.clock_format));

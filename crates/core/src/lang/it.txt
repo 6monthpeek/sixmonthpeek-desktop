@@ -259,6 +259,7 @@ Large = Grande
 Larger = Più grande
 Clock = Orologio
 Show seconds = Mostra secondi
+Use the same style for date and time = Usa lo stesso stile per data e ora
 Custom format = Formato personalizzato
 Leave blank to use the clock settings above. = Lascia vuoto per usare le impostazioni qui sopra.
 Preview = Anteprima

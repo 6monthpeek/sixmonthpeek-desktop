@@ -263,6 +263,7 @@ Large = Lớn
 Larger = Rất lớn
 Clock = Đồng hồ
 Show seconds = Hiện giây
+Use the same style for date and time = Dùng cùng kiểu cho ngày và giờ
 Custom format = Định dạng tùy chỉnh
 Leave blank to use the clock settings above. = Để trống để dùng cài đặt đồng hồ ở trên.
 Preview = Xem trước
