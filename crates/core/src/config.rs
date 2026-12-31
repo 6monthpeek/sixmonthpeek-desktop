@@ -142,8 +142,8 @@ pub struct General {
     pub brightness: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
-    /// Native 3-finger and 4-finger Precision Touchpad gestures.
-    pub touchpad_gestures: bool,
+    /// Three and four fingers on a precision touchpad. Not chosen: only where Windows has no gestures of its own, in Permanent mode.
+    pub touchpad_gestures: Option<bool>,
     /// Folders and Win+E open the file manager in here.
     #[serde(alias = "own_apps")]
     pub own_files: bool,
@@ -331,7 +331,7 @@ impl Default for General {
             media_keys: true,
             brightness: true,
             clips_key: true,
-            touchpad_gestures: true,
+            touchpad_gestures: None,
             own_files: true,
             smooth_snip: None,
             own_tasks: true,

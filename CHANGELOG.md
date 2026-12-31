@@ -5,10 +5,13 @@
 - Fixed: taking a screenshot could end the whole program, and in Permanent mode bring Windows Explorer back. Should the bar ever crash there, it now simply starts again.
 - A click on a notification of Discord, and of many other programs made with Electron, leads to the chat it is about. Until now it only brought their window to the front (from Smooth 0.7.1).
 - Settings have a search. Type anywhere in them or press Ctrl+F; English names are found in every language.
-- Your own clock format knows the year (`yyyy`), understands `HH:mm` and `DD.MM.YYYY` as well, and shows what it will look like. The date on the bar is level with the time.
+- Your own clock format knows the year (`yyyy`), understands `HH:mm` and `DD.MM.YYYY` as well, and shows what it will look like.
 - Lock the islands (Settings, Bar): the pill stays in the middle, an island that changes no longer pushes the others, and none can be dragged by accident (#45).
 - The battery on the bar can be a ring (Settings, Bar; off at first). The brightness glides in the pill at once instead of after a moment, and can be switched off there (#45).
 - Start can show buttons for your folders at its foot. Off until you choose them (thanks to @thexjacob, #25).
+- Swipes and taps with three and four fingers on precision touchpads: windows, desktops, search and panels. On by themselves in Permanent mode, elsewhere under Settings, Shortcuts (thanks to @thexjacob, #44).
+- Letters slide softly into text fields, and the caret glides along.
+- Everything written on the bar has one size and stands exactly in the middle.
 - The music can be left out of the pill (thanks to @lukasz26671, #42).
 - Copying and pasting a file in the same folder makes a copy in protected folders such as `C:\\` too.
 - The arrow stays an arrow over the buttons of the screenshot tool.
