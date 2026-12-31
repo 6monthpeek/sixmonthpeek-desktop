@@ -926,7 +926,7 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
-            Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
+            Tick::Agents if self.st.cfg.hears_agents() => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
                 if now != self.agents_at {
                     self.agents_at = now;
@@ -939,7 +939,7 @@ impl App {
             }
             Tick::Agents => {
                 (self.agents_at, self.st.agents, self.st.known.t3) = (None, None, None);
-                self.dirty |= topic::APPS | topic::PILL;
+                self.dirty |= topic::APPS | topic::PILL | topic::AGENTS;
             }
             Tick::Update => {
                 if self.st.cfg.general.updates {
@@ -2996,7 +2996,7 @@ impl App {
             self.later(Tick::Update, 0);
             self.after(Tick::Swap, 0);
         }
-        if was.alerts.agents != now.alerts.agents {
+        if was.alerts.agents != now.alerts.agents || was.hears_agents() != now.hears_agents() {
             self.after(Tick::Agents, 0);
         }
         if was.feeds.github != now.feeds.github {

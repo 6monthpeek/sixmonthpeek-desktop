@@ -169,7 +169,7 @@ impl App {
         if let (_, Some(next)) = self.st.known.roster.tidy(t, size) {
             self.later(Tick::Told, (next - t).max(1) as u64 * 1000);
         }
-        if self.st.cfg.alerts.agents == smooth_core::config::Agents::Off {
+        if !self.st.cfg.hears_agents() {
             return;
         }
         let all = self.st.known.all();

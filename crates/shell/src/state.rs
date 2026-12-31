@@ -863,7 +863,7 @@ impl State {
     }
     /// The agents that wait for the user, or else those at work, if that is of interest.
     pub fn busy_agents(&self) -> Vec<&Agent> {
-        let all = || self.agents.iter().flatten();
+        let all = || self.agents.iter().flatten().filter(|_| self.cfg.alerts.agents != Agents::Off);
         let waiting: Vec<_> = all().filter(|a| a.phase.waits()).collect();
         if waiting.is_empty() && self.cfg.alerts.agents == Agents::All {
             all().filter(|a| a.phase == Phase::Working).collect()
@@ -911,6 +911,18 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn who_wants_no_agents_in_the_pill_sees_them_on_their_island_only() {
+        use smooth_core::agents::{Agent, Phase};
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.agents = Some(vec![Agent { id: "hermes:1".into(), phase: Phase::Question, ..Default::default() }]);
+        let mut pill = |by| {
+            st.cfg.alerts.agents = by;
+            (st.busy_agents().len(), st.pill() == Pill::Agents)
+        };
+        assert_eq!([pill(Agents::Needed), pill(Agents::All), pill(Agents::Off)], [(1, true), (1, true), (0, false)]);
+    }
     #[test]
     fn each_screen_has_islands_of_its_own() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

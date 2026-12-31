@@ -3,7 +3,7 @@
 //! `Bar::order` goes on naming every island there is. So with the dock switched off all of them are back where they were,
 //! and a version that knows no dock shows a whole bar.
 
-use crate::config::{Config, Edge, Hide, Island, Stand};
+use crate::config::{Agents, Config, Edge, Hide, Island, Stand};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -36,6 +36,10 @@ impl Default for Dock {
 }
 
 impl Config {
+    /// Does anybody want to know what the agents are up to? Those who have their island do, also without them in the pill.
+    pub fn hears_agents(&self) -> bool {
+        self.alerts.agents != Agents::Off || self.row_of(Island::Agents).is_some()
+    }
     /// Where an island stands. `None`: it is switched off.
     pub fn row_of(&self, i: Island) -> Option<Row> {
         let row = if self.dock.on && self.dock.order.contains(&i) { Row::Dock } else { Row::Bar };
@@ -216,6 +220,19 @@ mod tests {
         assert_eq!(&Config::parse(&toml::to_string_pretty(c).unwrap()), c, "it is written down and read again");
     }
 
+    #[test]
+    fn their_island_is_reason_enough_to_listen_to_the_agents() {
+        let mut c = Config::default();
+        assert!(!c.hears_agents());
+        c.bar.order.push(Island::Agents);
+        assert!(c.hears_agents());
+        (c.dock.on, c.dock.order) = (true, vec![Island::Agents]);
+        assert!(c.hears_agents());
+        c.bar.order.retain(|i| *i != Island::Agents);
+        assert!(!c.hears_agents(), "it is off, wherever it was");
+        c.alerts.agents = crate::config::Agents::Needed;
+        assert!(c.hears_agents());
+    }
     #[test]
     fn who_has_no_dock_notices_nothing() {
         let c = Config::parse(FILE);
