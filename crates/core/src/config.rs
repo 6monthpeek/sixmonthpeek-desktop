@@ -287,6 +287,8 @@ pub struct Bar {
     pub peek: bool,
     /// The wheel over an app on the bar changes the volume of that app, and Ctrl+click mutes it.
     pub app_volume: bool,
+    /// The wheel over the bar makes it louder downwards.
+    pub wheel_reversed: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands. See `floats`.
@@ -303,6 +305,8 @@ pub struct Bar {
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
+    /// Maximised windows keep that gap on every side of the screen, not only to the bar.
+    pub gap_around: bool,
     pub edge_gap: u8,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
@@ -570,7 +574,8 @@ impl Default for Bar {
             without: BTreeMap::new(),
             previews: true,
             peek: true,
-            app_volume: false,
+            app_volume: true,
+            wheel_reversed: false,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
             same_height: false,
@@ -580,6 +585,7 @@ impl Default for Bar {
             hide: Hide::Never,
             reserve_space: true,
             work_area_gap: 8,
+            gap_around: false,
             edge_gap: 8,
             icon_size: 26.0,
             magnify: true,

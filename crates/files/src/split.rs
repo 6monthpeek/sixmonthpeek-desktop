@@ -50,7 +50,7 @@ pub(crate) fn on() -> bool { is_half() || HALF.get() != 0 }
 
 /// The file manager around `h`. A half ends there, although there is a window around it.
 pub(crate) fn root(h: HWND) -> HWND {
-    let me = ME.get() as HWND;
+    let me = if crate::desk() { crate::desk::under::inside() } else { ME.get() as HWND };
     unsafe { if !me.is_null() && (h == me || IsChild(me, h) != 0) { me } else { GetAncestor(h, GA_ROOT) } }
 }
 

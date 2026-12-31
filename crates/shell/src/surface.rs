@@ -168,7 +168,9 @@ impl Body {
         let from = (((self.scroll - tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let to = (((self.scroll + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
         let kids = self.scroller.Children()?;
-        for i in from..=to {
+        // In a list of results those that are kept next to the view must not show the answers from before.
+        let near: Vec<i32> = if again && matches!(w, What::Start | What::Find) { self.strips.keys().copied().filter(|i| *i == from - 1 || *i == to + 1).filter(|i| *i <= last).collect() } else { vec![] };
+        for i in (from..=to).chain(near) {
             if self.strips.contains_key(&i) && !again {
                 continue;
             }
@@ -927,8 +929,9 @@ impl Page {
     }
 
     /// Bring what is selected in the scrolled part into view.
-    pub fn reveal(&mut self, cx: &Cx, w: &What) -> Result<()> {
-        match self.body.as_mut().and_then(|b| Some((b.out.ring?.0, b))) {
+    pub fn reveal(&mut self, cx: &Cx, w: &What, glide: bool) -> Result<()> {
+        match self.body.as_mut().and_then(|b| Some((b.out.chosen.or(b.out.ring.map(|r| r.0))?, b))) {
+            Some((_, b)) if !glide => b.resume(cx, w, 0.0),
             Some((r, b)) => b.show(cx, w, r),
             None => Ok(()),
         }
@@ -1037,16 +1040,16 @@ impl Surface {
         }
         Ok(())
     }
-    /// Open out of what was clicked, over the blur of Windows: like an island that becomes a panel. The glass has all its colour
-    /// from the start, and what is on it appears where it belongs.
+    /// Open out of what was clicked, over the blur of Windows. What is on it appears where it belongs.
     pub fn grow(&mut self, cx: &Cx, from: Option<Shape>, time: Duration) -> Result<()> {
+        let tile = crate::overlay::tile(&self.what);
         let to = self.glass.target();
         self.page.fixed = true;
         self.page.hold(&self.glass, self.page.size)?;
-        self.glass.live_in(to.rect.center_point(), time)?;
+        if tile { self.glass.grow_in(cx.motion.tile_time())? } else { self.glass.live_in(to.rect.center_point(), time)? }
         if let Some(from) = from.filter(|_| !cx.motion.reduced) {
             self.glass.move_to(from, None)?;
-            self.glass.move_to(to, cx.motion.panel().map(|s| Spring::new(s.omega * 1.45, 0.86)))?;
+            self.glass.move_to(to, if tile { cx.motion.tile() } else { cx.motion.panel().map(|s| Spring::new(s.omega * 1.45, 0.86)) })?;
             (self.turning, self.grown) = (true, true);
         }
         Ok(())
@@ -1058,8 +1061,12 @@ impl Surface {
             self.turning = true;
             self.glass.native_underlay(false);
             self.page.leave(motion.content_out())?;
-            self.glass.move_to(icon.unwrap_or(self.glass.target()), motion.retreat().map(|s| Spring::new(s.omega * 1.4, s.zeta)))?;
-            return self.glass.fade_out(motion.popover().mul_f32(0.65), motion.popover().mul_f32(0.65));
+            let (spring, time) = match crate::overlay::tile(&self.what) {
+                true => (motion.tile_back(), motion.tile_time()),
+                false => (motion.retreat().map(|s| Spring::new(s.omega * 1.4, s.zeta)), motion.popover().mul_f32(0.65)),
+            };
+            self.glass.move_to(icon.unwrap_or(self.glass.target()), spring)?;
+            return self.glass.fade_out(time, time);
         }
         if let Some(to) = icon.filter(|_| !motion.reduced) {
             self.page.leave(motion.content_out())?;

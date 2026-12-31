@@ -912,6 +912,13 @@ impl Glass {
         // The blur beneath it is there at once. What is on the glass appears where it belongs: text that is scaled is not sharp.
         [&self.content, &self.above].iter().try_for_each(|v| fade(*v, Some(0.0), 1.0, time.mul_f32(0.8), Duration::ZERO))
     }
+    /// The same for glass that grows: all of it fades in quickly while it is still small.
+    pub fn grow_in(&self, time: Duration) -> Result<()> {
+        self.show()?;
+        if time.is_zero() { return Ok(()); }
+        self.dim(Some(0.0), 1.0, time / 2, Duration::ZERO)?;
+        [&self.content, &self.above].iter().try_for_each(|v| fade(*v, Some(0.0), 1.0, time * 2, Duration::ZERO))
+    }
     /// While the glass is scaled around a point, what is on it keeps its size, or its text would be blurred until the end.
     fn steady(&self, on: bool) -> Result<()> {
         if self.steady.replace(on) == on && !on {

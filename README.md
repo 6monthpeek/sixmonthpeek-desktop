@@ -9,7 +9,7 @@ one place for the tools you already like and the AI agents that work for you.
 
 ## What is here
 
-- Everything Smooth Desktop had on 31 December 2026 (its version 1.0.11): the bar, Start, quick search, clipboard, screenshots,
+- Everything Smooth Desktop had on 31 December 2026 (its version 1.0.13): the bar, Start, quick search, clipboard, screenshots,
   file manager and task manager, in one program written in Rust.
 - A name and a place of its own. Both programs can be on one computer: this one has its own settings folder, tasks and entries in Windows, and leaves
   those of Smooth Desktop alone. Your settings from there are copied once, at the first start.

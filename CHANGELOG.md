@@ -15,7 +15,26 @@
 - Only the state of a session is told, never a question, an answer or a command. It stays on this computer and is not written down.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.
 
-What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.11, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
+What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
+
+## 1.0.13
+
+- The bigger picture beside the pointer in the explorer goes away when it should. With "Animation effects" switched off in Windows it stayed on the screen and went along with the pointer until the explorer was closed (#76).
+- In Permanent mode, programs that put something right on the desktop, such as PecoFence, are seen again. Their windows used to end up under our desktop. If such a program hides the icons of the desktop, ours go as well (#77).
+- Apps of the Store have a second way to start in Permanent mode, for versions of Windows where the usual one needs Explorer.
+
+## 1.0.12
+
+- Esc closes quick search and nothing else: the window below no longer hears it, so a video there stays in full screen. The same goes for panels, for a screenshot and for picking a colour (#67).
+- The panels of memory, processor, disk, network and weather open right above what you clicked and no longer lie over the bar on their way. They are faster, too; with the calm animations they keep the pace they had.
+- Clicked while Start or the controls are open, they open in their right place. They used to stand beside it, because the islands were still pushed apart.
+- Quick search over something in full screen comes alone. The bar used to come along if a small window of another app lay above it.
+- Volume of each app, by scrolling over it on the bar, is on from the start. Where 1.0.11 has already written down that it is off, it stays off (Settings, Bar).
+- The apps on the bar stay under the pointer while the wheel turns the volume of one of them, however wide the pill gets (#71).
+- "Reverse the wheel for volume" (Settings, Bar): scroll down for louder, over an app and over the pill or the clock. Off until you choose it (#74).
+- "Space around maximised windows" (Settings, Bar): they keep the gap to the bar on every other side of the screen, too. They stay maximised, so nothing else about them changes. Off until you choose it (#72).
+- Everything that was found can be reached: the list in Start and in quick search scrolls, with the wheel, a finger, the arrows or Page Down, and holds up to a hundred files instead of eight (#75).
+- Search for one kind only: `app:chrome`, `file:bill`, `folder:music`, or an ending such as `.pdf:bill` and `.exe:chrome`. An ending alone, `.pdf:`, lists the latest (#73).
 
 ## 1.0.11
 

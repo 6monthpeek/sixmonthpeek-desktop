@@ -490,7 +490,8 @@ fn rows(l: &mut List, p: Page) {
                 _ => tr("Gap beside the bar"),
             };
             l.gap_slider(edge_label, cfg.bar.edge_gap, Slide::EdgeGap);
-            if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space {
+            l.toggle(tr("Space around maximised windows"), tr("They keep the gap on every side of the screen"), cfg.bar.gap_around, |c| c.bar.gap_around ^= true);
+            if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space || cfg.bar.gap_around {
                 l.gap_slider(tr("Gap between the bar and windows"), cfg.bar.work_area_gap, Slide::WorkAreaGap);
             }
             l.button(tr("Bar gaps"), "", tr("Reset"), Act::Set(Rc::new(|c| {
@@ -572,6 +573,7 @@ fn rows(l: &mut List, p: Page) {
                 l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
             }
             l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
+            l.toggle(tr("Reverse the wheel for volume"), tr("Scroll down on the bar for louder"), cfg.bar.wheel_reversed, |c| c.bar.wheel_reversed ^= true);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
@@ -618,6 +620,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Videos"), "", cfg.search.videos, |c| c.search.videos ^= true);
             l.section(tr("Good to know"));
             l.note(tr("Type a sum to calculate it, “timer 10” to start a timer, “yt”, “gh”, “wiki” or “maps” and a few words to search there."));
+            l.note(tr("Put “app:”, “file:”, “folder:” or an ending such as “.pdf:” before the words to find only those."));
         }
         Page::Alerts => {
             l.section(tr("Notifications"));

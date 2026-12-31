@@ -361,6 +361,19 @@ fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
     }
 }
 
+/// An app of the Store, asked for where Windows itself starts them. The usual way goes through a part of Explorer, which
+/// is not there in permanent mode on every version of Windows ("class not registered").
+fn activate(id: &str) -> Result<()> {
+    if !id.contains('!') {
+        return Err(E_INVALIDARG.into());
+    }
+    unsafe {
+        let all: IApplicationActivationManager = CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_ALL)?;
+        let _ = CoAllowSetForegroundWindow(&all, None);
+        all.ActivateApplication(&HSTRING::from(id), None, AO_NONE).map(drop)
+    }
+}
+
 /// Start an app, on a thread of its own. What Windows says about it if it will not.
 pub fn launch(id: &str, admin: bool) -> Result<()> {
     unsafe {
@@ -385,6 +398,9 @@ pub fn launch(id: &str, admin: bool) -> Result<()> {
         return start(id, "", admin);
     }
     start(&format!("shell:AppsFolder\\{id}"), "", false).or_else(|e| {
+        if e.code() != ERROR_CANCELLED.to_hresult() && activate(id).is_ok() {
+            return Ok(());
+        }
         // The list of apps can be wrong where the program is not.
         let (target, args) = behind(id);
         if e.code() == ERROR_CANCELLED.to_hresult() || !Path::new(&target).is_file() { Err(e) } else { start(&target, &args, false) }

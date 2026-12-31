@@ -363,6 +363,12 @@ unsafe fn run(mut bar: Toolbar) {
                 ReleaseCapture();
                 ReleaseDC(hwnd, dc);
                 ShowWindow(over, SW_HIDE);
+                // Ended with Esc, it keeps the keyboard unseen until the key is let go. The window below would hear the rest of it.
+                SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+                while chosen.is_none() && GetForegroundWindow() == hwnd && smooth_platform::util::down(windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE) {
+                    while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {}
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
                 ShowWindow(hwnd, SW_HIDE);
                 if let Some(r) = chosen {
                     GdiFlush();
