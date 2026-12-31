@@ -11,7 +11,7 @@ use std::cmp::Ordering;
 pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 pub fn bar_depth(st: &State) -> f32 {
-    bar::PILL_H + f32::from(st.cfg.bar.edge_gap)
+    bar::pill_h(st) + f32::from(st.cfg.bar.edge_gap)
 }
 
 /// The full strip that maximised windows leave clear.
@@ -94,7 +94,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let placed = groups.concat();
     let gap = f32::from(st.cfg.bar.edge_gap);
     let place = |p: Placed<Island>| {
-        let rest = if p.kind == Island::Pill { bar::PILL_H } else { bar::H };
+        let rest = if p.kind == Island::Pill { bar::pill_h(st) } else { bar::H };
         let deep = match grown {
             Some((i, s)) if i == p.kind => s.1,
             _ if p.kind == Island::Pill && !edge.upright() => bar::pill_height(st),
@@ -103,7 +103,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         // A taller pill, with a notification, keeps to the edge of its neighbours.
         let rest = if p.kind == Island::Pill && deep > rest && grown.is_none_or(|g| g.0 != p.kind) { bar::H } else { rest };
         // Panels grow away from the edge.
-        (p.kind, edge.place((ctx.w, ctx.h), Seat { at: p.x, len: p.w, off: gap + (bar::PILL_H - rest) / 2.0, deep }))
+        (p.kind, edge.place((ctx.w, ctx.h), Seat { at: p.x, len: p.w, off: gap + (bar::pill_h(st) - rest) / 2.0, deep }))
     };
     let mut out: Vec<_> = placed.into_iter().map(place).collect();
     if let Some((_, r)) = out.iter_mut().find(|p| p.0 == Island::Pill && st.pill_lies()) {
@@ -119,7 +119,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
     let edge = st.cfg.bar.edge;
-    let inset = f32::from(st.cfg.bar.edge_gap) + if edge.upright() { bar::PILL_H } else { bar::pill_height(st) } + gap;
+    let inset = f32::from(st.cfg.bar.edge_gap) + if edge.upright() { bar::pill_h(st) } else { bar::pill_height(st) } + gap;
     let ((width, height), (len, deep)) = (edge.turn((ctx.w, ctx.h)), edge.turn(size));
     let len = len.min((width - 2.0 * MARGIN).max(1.0));
     let deep = deep.min((height - inset - MARGIN).max(1.0));
@@ -173,6 +173,21 @@ mod tests {
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
+    }
+    #[test]
+    fn all_islands_can_have_one_height() {
+        let sh = shared();
+        for edge in Edge::ALL.iter().copied() {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.edge = edge;
+            let lines = |st: &State, ctx: &mut Ctx| -> Vec<(f32, f32)> { islands(st, &sh, ctx, None).iter().map(|p| edge.seat((1920.0, 1080.0), p.1)).map(|s| (s.off, s.far())).collect() };
+            assert!(lines(&st, &mut ctx).iter().any(|l| l.1 - l.0 > bar::H), "as it always was");
+            st.cfg.bar.same_height = true;
+            let gap = f32::from(st.cfg.bar.edge_gap);
+            assert!(lines(&st, &mut ctx).iter().all(|l| *l == (gap, gap + bar::H)), "{edge:?}");
+            st.toast = Some(toast());
+            assert!(lines(&st, &mut ctx).iter().any(|l| l.1 - l.0 > bar::H + 10.0), "a notification still has its room");
+        }
     }
     #[test]
     fn clock_seconds_do_not_move_the_other_islands() {
@@ -321,7 +336,7 @@ mod tests {
             let r = popover(&st, ctx, button, size);
             assert_eq!((r.w, r.h), size);
             assert_eq!(r.cx(), button.cx());
-            assert_eq!(r.bottom(), ctx.h - MARGIN - bar::PILL_H - 10.0);
+            assert_eq!(r.bottom(), ctx.h - MARGIN - bar::pill_h(&st) - 10.0);
         }
     }
     #[test]

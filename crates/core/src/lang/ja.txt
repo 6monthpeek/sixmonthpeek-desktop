@@ -646,3 +646,5 @@ Install = インストール
 Smooth Desktop is installed = Smooth Desktop はインストール済みです
 Middle = 中央
 An island can stand with the others in the middle, or at either end of the screen. = アイランドは他と一緒に中央に、または画面のどちらかの端に置けます。
+Same height for all islands = すべてのアイランドを同じ高さにする
+Otherwise the pill is a little taller = オフのときはピルが少し高くなります

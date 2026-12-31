@@ -13,6 +13,10 @@ use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
+/// How high the pill is when it lies still: a little more than the others, unless all are to be the same.
+pub fn pill_h(st: &State) -> f32 {
+    if st.cfg.bar.same_height { H } else { PILL_H }
+}
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
@@ -37,7 +41,7 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     fn new<'u>(ui: Option<&'u mut Ui<'a, 'p>>, sh: &'u Shared, st: &State, i: Island) -> Flow<'u, 'a, 'p> {
         let down = st.cfg.bar.edge.upright() && (i != Island::Pill || !st.pill_lies());
         let h = match i {
-            Island::Pill if down => PILL_H,
+            Island::Pill if down => pill_h(st),
             Island::Pill => pill_height(st),
             _ => H,
         };
@@ -157,22 +161,22 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 /// How much of an upright bar the pill keeps, also while it lies there and says something else.
 pub fn pill_slot(st: &State, sh: &Shared) -> f32 {
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H, down: true };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), down: true };
     brief(&mut f, st, if st.pill_lies() { st.pill_rest() } else { st.pill() });
     f.x.ceil()
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast => 62.0,
-        _ => PILL_H,
+        _ => pill_h(st),
     }
 }
 /// How wide the pill is when it has nothing to say. On a locked bar that much is always kept for it.
 pub fn rest(st: &State, sh: &Shared) -> f32 {
     if st.cfg.bar.edge.upright() {
-        return PILL_H;
+        return pill_h(st);
     }
-    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: PILL_H, down: false };
+    let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h: pill_h(st), down: false };
     idle(&mut f, st);
     f.x.ceil()
 }
@@ -795,14 +799,21 @@ pub fn music_color(st: &State) -> Color {
 /// Where the picture of a screenshot sits in the pill.
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
+    // As far from the edges above and below as from the round end.
+    let high = SHOT_H.min(pill_h(st) - 2.0 * SHOT_GAP);
     if st.cfg.bar.edge.upright() {
-        let h = (SHOT_H * p.h as f32 / p.w.max(1) as f32).clamp(SHOT_H * 0.6, SHOT_H).round();
-        return Some(rect((PILL_H - SHOT_H) / 2.0, SHOT_GAP + 2.0, SHOT_H, h));
+        let h = (high * p.h as f32 / p.w.max(1) as f32).clamp(high * 0.6, high).round();
+        return Some(rect((pill_h(st) - high) / 2.0, SHOT_GAP + 2.0, high, h));
     }
-    let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
-    Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
+    let w = (high * p.w as f32 / p.h.max(1) as f32).clamp(high, 64.0).round();
+    Some(rect(SHOT_GAP, (pill_h(st) - high) / 2.0, w, high))
 }
 
+/// A name and what belongs to it below, both in the pill.
+fn two_lines(r: Rect) -> (Rect, Rect) {
+    let top = (r.h - 34.0) / 2.0;
+    (rect(r.x, top, r.w, 18.0), rect(r.x, top + 17.0, r.w, 16.0))
+}
 fn idle(f: &mut Flow, st: &State) {
     let c = f.c;
     f.gap(18.0);
@@ -836,8 +847,8 @@ fn pill(f: &mut Flow, st: &State) {
                 if n > 1 {
                     return ui.text(&title, on_line(r, 13.0), 13.0, 600, if waits { c.warn } else { c.text });
                 }
-                ui.text(&title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(doing(a.phase), rect(r.x, 23.0, r.w, 16.0), 11.5, 400, if waits { c.warn } else { c.dim });
+                ui.text(&title, two_lines(r).0, 13.0, 600, c.text);
+                ui.text(doing(a.phase), two_lines(r).1, 11.5, 400, if waits { c.warn } else { c.dim });
             });
             f.gap(18.0);
         }
@@ -856,7 +867,7 @@ fn pill(f: &mut Flow, st: &State) {
             let shown = if st.cfg.look.steady_song { 210.0 } else { w.clamp(60.0, 210.0) };
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
-                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
+                let (title, artist) = if t.artist.is_empty() { (r, None) } else { (two_lines(r).0, Some(two_lines(r).1)) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);
                 if full > r.w && st.cfg.look.marquee && st.look.animations {
                     ui.out.marquee = Some((title, t.title.clone(), style));
@@ -942,8 +953,8 @@ fn pill(f: &mut Flow, st: &State) {
             let (title, sub) = (tr("Screenshot"), tr("Drag it anywhere"));
             let w = f.sh.measure(title, 13.0, 600, None).0.max(f.sh.measure(sub, 11.5, 400, None).0).ceil() + 2.0;
             f.add(w, |ui, r| {
-                ui.text(title, rect(r.x, 6.0, r.w, 18.0), 13.0, 600, c.text);
-                ui.text(sub, rect(r.x, 23.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(title, two_lines(r).0, 13.0, 600, c.text);
+                ui.text(sub, two_lines(r).1, 11.5, 400, c.dim);
             });
             f.gap(20.0);
         }
@@ -1089,7 +1100,7 @@ fn brief(f: &mut Flow, st: &State, what: Pill) {
             f.gap(11.0);
         }
         // A notification lies down to be read, and otherwise there is nothing to tell.
-        _ => f.add(PILL_H, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
+        _ => f.add(pill_h(st), |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent)),
     }
 }
 /// The clock of an upright bar: the hours close above the minutes, large and always with two figures, and then the rest.

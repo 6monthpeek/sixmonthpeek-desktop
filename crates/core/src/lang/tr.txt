@@ -646,3 +646,5 @@ Install = Yükle
 Smooth Desktop is installed = Smooth Desktop yüklü
 Middle = Orta
 An island can stand with the others in the middle, or at either end of the screen. = Bir ada diğerleriyle birlikte ortada ya da ekranın iki ucundan birinde durabilir.
+Same height for all islands = Tüm adalar aynı yükseklikte
+Otherwise the pill is a little taller = Kapalıyken hap biraz daha yüksektir

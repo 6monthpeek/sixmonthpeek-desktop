@@ -647,3 +647,5 @@ Install = Cài đặt
 Smooth Desktop is installed = Smooth Desktop đã được cài đặt
 Middle = Giữa
 An island can stand with the others in the middle, or at either end of the screen. = Một đảo có thể nằm giữa cùng các đảo khác hoặc ở một trong hai đầu màn hình.
+Same height for all islands = Mọi đảo cao bằng nhau
+Otherwise the pill is a little taller = Nếu tắt, nút trung tâm cao hơn một chút

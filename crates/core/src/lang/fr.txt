@@ -644,3 +644,5 @@ Install = Installer
 Smooth Desktop is installed = Smooth Desktop est installé
 Middle = Milieu
 An island can stand with the others in the middle, or at either end of the screen. = Un îlot peut rester avec les autres au milieu, ou se placer à l’une des extrémités de l’écran.
+Same height for all islands = Même hauteur pour tous les îlots
+Otherwise the pill is a little taller = Sinon, la pilule est un peu plus haute

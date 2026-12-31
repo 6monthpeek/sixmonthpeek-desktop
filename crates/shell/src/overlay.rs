@@ -933,7 +933,7 @@ impl Overlay {
         let x = from.unwrap_or(self.edge.turn((self.ctx.w, self.ctx.h)).0 / 2.0);
         // Over the edge, `pull` pixels to the side. A pill that lies on an upright bar has further to go.
         let away = |r: Rect, pull: f32, scale: f32| {
-            let far = if self.edge.upright() { r.w.max(views::bar::PILL_H) + 30.0 } else { 76.0 };
+            let far = if self.edge.upright() { r.w.max(views::bar::pill_h(st)) + 30.0 } else { 76.0 };
             let ((x, y), (dx, dy)) = (self.edge.inward(-far * self.scale), self.edge.turn((pull, 0.0)));
             Away { x: x + dx, y: y + dy, scale }
         };

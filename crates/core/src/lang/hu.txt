@@ -644,3 +644,5 @@ Install = Telepítés
 Smooth Desktop is installed = A Smooth Desktop telepítve van
 Middle = Középen
 An island can stand with the others in the middle, or at either end of the screen. = Egy sziget állhat a többivel középen, vagy a képernyő bármelyik végén.
+Same height for all islands = Egyforma magas szigetek
+Otherwise the pill is a little taller = Különben a pirula kicsit magasabb

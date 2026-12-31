@@ -646,3 +646,5 @@ Install = 安裝
 Smooth Desktop is installed = Smooth Desktop 已安裝
 Middle = 置中
 An island can stand with the others in the middle, or at either end of the screen. = 島可以和其他島一起置中，也可以放在螢幕的任一端。
+Same height for all islands = 所有島高度相同
+Otherwise the pill is a little taller = 否則膠囊會稍高一些

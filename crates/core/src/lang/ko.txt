@@ -645,3 +645,5 @@ Install = 설치
 Smooth Desktop is installed = Smooth Desktop이 설치되어 있습니다
 Middle = 가운데
 An island can stand with the others in the middle, or at either end of the screen. = 아일랜드는 다른 것들과 함께 가운데에 두거나 화면의 어느 한쪽 끝에 둘 수 있습니다.
+Same height for all islands = 모든 아일랜드를 같은 높이로
+Otherwise the pill is a little taller = 끄면 캡슐이 조금 더 높습니다

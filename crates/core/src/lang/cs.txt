@@ -644,3 +644,5 @@ Install = Nainstalovat
 Smooth Desktop is installed = Smooth Desktop je nainstalován
 Middle = Uprostřed
 An island can stand with the others in the middle, or at either end of the screen. = Ostrůvek může stát s ostatními uprostřed, nebo na kterémkoli konci obrazovky.
+Same height for all islands = Stejná výška všech ostrůvků
+Otherwise the pill is a little taller = Jinak je pilulka o něco vyšší

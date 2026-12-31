@@ -49,6 +49,7 @@ pub fn run(args: &[String]) -> Result<()> {
             st.drafts.insert(Field::Find, TextBox::new(t));
         }
         st.cfg.bar.locked = has("locked");
+        st.cfg.bar.same_height = has("even");
         if let Some(e) = [("left", Edge::Left), ("right", Edge::Right), ("top", Edge::Top)].iter().find(|e| has(e.0)) {
             st.cfg.bar.edge = e.1;
         }

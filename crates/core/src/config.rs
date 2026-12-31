@@ -215,6 +215,8 @@ pub struct Bar {
     pub locked: bool,
     /// How far from the middle of the screen the pill stood when they were locked, by the place of the screen.
     pub locked_at: BTreeMap<String, f32>,
+    /// The pill is no taller than the other islands.
+    pub same_height: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -438,6 +440,7 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
+            same_height: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
