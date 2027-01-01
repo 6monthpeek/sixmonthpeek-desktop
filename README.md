@@ -3,7 +3,7 @@
 A desktop for Windows 11: the glass bar, Start, quick search and panels of [Smooth Desktop](https://github.com/laroping/smooth-desktop), on the way to becoming
 one place for the tools you already like and the AI agents that work for you.
 
-> **Early days.** There is no release yet, only the source. What is listed under *Planned* is not there yet.
+> **Early days.** [Get the newest version](https://github.com/6monthpeek/sixmonthpeek-desktop/releases/latest). What is listed under *Planned* is not there yet.
 
 ![The look this starts from: quick settings, home panel and Start above the bar](docs/images/dark.webp)
 
@@ -26,12 +26,23 @@ one place for the tools you already like and the AI agents that work for you.
 - A dock: a second row of islands at another edge, while the bar stays where it is. Each hides and keeps its space on its own. It is there from the start, and gone when you do not want it.
 - All apps in Start as a grid or as a list, by name, by use or by when they came. The list says why an app is where it is: how long you used it in the last thirty days, or since when it is here.
 - A page where you arrange both by dragging, on a picture of your screen (*Settings, Layout*), with ready-made ways to begin with and every step to be taken back.
+- A size each for the bar, the dock and the panels, and for any single panel with a right click.
+- The limits of all accounts in Hermes Agent, with the plugin [Quota Board](https://github.com/6monthpeek/hermes-quota-board).
+
+## Getting it
+
+1. Download `sixmonthpeek-desktop.exe` from the [newest release](https://github.com/6monthpeek/sixmonthpeek-desktop/releases/latest), or `sixmonthpeek-desktop-arm64.exe` for Windows on ARM.
+2. Put it into a folder of your own and open it. It takes the place of the taskbar. *Quit* in the menu of the bar gives that back at once.
+3. *Settings, General* has a button that installs it, with an entry in Start and one in Installed apps.
+
+It is not signed, so Windows may warn you that it does not know who made it. The release page shows the SHA-256 of each file. New versions are fetched from there, checked against it and put in
+place while you are away; the one before comes back if a new one does not start. *Settings, About, Auto-update* switches that off.
 
 ## Planned
 
 Answering an agent from the bar: at the moment a click leads to its window, and the answer is given there.
 
-## Trying it
+## Building it
 
 Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, then:
 
@@ -49,7 +60,8 @@ taskbar, and `--quit` gives everything back at once. If the taskbar should ever 
 
 Windows 11 için masaüstü kabuğu. Smooth Desktop'ın üzerine kuruludur. Klasörler File Pilot'ta, görevler RustWTM'de açılır; Hermes Agent, Claude Code ve Codex'in
 durumu barda ve kendi panelinde görünür. Bar yerinde kalırken başka bir kenarda ayrı bir dock açılabilir; adalar *Ayarlar, Yerleşim* sayfasında ekranın küçük bir resminde
-sürüklenir. Henüz yayınlanmış sürüm yok, kaynaktan derlenir.
+sürüklenir. [En yeni sürümü indirip](https://github.com/6monthpeek/sixmonthpeek-desktop/releases/latest) açmanız yeterli. Dosya imzalı olmadığı için Windows uyarabilir.
+Sonraki sürümler siz bilgisayar başında değilken kendiliğinden kurulur.
 
 ## Licence and thanks
 

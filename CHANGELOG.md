@@ -1,6 +1,8 @@
 # Changes
 
-## Not released yet
+## 0.2.0
+
+The first version to download, and the first that replaces itself with the next one.
 
 - A name and a place of its own: settings in `%LOCALAPPDATA%\Sixmonthpeek Desktop`, and its own windows, tasks and entries in the registry. Smooth Desktop on the same computer is left alone, and new versions of it are never installed over this program.
 - The settings of Smooth Desktop are copied at the first start. The original stays where it is.
