@@ -1511,6 +1511,7 @@ impl App {
             }
             Msg::Guests(n) => self.guest_news(n),
             Msg::Connect(n) => self.connect_news(n),
+            Msg::Limits(who, n) => self.limits_news(who, n),
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
@@ -2484,6 +2485,7 @@ impl App {
                 self.find_guests();
                 crate::connect::look_again(&self.link);
             }
+            What::Widget(Island::Agents) => self.ask_limits(),
             _ => {}
         }
     }

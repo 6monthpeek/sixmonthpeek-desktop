@@ -95,3 +95,5 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 - Who waits for you comes first, whoever has waited longest at the top; then what failed, what is at work, what is done.
 - One line each: who and since when, below it what it does and with what. Those that wait stand on a tint.
 - Never a word of what it is about. The bar does not know it.
+- Below them is what is used of the plans: a line for each, the hours to the left and the week to the right, so that the same stands under the same. The number is always there; from 75% it and its bar are in `warn`, from 90% in `bad`.
+- When it starts over is said as short as it can be: the time within a day, the day after that. A screen reader hears both.

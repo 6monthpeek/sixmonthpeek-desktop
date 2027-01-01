@@ -264,6 +264,13 @@ of T3 Code that was there before the bar. What is over leaves after twelve hours
 
 A click leads to that window, for Hermes to the session (`hermes://open/<session>?profile=<name>`). An app that sends its own message about the same thing is not repeated for five seconds.
 
+**What is used of the plans** (`core/limits.rs`, `shell/limits.rs`, `views/limits.rs`) is asked of the programs: `get_usage` of Claude Code, `account/rateLimits/read` of Codex's app server, `agy usage --json`.
+None of them asks a model for that. Codex also writes its limits into its sessions, but those are full of what was said, so they stay closed. It happens when the panel opens and the last answers are older than
+five minutes, or one of them failed: no clock runs for it. Each has 40 seconds, and is ended with all it has started if it takes longer. The answers are only in memory.
+
+- *No limits* and *cannot say* are not the same. Who pays by use, or has not signed in, has no line. Claude Code says that there are limits and gives none when it could not reach who counts: then the last ones stay.
+- It is the account each program is signed in with. With a key in `ANTHROPIC_AUTH_TOKEN` Claude Code uses no plan, and says so.
+
 ## The order of all apps
 
 `core/listing.rs` puts them in order and says what letter each stands under. Use is what the screen time already knows, over thirty days. It changes all the time, so it is only looked at when Start opens, and

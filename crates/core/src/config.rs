@@ -456,6 +456,8 @@ pub struct Alerts {
     pub codes: bool,
     pub seconds: u32,
     pub agents: Agents,
+    /// The panel of the agents also shows how much of their plans is used.
+    pub limits: bool,
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
     pub muted: Vec<String>,
@@ -657,7 +659,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Needed, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Needed, limits: true, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {

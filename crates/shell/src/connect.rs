@@ -6,6 +6,7 @@ use crate::views::topic;
 use smooth_core::config::Agents;
 use smooth_core::connect::{self as rules, LIST, NAME, OLDEST, OLDEST_CODEX};
 use smooth_core::i18n::tr;
+use smooth_core::limits::Who;
 use smooth_core::release::Version;
 use smooth_core::told::Source;
 use smooth_platform::util;
@@ -59,9 +60,20 @@ fn program(s: Source) -> Option<PathBuf> {
         Source::ClaudeCode => (["claude.exe", "claude.cmd"], [var("USERPROFILE").map(|p| p.join(r".local\bin")), var("APPDATA").map(|p| p.join("npm"))]),
         Source::Codex => (["codex.exe", "codex.cmd"], [var("LOCALAPPDATA").map(|p| p.join(r"Programs\OpenAI\Codex\bin")), var("APPDATA").map(|p| p.join("npm"))]),
     };
+    search(names, places)
+}
+fn search(names: [&str; 2], places: [Option<PathBuf>; 2]) -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     // An alias of Windows cannot be opened as a file, but it is there.
     std::env::split_paths(&path).chain(places.into_iter().flatten()).flat_map(|d| names.map(|n| d.join(n))).find(|p| p.symlink_metadata().is_ok())
+}
+/// The program that knows these limits.
+pub fn knows(who: Who) -> Option<PathBuf> {
+    match who {
+        Who::ClaudeCode => program(Source::ClaudeCode),
+        Who::Codex => program(Source::Codex),
+        Who::Antigravity => search(["agy.exe", "agy.cmd"], [var("LOCALAPPDATA").map(|p| p.join(r"agy\bin")), None]),
+    }
 }
 /// Where it keeps its settings.
 fn home(s: Source) -> PathBuf {

@@ -31,7 +31,7 @@ pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
         0 => EMPTY + if connected(st) { 0.0 } else { 44.0 },
         n => n.min(MOST) as f32 * ROW,
     };
-    (W, (PAD * 2.0 + 32.0 + list).min(ctx.h - 90.0))
+    (W, (PAD * 2.0 + 32.0 + list + super::limits::height(st)).min(ctx.h - 90.0))
 }
 
 /// How many wait and how many work, in words. `None`: neither.
@@ -41,17 +41,21 @@ pub fn summary(st: &State) -> Option<String> {
     let all: Vec<_> = [part(waits, "agent waits for you", "agents wait for you"), part(works, "agent at work", "agents at work")].into_iter().flatten().collect();
     (!all.is_empty()).then(|| all.join(", "))
 }
+/// A time that was told in seconds since 1970, in the one of here.
+pub fn here(st: &State, utc_then: i64) -> i64 {
+    utc_then + (st.now - utc(st) + 450).div_euclid(900) * 900
+}
+/// The time, with the day before it if it is not today.
+pub fn moment(st: &State, utc_then: i64) -> String {
+    let then = here(st, utc_then);
+    let (clock, day) = (st.clock(minutes(then)), Date::of(then));
+    if day == st.today() { clock } else { format!("{} {clock}", weekday_short(day.weekday())) }
+}
 /// What one of them is up to.
 fn state(st: &State, a: &Agent) -> String {
     match a.phase {
         Phase::Idle => tr("Resting").into(),
-        // In its own time, or on another day.
-        Phase::Failed if a.resets > utc(st) => {
-            let here = (st.now - utc(st) + 450).div_euclid(900) * 900;
-            let (then, day) = (a.resets + here, Date::of(a.resets + here));
-            let clock = st.clock(minutes(then));
-            tr("Limit reached until {}").replace("{}", &if day == st.today() { clock } else { format!("{} {clock}", weekday_short(day.weekday())) })
-        }
+        Phase::Failed if a.resets > utc(st) => tr("Limit reached until {}").replace("{}", &moment(st, a.resets)),
         Phase::Failed if a.error.contains("limit") => tr("Limit reached").into(),
         p => super::bar::doing(p).into(),
     }
@@ -97,6 +101,11 @@ pub fn draw(ui: &mut Ui) {
         ui.button(r.center(r.w, 28.0), None, tr("Clear finished"), Kind::Quiet, Act::AgentsClear);
     }
     ui.text(tr("Agents"), head, 15.0, 600, c.text);
+    let limits = super::limits::height(st);
+    // On a small screen the agents go first.
+    if limits > 0.0 && a.h >= limits + ROW {
+        super::limits::draw(ui, a.cut_bottom(limits));
+    }
     if !all.is_empty() {
         ui.out.body = Some((a, all.len() as f32 * ROW));
         return;
@@ -110,7 +119,7 @@ pub fn draw(ui: &mut Ui) {
 }
 
 /// The colours that call are made for signs. Small words on light glass need more of the ink of the others to be read.
-fn ink(c: &Palette, col: Color) -> Color {
+pub fn ink(c: &Palette, col: Color) -> Color {
     if c.dark { col } else { col.mix(c.text, 0.45) }
 }
 /// A shape for each state, so that nobody has to tell colours apart.

@@ -55,6 +55,8 @@ pub enum Msg {
     AgentsLeft(u32),
     /// Of the agents that can be connected.
     Connect(crate::connect::News),
+    /// Of the limits of their plans.
+    Limits(smooth_core::limits::Who, crate::limits::News),
     /// Of File Pilot and RustWTM.
     Guests(crate::guests::News),
     /// Permanent mode was switched, or not.

@@ -359,6 +359,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 });
                 What::Widget(Island::Agents)
             }
+            Some(("limits", how)) => {
+                st.links[0].on = true;
+                st.agents = Some(agents(2));
+                limits(st, how);
+                What::Widget(Island::Agents)
+            }
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -554,6 +560,27 @@ fn agents(many: usize) -> Vec<Agent> {
     all.extend((all.len()..many).map(|i| one(&format!("codex:{i}"), "Codex", Phase::Working, i as i64)));
     all.truncate(many);
     all
+}
+fn limits(st: &mut State, how: &str) {
+    use crate::limits::{Seen, Stage};
+    use smooth_core::limits::{Row, Window};
+    let now = os::util::now();
+    let row = |of: &str, short: Option<(f32, i64)>, long: f32, extra| Row {
+        of: of.into(),
+        short: short.map(|(used, h)| Window { minutes: 300, used, resets: now + h * 3600 }),
+        long: Some(Window { minutes: 10080, used: long, resets: now + 100 * 3600 }),
+        extra,
+    };
+    let here = |stage, rows| Seen { here: true, stage, rows };
+    st.limits.of = match how {
+        "asking" => [(); 3].map(|()| here(Stage::Asked, vec![])),
+        "failed" => [here(Stage::Idle, vec![row("Max", Some((27.0, 2)), 27.0, false)]), here(Stage::Failed, vec![]), Seen::default()],
+        _ => [
+            here(Stage::Idle, vec![row("Max", Some((27.0, 2)), 78.0, false), row("Opus", None, 41.0, true)]),
+            here(Stage::Idle, vec![row("Plus", Some((96.0, 1)), 61.0, false)]),
+            here(Stage::Idle, vec![row("Gemini Models", None, 3.0, false)]),
+        ],
+    };
 }
 fn agent(title: &str, phase: Phase) -> Agent {
     Agent { id: title.into(), title: title.into(), project: "Notes".into(), phase, ..Default::default() }

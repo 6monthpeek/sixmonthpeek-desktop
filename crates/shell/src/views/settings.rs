@@ -645,6 +645,8 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Screenshots"), tr("They wait in the pill for a moment, to be dragged where you need them"), cfg.alerts.shots, |c| c.alerts.shots ^= true);
             l.section(tr("Agents"));
             l.pick(tr("Show in the pill"), "", picks!(cfg.alerts.agents, alerts.agents; tr("Off") => Agents::Off, tr("When needed") => Agents::Needed, tr("Also when done") => Agents::All));
+            let asked = tr("Asked when the panel of the agents opens: {}").replace("{}", "Claude Code, Codex, Antigravity");
+            l.toggle(tr("Usage limits"), &asked, cfg.alerts.limits, |c| c.alerts.limits ^= true);
             agent_rows::rows(l);
             l.section(tr("From other programs"));
             for id in &cfg.alerts.muted {

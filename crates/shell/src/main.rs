@@ -12,6 +12,7 @@ mod guests;
 mod icons;
 mod input;
 mod libraries;
+mod limits;
 mod install;
 mod instead;
 mod intercept;

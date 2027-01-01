@@ -450,6 +450,8 @@ pub struct State {
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub known: crate::told::Known,
+    /// How much of their plans is used.
+    pub limits: crate::limits::Known,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub brightness_hint: Option<f32>,
@@ -571,6 +573,7 @@ impl State {
             badges: Default::default(),
             agents: None,
             known: Default::default(),
+            limits: Default::default(),
             tasks: vec![],
             order: vec![],
             tray_drag: None,

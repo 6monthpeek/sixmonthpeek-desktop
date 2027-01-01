@@ -18,6 +18,7 @@ pub mod i18n;
 pub mod identity;
 pub mod ics;
 pub mod layout;
+pub mod limits;
 pub mod listing;
 pub mod picture;
 pub mod looks;

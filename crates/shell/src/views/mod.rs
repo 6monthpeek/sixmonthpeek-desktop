@@ -5,6 +5,7 @@ pub mod clips;
 pub mod find;
 pub mod guests;
 pub mod home;
+pub mod limits;
 pub mod menu;
 pub mod quick;
 pub mod settings;
