@@ -4,7 +4,6 @@
 //!
 //! This wants a desktop without an Explorer, where nobody works, and has to be told that it is on one.
 use smooth_platform::{taskbar, wins};
-use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicI32, AtomicIsize, AtomicU64, Ordering::SeqCst};
 use std::sync::mpsc::channel;
@@ -92,7 +91,7 @@ fn somebody_else_gives_it_back() {
     }
 }
 
-struct Explorer(Child, PathBuf);
+struct Explorer(Child);
 impl Explorer {
     fn start(dir: &std::path::Path) -> Explorer {
         let exe = dir.join("explorer.exe");
@@ -100,7 +99,7 @@ impl Explorer {
             std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
         }
         let child = Command::new(&exe).args(["--exact", "explorer_itself", "--ignored"]).env("SMOOTH_LAB_EXPLORER", "1").spawn().unwrap();
-        let e = Explorer(child, dir.into());
+        let e = Explorer(child);
         assert!(soon(|| taskbar::explorer_bars().len() == 2), "it does not start");
         e
     }
@@ -149,7 +148,9 @@ fn it_stays_away_and_comes_back() {
 
     // What the program does when it hears of one.
     let (tx, rx) = channel();
-    wins::watch(std::sync::Arc::new(move |c| drop(tx.send(c))));
+    wins::watch(std::sync::Arc::new(move |c| {
+        let _ = tx.send(c);
+    }));
     spawn(move || {
         let mut due: Option<Instant> = None;
         loop {

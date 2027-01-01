@@ -82,7 +82,7 @@ mod tests {
     const SCREENS: [(f32, f32); 6] = [(1920.0, 1080.0), (3840.0, 2160.0), (1280.0, 720.0), (1366.0, 768.0), (1080.0, 1920.0), (2560.0, 1080.0)];
     fn state(bar: Edge, dock: Option<Edge>) -> State {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        let mut st = State::new(Default::default(), look);
+        let mut st = State::new(crate::state::one_bar(), look);
         st.cfg.bar.edge = bar;
         if let Some(e) = dock {
             st.cfg.dock.edge = e;

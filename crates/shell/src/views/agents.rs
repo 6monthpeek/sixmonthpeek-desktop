@@ -219,7 +219,7 @@ mod tests {
 
     fn state_with(agents: Vec<Agent>) -> State {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        let mut st = State::new(Default::default(), look);
+        let mut st = State::new(crate::state::one_bar(), look);
         st.now = utc(&st) + 2 * 3600;
         st.agents = Some(agents);
         st

@@ -475,7 +475,7 @@ impl Default for General {
             language: crate::i18n::AUTO.into(),
             name: String::new(),
             account_picture: true,
-            size: Size::Normal,
+            size: Size::Larger,
             replace_taskbar: true,
             win_key: true,
             alt_tab: true,
@@ -485,7 +485,7 @@ impl Default for General {
             touchpad_gestures: None,
             own_files: true,
             typing_filters: false,
-            smooth_snip: None,
+            smooth_snip: Some(true),
             own_tasks: true,
             files_in: FilesIn::FilePilot,
             tasks_in: TasksIn::Rustwtm,
@@ -498,7 +498,7 @@ impl Default for General {
             settings_chord: 0,
             clips_chord: 0,
             snip_chord: 0,
-            clock: Clock::Auto,
+            clock: Clock::H12,
             show_seconds: false,
             uniform_clock_style: false,
             clock_format: String::new(),
@@ -519,7 +519,7 @@ impl Default for Look {
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
-            genie: false,
+            genie: true,
             marquee: true,
             album_colour: true,
             steady_song: false,
@@ -587,8 +587,9 @@ impl Default for Bar {
     fn default() -> Self {
         use Island::*;
         Self {
-            edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps],
+            edge: Edge::Top,
+            // The last of them stands in the corner, where Windows has the same button.
+            order: vec![Disk, Cpu, Memory, Pill, Tray, Apps, Status, Agents, ShowDesktop],
             all_screens: true,
             per_screen: false,
             without: BTreeMap::new(),
@@ -602,7 +603,7 @@ impl Default for Bar {
             pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
-            hide: Hide::Never,
+            hide: Hide::Covered,
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,
@@ -614,7 +615,7 @@ impl Default for Bar {
             labels: true,
             battery: BatteryLook::Classic,
             layout: false,
-            stands: BTreeMap::new(),
+            stands: [Status, Agents, ShowDesktop].map(|i| (i, Stand::End)).into(),
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],
@@ -647,7 +648,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Needed, shots: true, muted: vec![] }
     }
 }
 impl Default for Games {
@@ -697,6 +698,14 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
         };
+        // From before there was a dock. Who has arranged a bar keeps it.
+        if t.contains_key("bar") && !t.contains_key("dock") {
+            c.dock.on = false;
+        }
+        // The same for what stands at the ends of the screen: with an order of one's own nothing goes there by itself.
+        if t.get("bar").is_some_and(|b| b.get("order").is_some() && b.get("stands").is_none()) {
+            c.bar.stands.clear();
+        }
         c.repair();
         c
     }
@@ -772,6 +781,37 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn as_it_comes() {
+        use Island::*;
+        for c in [Config::default(), Config::parse(""), Config::parse("[general]\nlanguage = 'tr'\n")] {
+            assert_eq!((c.bar.edge, c.bar.hide), (Edge::Top, Hide::Covered));
+            assert_eq!(c.line(crate::dock::Row::Bar), [Disk, Cpu, Memory, Pill, Tray, Status, Agents, ShowDesktop]);
+            assert!([Status, Agents, ShowDesktop].iter().all(|i| c.stand(crate::dock::Row::Bar, *i) == Stand::End), "at the end of the screen");
+            assert!([Disk, Cpu, Memory, Pill, Tray].iter().all(|i| c.stand(crate::dock::Row::Bar, *i) == Stand::Row));
+            assert!(c.dock.on && c.dock.edge == Edge::Bottom && c.dock.hide == Hide::Covered);
+            assert_eq!(c.line(crate::dock::Row::Dock), [Apps]);
+            assert!(c.look.genie && c.hears_agents() && c.alerts.agents == super::Agents::Needed);
+            assert_eq!((c.general.size, c.general.clock, c.general.smooth_snip), (Size::Larger, Clock::H12, Some(true)));
+            // Nobody's own things come along.
+            assert!(c.bar.start_pins.is_none() && c.bar.pins.is_none() && c.weather.town.is_none() && c.general.name.is_empty() && c.feeds.github.is_empty());
+            assert!(!c.general.welcomed);
+        }
+    }
+    #[test]
+    fn who_had_a_bar_before_there_was_a_dock_keeps_it_as_it_was() {
+        // The file of Smooth Desktop, or an old one of ours: it names every island, and knows no dock.
+        for edge in ["top", "bottom", "left"] {
+            let c = Config::parse(&format!("[bar]\nedge = '{edge}'\nhide = 'never'\norder = ['memory', 'status', 'pill', 'apps']\n[alerts]\nagents = 'off'\n"));
+            assert!(!c.dock.on, "{edge}");
+            assert_eq!(c.line(crate::dock::Row::Bar), [Island::Memory, Island::Status, Island::Pill, Island::Apps]);
+            assert_eq!((c.bar.hide, c.hears_agents()), (Hide::Never, false));
+            assert!(c.bar.stands.is_empty(), "all of them stay in the middle");
+            // What is written down then says so, and is read the same way again.
+            assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        }
+        assert!(Config::parse("[bar]\nedge = 'top'\n[dock]\non = true\n").dock.on);
+    }
     #[test]
     fn everything_as_at_first_but_what_is_ones_own() {
         let mut c = Config::default();
@@ -862,7 +902,8 @@ mod tests {
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         c.bar.floating_panels = true;
         c.bar.locked_at.insert("-1920,0".into(), 156.5);
-        assert!(!c.bar.order.contains(&Island::ShowDesktop));
+        c.bar.stands.clear();
+        c.bar.order.retain(|i| *i != Island::ShowDesktop);
         assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Row);
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::End);
@@ -929,7 +970,7 @@ mod tests {
     #[test]
     fn one_bad_value_costs_one_value() {
         let c = Config::parse("[look]\ntint = \"lots\"\nglass = \"solid\"\n[general]\nname = \"Ola\"\nsize = \"gigantic\"\n[bar]\norder = [\"cpu\", \"cpu\"]\n");
-        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.62, "Ola", Size::Normal));
+        assert_eq!((c.look.glass, c.look.tint, c.general.name.as_str(), c.general.size), (Glass::Solid, 0.62, "Ola", Size::Larger));
         for must in [Island::Pill, Island::Apps, Island::Status] {
             assert_eq!(c.bar.order.iter().filter(|i| **i == must).count(), 1);
         }

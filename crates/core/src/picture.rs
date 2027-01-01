@@ -163,7 +163,7 @@ mod tests {
 
     const FRAME: Rect = Rect { x: 26.0, y: 60.0, w: 612.0, h: 214.0 };
     fn with(bar: Edge, dock: Option<Edge>) -> Config {
-        let mut c = Config::default();
+        let mut c = Config::parse("[bar]\norder = ['disk', 'memory', 'cpu', 'status', 'pill', 'apps']");
         c.set_edge(Row::Bar, bar);
         if let Some(e) = dock {
             c.dock.edge = e;

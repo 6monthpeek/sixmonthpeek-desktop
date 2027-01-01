@@ -87,7 +87,7 @@ impl Config {
 pub enum Ready {
     /// All of them in one row, wherever the bar is.
     OneBar,
-    /// The bar at the top, and the apps at the bottom.
+    /// The bar at the top, with the clock, the agents and the button for the desktop in the corner, and the apps at the bottom.
     BarAndDock,
     /// At the bottom, with the apps in the middle, and the clock and the button for the desktop in the corner.
     LikeTaskbar,
@@ -103,8 +103,9 @@ impl Ready {
             Ready::OneBar => {}
             Ready::BarAndDock => {
                 (c.bar.edge, c.dock.edge) = (Edge::Top, Edge::Bottom);
-                let usual = Dock::default();
-                (c.dock.order, c.dock.stands) = (usual.order, usual.stands);
+                let usual = Config::default();
+                c.bar.stands = usual.bar.stands.into_iter().filter(|(i, _)| c.bar.order.contains(i)).collect();
+                (c.dock.order, c.dock.stands) = (usual.dock.order, usual.dock.stands);
                 c.switch_dock(true);
             }
             Ready::LikeTaskbar => {
@@ -152,7 +153,7 @@ mod tests {
         assert!(c.line(Row::Bar).iter().all(|i| c.stand(Row::Bar, *i) == Stand::Row));
 
         Ready::BarAndDock.apply(&mut c);
-        assert_eq!((c.edge(Row::Bar), c.line(Row::Bar)), (Edge::Top, vec![Disk, Status, Tray, Pill, Cpu]));
+        assert_eq!((c.edge(Row::Bar), c.line(Row::Bar)), (Edge::Top, vec![Disk, Tray, Pill, Cpu, Status]));
         assert_eq!((c.edge(Row::Dock), c.line(Row::Dock)), (Edge::Bottom, vec![Apps]));
 
         Ready::LikeTaskbar.apply(&mut c);
@@ -179,6 +180,8 @@ mod tests {
         }
         // Where a dock would be says nothing while there is none.
         let mut c = Config::default();
+        assert!(Ready::BarAndDock.is(&c), "what it comes with is one of them");
+        Ready::OneBar.apply(&mut c);
         c.dock.edge = Edge::Left;
         assert!(Ready::OneBar.is(&c));
         // One step away from it, it is somebody's own.

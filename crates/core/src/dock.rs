@@ -31,7 +31,7 @@ pub struct Dock {
 }
 impl Default for Dock {
     fn default() -> Self {
-        Self { on: false, edge: Edge::Bottom, order: vec![Island::Apps], stands: BTreeMap::new(), hide: Hide::Never, reserve_space: true }
+        Self { on: true, edge: Edge::Bottom, order: vec![Island::Apps], stands: BTreeMap::new(), hide: Hide::Covered, reserve_space: true }
     }
 }
 
@@ -201,10 +201,11 @@ mod tests {
     use super::*;
     use Island::*;
 
-    const FILE: &str = "[bar]\nedge = 'top'\norder = ['apps', 'status', 'pill', 'cpu', 'disk']\n[bar.stands]\ndisk = 'end'\n";
+    const FILE: &str = "[bar]\nedge = 'top'\nhide = 'never'\norder = ['apps', 'status', 'pill', 'cpu', 'disk']\n[bar.stands]\ndisk = 'end'\n";
     fn with_dock() -> Config {
         let mut c = Config::parse(FILE);
         c.switch_dock(true);
+        c.dock.hide = Hide::Never;
         c
     }
     /// What holds however somebody arranges them.
@@ -222,7 +223,8 @@ mod tests {
 
     #[test]
     fn their_island_is_reason_enough_to_listen_to_the_agents() {
-        let mut c = Config::default();
+        let mut c = Config::parse(FILE);
+        c.alerts.agents = crate::config::Agents::Off;
         assert!(!c.hears_agents());
         c.bar.order.push(Island::Agents);
         assert!(c.hears_agents());
@@ -236,7 +238,7 @@ mod tests {
     #[test]
     fn who_has_no_dock_notices_nothing() {
         let c = Config::parse(FILE);
-        assert!(!c.dock.on && !Config::default().dock.on);
+        assert!(!c.dock.on);
         assert_eq!((c.line(Row::Bar), c.line(Row::Dock)), (c.bar.in_line(), vec![]));
         assert_eq!((c.row_of(Apps), c.row_of(Cpu), c.row_of(Github)), (Some(Row::Bar), Some(Row::Bar), None));
         sound(&c);
@@ -414,7 +416,7 @@ mod tests {
     #[test]
     fn one_bad_value_costs_one_value() {
         let c = Config::parse("[bar]\nedge = 'top'\n[dock]\non = true\nhide = 'sometimes'\nedge = 'middle'\norder = ['cpu', 'cpu', 'apps']");
-        assert_eq!((c.dock.on, c.dock.hide, c.dock.edge, c.dock.order.clone()), (true, Hide::Never, Edge::Bottom, vec![Cpu, Apps]));
+        assert_eq!((c.dock.on, c.dock.hide, c.dock.edge, c.dock.order.clone()), (true, Hide::Covered, Edge::Bottom, vec![Cpu, Apps]));
         sound(&c);
         // An island of a newer version costs the order of the dock, not the dock.
         let c = Config::parse("[dock]\non = true\norder = ['apps', 'something-new']");
@@ -426,6 +428,7 @@ mod tests {
         let mut c = Config::parse(FILE);
         assert_eq!(at(&c), [0.0, 60.0, 0.0, 0.0]);
         c.switch_dock(true);
+        c.dock.hide = Hide::Never;
         assert_eq!(at(&c), [60.0, 60.0, 0.0, 0.0]);
         // The gap is for the edges that have nothing else.
         (c.bar.gap_around, c.bar.work_area_gap) = (true, 8);

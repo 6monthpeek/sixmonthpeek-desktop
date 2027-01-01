@@ -186,7 +186,7 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, row: crate::rows::Row::Bar, w, h }, State::new(Default::default(), look))
+        (Ctx { apps: 0, monitor: 0, row: crate::rows::Row::Bar, w, h }, State::new(crate::state::one_bar(), look))
     }
     fn toast() -> crate::state::Toast {
         let note = smooth_platform::notify::Note { id: 1, app: "Mail".into(), aumid: String::new(), title: "Dinner on Friday".into(), body: "Are you coming?".into(), at: 0, face: None, click: None };

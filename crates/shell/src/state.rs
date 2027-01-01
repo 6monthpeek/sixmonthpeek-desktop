@@ -908,6 +908,12 @@ impl State {
     }
 }
 
+/// One bar at the bottom and no dock: what somebody has who came before there was one.
+#[cfg(test)]
+pub fn one_bar() -> Config {
+    Config::parse("[general]\nsize = 'normal'\nclock = 'auto'\n[bar]\nedge = 'bottom'\nhide = 'never'\norder = ['disk', 'memory', 'cpu', 'status', 'pill', 'apps']")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

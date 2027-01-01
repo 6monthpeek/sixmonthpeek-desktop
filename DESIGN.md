@@ -75,7 +75,7 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 
 ## The two rows
 
-- The bar is always there. The dock is a second row at another edge, off until somebody wants it, and gone when its last island leaves. They are never at the same edge.
+- The bar is always there. The dock is a second row at another edge, there from the start with the apps in it, and gone when its last island leaves or somebody does not want it. They are never at the same edge.
 - An island is in one of them. Its panel opens there. Nothing of one row ever lies on the other.
 - The corners belong to the bar. The dock ends before it.
 
