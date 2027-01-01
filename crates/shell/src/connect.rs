@@ -91,16 +91,34 @@ impl Profile {
     fn is_on(&self) -> bool {
         self.place().join(rules::HERMES[0].0).exists() && rules::on_in_hermes(&std::fs::read_to_string(self.home.join("config.yaml")).unwrap_or_default())
     }
+    fn is_of_today(&self) -> bool {
+        self.is_on() && rules::HERMES.iter().all(|f| same(self.place().join(f.0), f.1))
+    }
     /// Is it to be joined when this program starts? `joined` has the names of those that were, a line for each.
     fn behind(&self, joined: &str) -> bool {
+        if joined.lines().any(|l| l.strip_prefix(HALF) == Some(&self.name)) {
+            return true;
+        }
         if self.is_on() {
-            return !rules::HERMES.iter().all(|f| same(self.place().join(f.0), f.1));
+            return !self.is_of_today();
         }
         // Where somebody has switched it off or thrown it out it stays like that.
         !self.place().exists() && !joined.lines().any(|name| name == self.name)
     }
     fn join(&self, exe: &Path) -> Result<(), String> {
+        let was = std::fs::read_to_string(joined()).unwrap_or_default();
+        if !self.behind(&was) && self.is_of_today() {
+            return Ok(());
+        }
+        let again = self.is_on();
+        if again {
+            std::fs::create_dir_all(joined().with_file_name("")).and_then(|()| std::fs::write(joined(), half(&was, &self.name))).map_err(|e| e.to_string())?;
+        }
         write(&self.place(), rules::HERMES).map_err(|e| e.to_string())?;
+        if again {
+            // A Hermes that runs has the old files in memory. It takes the new ones when this is switched on, which it has to be off for.
+            ask(exe, &["-p", &self.name, "plugins", "disable", NAME], 180)?;
+        }
         ask(exe, &["-p", &self.name, "plugins", "enable", NAME, "--no-allow-tool-override"], 180)?;
         if self.is_on() { Ok(()) } else { Err(tr("That did not work").into()) }
     }
@@ -121,6 +139,17 @@ fn files(s: Source, theirs: Version) -> Vec<(&'static str, String)> {
     let exe = own();
     let exe = exe.to_string_lossy();
     if s == Source::Codex { rules::codex(&exe) } else { rules::claude_code(&exe, theirs) }
+}
+/// Before the name of a profile that is being given new files. Should that end half way, it is gone on with the next time.
+const HALF: &str = "? ";
+fn half(joined: &str, name: &str) -> String {
+    let (mut out, mut there) = (String::new(), false);
+    for l in joined.lines() {
+        let this = l.strip_prefix(HALF).unwrap_or(l) == name;
+        there |= this;
+        out += &if this { format!("{HALF}{name}\n") } else { format!("{l}\n") };
+    }
+    if there { out } else { out + HALF + name + "\n" }
 }
 /// The names of the profiles that were joined.
 fn joined() -> PathBuf {
@@ -335,6 +364,15 @@ mod tests {
         assert!(!p.behind("work"), "all is well");
         std::fs::write(p.place().join("board.py"), "of another version").unwrap();
         assert!(p.behind("work"));
+        // To give it new files it is switched off for a moment. Whoever is stopped there has not meant it.
+        write(&p.place(), rules::HERMES).unwrap();
+        let half = half("default\nwork\nworker\n", "work");
+        assert_eq!(half, "default\n? work\nworker\n");
+        set(false);
+        assert!(p.behind(&half), "off, with the new files");
+        set(true);
+        assert!(p.behind(&half), "on, but nobody knows whether Hermes has taken them");
+        assert!(!Profile { name: "worker".into(), home: dir.clone() }.behind(&half));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -348,6 +386,17 @@ mod tests {
             if e.path().is_dir() { all.extend(everything(&e.path(), skip)) } else { drop(all.insert(e.path(), std::fs::read_to_string(e.path()).unwrap_or_default())) }
         }
         all
+    }
+    /// Started while a Hermes Agent runs that has an older one of us in memory. It has to be one of its own.
+    #[test]
+    #[ignore = "changes the Hermes Agent it finds"]
+    fn a_new_version_of_us() {
+        assert!(std::env::var_os("SMOOTH_CONNECT_TEST").is_some() && home(Source::Hermes).to_string_lossy().contains("scratch"), "not in the home of the user");
+        assert!(is_on(Source::Hermes) && stale(Source::Hermes));
+        catch_up();
+        assert!(Profile::all().iter().all(Profile::is_of_today) && !stale(Source::Hermes));
+        let names = std::fs::read_to_string(joined()).unwrap();
+        assert!(!names.contains(HALF) && Profile::all().iter().all(|p| names.lines().any(|l| l == p.name)), "{names}");
     }
     /// With the real programs, but a home of its own for each of them, which has to be named. `lab_connect.py` does that.
     #[test]

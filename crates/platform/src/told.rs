@@ -5,7 +5,7 @@ use windows::core::{BOOL, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Console::{AttachConsole, FreeConsole, GetConsoleWindow};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes, OpenProcess, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
+use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, GetProcessTimes, OpenProcess, ResetEvent, SetEvent, WaitForSingleObject, INFINITE, PROCESS_SYNCHRONIZE};
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowExW, GetAncestor, SendMessageTimeoutW, GA_ROOTOWNER, SMTO_ABORTIFHUNG, WM_COPYDATA};
 
 /// `SXP1`. Other programs send such messages too, about other things.
@@ -37,6 +37,27 @@ pub fn send(class: PCWSTR, text: &str, time: Duration) -> usize {
         at = Some(h);
     }
     took
+}
+
+/// What the plugins of the agents wait for (`BELL` in `integrations/hermes/board.py`).
+const BELL: PCWSTR = windows::core::w!("Local\\SixmonthpeekDesktopHere");
+/// It rings for a moment: who waits may be held up just then, and would miss one that is over at once. Nobody hears it twice, as
+/// those who have heard it do something else for a second.
+const RINGS: Duration = Duration::from_millis(200);
+/// This program has just come, and knows nothing of what was said before. Who works or waits says so again.
+pub fn here() {
+    crate::util::thread("bell", || ring(BELL, RINGS));
+}
+/// Nothing is kept for those who come later: they have not said anything yet.
+fn ring(bell: PCWSTR, time: Duration) {
+    unsafe {
+        if let Ok(e) = CreateEventW(None, true, false, bell) {
+            let _ = SetEvent(e);
+            std::thread::sleep(time);
+            let _ = ResetEvent(e);
+            let _ = CloseHandle(e);
+        }
+    }
 }
 
 /// When this process was started, in steps of 100 ns. Of two that somebody starts one after the other it tells which was first.
@@ -154,6 +175,25 @@ mod tests {
         listener.join().unwrap();
         let some = Some("Çalışıyor".to_string());
         assert_eq!(*HEARD.lock().unwrap(), [some.clone(), some, None, None, None]);
+    }
+    #[test]
+    fn everybody_who_waits_hears_the_bell_and_nobody_later() {
+        const TEST: PCWSTR = w!("Local\\SixmonthpeekDesktopBellTest");
+        let moment = Duration::from_millis(30);
+        ring(TEST, moment);
+        let waits = || {
+            std::thread::spawn(|| unsafe {
+                let e = CreateEventW(None, true, false, TEST).unwrap();
+                let heard = WaitForSingleObject(e, 400).0 == 0;
+                CloseHandle(e).unwrap();
+                heard
+            })
+        };
+        let early = [waits(), waits()];
+        std::thread::sleep(Duration::from_millis(100));
+        ring(TEST, moment);
+        assert_eq!(early.map(|t| t.join().unwrap()), [true; 2]);
+        assert!(!waits().join().unwrap());
     }
     #[test]
     fn born_before_now() {

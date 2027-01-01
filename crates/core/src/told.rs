@@ -65,6 +65,8 @@ pub struct Word {
     /// Why it failed, in one word such as `rate_limit`, and when that is over (seconds since 1970).
     pub error: String,
     pub resets: i64,
+    /// Since when it is like that (seconds since 1970). 0: nobody has said.
+    pub since: i64,
     /// The process it runs in, to notice when that ends.
     pub pid: u32,
     /// The window it is seen in, if that is known.
@@ -99,7 +101,7 @@ fn reason(v: &Value) -> String {
 
 impl Word {
     pub fn new(source: Source) -> Word {
-        Word { source, session: String::new(), phase: None, turn: String::new(), model: String::new(), platform: String::new(), profile: String::new(), helpers: 0, error: String::new(), resets: 0, pid: 0, window: 0, at: 0, file: String::new(), sign: false }
+        Word { source, session: String::new(), phase: None, turn: String::new(), model: String::new(), platform: String::new(), profile: String::new(), helpers: 0, error: String::new(), resets: 0, since: 0, pid: 0, window: 0, at: 0, file: String::new(), sign: false }
     }
     pub fn read(json: &str) -> Option<Word> {
         let v: Value = Some(json).filter(|j| j.len() <= LARGEST).and_then(|j| serde_json::from_str(j).ok()).filter(|v: &Value| v["v"] == 1)?;
@@ -119,6 +121,7 @@ impl Word {
             helpers: number("helpers"),
             error: reason(&v["error"]),
             resets: v["resets"].as_i64().unwrap_or(0),
+            since: v["since"].as_i64().unwrap_or(0),
             pid: number("pid"),
             window: v["window"].as_i64().unwrap_or(0),
             at: v["at"].as_i64().unwrap_or(0),
@@ -131,7 +134,7 @@ impl Word {
         let state = self.phase.map_or(OVER, |p| STATES.iter().find(|n| n.1 == p).map_or(OVER, |n| n.0));
         json!({
             "v": 1, "source": self.source.id(), "session": self.session, "state": state, "turn": self.turn, "model": self.model,
-            "platform": self.platform, "profile": self.profile, "helpers": self.helpers, "error": self.error, "resets": self.resets, "pid": self.pid, "window": self.window, "at": self.at, "file": self.file, "sign": self.sign,
+            "platform": self.platform, "profile": self.profile, "helpers": self.helpers, "error": self.error, "resets": self.resets, "since": self.since, "pid": self.pid, "window": self.window, "at": self.at, "file": self.file, "sign": self.sign,
         })
         .to_string()
     }
@@ -255,7 +258,9 @@ impl Roster {
                 let oldest = (0..MOST).min_by_key(|i| self.0[*i].heard).unwrap_or(0);
                 self.0.remove(oldest);
             }
-            self.0.push(Entry { word: w, since: now, heard: now, looked: None });
+            // It may have been like that before this program was started.
+            let since = if (1..=now).contains(&w.since) { w.since } else { now };
+            self.0.push(Entry { word: w, since, heard: now, looked: None });
             return true;
         };
         // Messages can overtake each other. Without a time, a turn that is over does not begin again.
@@ -390,6 +395,26 @@ mod tests {
         assert_eq!(Word::read(&over.write()), Some(over));
         for p in [Phase::Idle, Phase::Working, Phase::Question, Phase::Approval, Phase::Done, Phase::Failed] {
             assert_eq!(Word::read(&word("s", p).write()).unwrap().phase, Some(p));
+        }
+    }
+    #[test]
+    fn a_bar_that_comes_later_knows_since_when() {
+        let told = |since: i64, phase| Word { since, turn: "t".into(), ..word("s", phase) };
+        assert_eq!(Word::read(&told(700, Phase::Working).write()), Some(told(700, Phase::Working)));
+        let since = |r: &Roster| r.agents()[0].since;
+        let mut r = Roster::default();
+        r.hear(told(700, Phase::Working), 1000);
+        assert_eq!(since(&r), 700);
+        // From then on it has been there, and its own clock counts.
+        r.hear(told(1004, Phase::Approval), 1005);
+        assert_eq!(since(&r), 1005);
+        r.hear(told(1004, Phase::Approval), 1300);
+        assert_eq!(since(&r), 1005, "said again, and nothing has changed");
+        // Who does not say it, or has a clock that goes wrong, is counted from now on.
+        for wrong in [0, -5, 1001] {
+            let mut r = Roster::default();
+            r.hear(told(wrong, Phase::Working), 1000);
+            assert_eq!(since(&r), 1000, "{wrong}");
         }
     }
     #[test]

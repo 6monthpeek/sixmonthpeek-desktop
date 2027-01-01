@@ -8,7 +8,7 @@ import sys
 
 from hermes_sdk import HookContext, Plugin, SetupContext, hooks
 
-from .board import Board, Post, deliver
+from .board import Board, Ear, Post, deliver
 
 plugin = Plugin()
 board = Board(lambda word: None)
@@ -18,7 +18,7 @@ board = Board(lambda word: None)
 def setup(ctx: SetupContext):
     global board
     if sys.platform == "win32":
-        post = Post(deliver)
+        post = Post(deliver, listen=lambda: Ear(board.again))
         ctx.on_cleanup(post.close)
         board = Board(post, ctx.services.profiles.active)
 

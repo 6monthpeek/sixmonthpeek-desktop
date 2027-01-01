@@ -69,6 +69,8 @@ pub enum Tick {
     Pill,
     /// An agent has not been heard of for long.
     Told,
+    /// Messages are answered now: who has told something before is to tell it again.
+    Here,
     Windows,
     /// Is anything covering a screen?
     Look,
@@ -480,6 +482,8 @@ impl App {
         let now = Instant::now();
         // Starting takes more memory than running.
         a.after(Tick::Trim, 30_000);
+        // Not in the middle of the start, when it would take too long to answer.
+        a.after(Tick::Here, 1000);
         jobs::held(&a.link);
         for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Agents, Tick::Look] {
             a.at(t, now);
@@ -949,6 +953,7 @@ impl App {
                 }
             }
             Tick::Told => self.tell_agents(),
+            Tick::Here => smooth_platform::told::here(),
             Tick::Swap => self.swap_when_away(),
             Tick::Clean => {
                 let failed = !self.memory.failed.is_empty();

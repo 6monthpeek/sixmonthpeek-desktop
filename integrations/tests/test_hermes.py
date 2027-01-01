@@ -132,6 +132,45 @@ class Sessions(unittest.TestCase):
         self.b.answered("r")
         self.assertEqual(self.states(), [("s", "over")])
 
+    def test_a_bar_that_comes_later_hears_of_everybody(self):
+        clock = iter(range(100, 200))
+        self.b = board.Board(self.said.append, now=lambda: next(clock))
+        self.b.again()
+        self.assertEqual(self.said, [], "nobody is there")
+        self.b.started("works", "t", "gpt", "gui")
+        self.b.started("asks", "t", "", "")
+        self.b.asks("asks", "r", "approval")
+        for s, how in (("done", {}), ("failed", {"failed": True}), ("stopped", {"interrupted": True})):
+            self.b.started(s, "t", "", "")
+            self.b.ended(s, "t", **how)
+        self.b.started("gone", "t", "", "")
+        self.b.closed("gone")
+        self.b.started("helped", "t", "", "")
+        self.b.helper("helped", "c")
+        self.b.ended("helped", "t")  # its helper goes on
+        before = {w["session"]: w for w in self.said}
+        self.said.clear()
+        self.b.again()
+        # What is over has been told once, and would only be announced again.
+        self.assertEqual([(w["session"], w["state"]) for w in self.said], [("works", "working"), ("asks", "approval"), ("helped", "done")])
+        self.assertEqual(self.said, [before[w["session"]] for w in self.said], "word for word, also since when")
+        self.said.clear()
+        self.b.started("works", "t", "gpt", "gui")
+        self.assertEqual(self.said, [], "and nothing is new because of that")
+
+    def test_since_when(self):
+        clock = iter((100, 107, 160, 200, 300))
+        b = board.Board(self.said.append, now=lambda: next(clock))
+        b.started("s", "t1", "", "")
+        b.started("s", "t1", "another model", "")
+        b.helper("s", "c")
+        b.asks("s", "r", "approval")
+        b.answered("r")
+        b.helped("c")
+        b.ended("s", "t1")
+        b.started("s", "t2", "", "")
+        self.assertEqual([(w["state"], w["since"]) for w in self.said], [("working", 100), ("working", 100), ("working", 100), ("approval", 107), ("working", 160), ("working", 160), ("done", 200), ("working", 300)])
+
     def test_events_without_a_session(self):
         for nobody in (None, ""):
             self.b.started(nobody, "t", None, None)
@@ -185,6 +224,75 @@ class Post(unittest.TestCase):
             post({"n": 2})
             post.close()
             self.assertEqual(got, [b'{"n": 1}'])
+
+    def test_it_listens_once_there_was_something_to_say(self):
+        made = []
+
+        class Ear:
+            def __init__(self):
+                self.closed = False
+                made.append(self)
+
+            def close(self):
+                self.closed = True
+
+        post = board.Post(lambda data: None, listen=Ear)
+        self.assertEqual(made, [], "most programs of Hermes never say anything")
+        for n in range(3):
+            post({"n": n})
+        self.assertEqual(len(made), 1)
+        post.close()
+        self.assertTrue(made[0].closed)
+        quiet = board.Post(lambda data: None, listen=Ear)
+        quiet.close()
+        quiet({"n": 1})
+        self.assertEqual(len(made), 1)
+
+    @unittest.skipUnless(sys.platform == "win32", "waits for something of Windows")
+    def test_who_listens_hears_every_bar_that_starts(self):
+        import ctypes
+
+        kernel, name = ctypes.WinDLL("kernel32"), f"Local\\SixmonthpeekDesktopTest{board.os.getpid()}"
+        kernel.CreateEventW.restype = kernel.OpenEventW.restype = ctypes.c_void_p
+        kernel.CreateEventW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p]
+        kernel.SetEvent.argtypes = kernel.ResetEvent.argtypes = kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+
+        def bar_starts(and_ends=False):
+            bell = kernel.CreateEventW(None, True, False, name)
+            kernel.SetEvent(bell)
+            if not and_ends:
+                board.time.sleep(0.02)
+                kernel.ResetEvent(bell)
+            kernel.CloseHandle(bell)
+
+        bar_starts()  # nobody is there to hear it
+        heard = []
+        ears = [board.Ear(lambda n=n: heard.append(n), name, rest=60) for n in range(2)]
+        board.time.sleep(0.2)
+        self.assertEqual(heard, [], "and it is not kept for those who come later")
+        for n in range(1, 4):
+            bar_starts()
+            board.time.sleep(0.2)
+            self.assertEqual(sorted(heard), sorted([0, 1] * n))
+        # One that ended before it could stop the bell.
+        heard.clear()
+        bar_starts(and_ends=True)
+        board.time.sleep(0.8)
+        self.assertTrue(heard.count(0) in range(1, 5) and heard.count(1) in range(1, 5), heard)
+        heard.clear()
+        board.time.sleep(0.3)
+        self.assertEqual(heard, [], "that does not go on for ever")
+        bar_starts()
+        board.time.sleep(0.2)
+        self.assertEqual(sorted(heard), [0, 1], "and the next one is heard")
+        start = board.time.monotonic()
+        for ear in ears:
+            ear.close()
+        self.assertLess(board.time.monotonic() - start, 0.5)
+        bar_starts()
+        board.time.sleep(0.1)
+        self.assertEqual(len(heard), 2, "closed is closed")
+        self.assertFalse(any(ear._thread.is_alive() for ear in ears))
 
     @unittest.skipUnless(sys.platform == "win32", "talks to a window")
     def test_no_window_no_harm(self):
