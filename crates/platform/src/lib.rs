@@ -16,6 +16,7 @@ pub mod lifted;
 pub mod media;
 pub mod net;
 pub mod notify;
+pub mod out_of_sight;
 pub mod power;
 pub mod privacy;
 pub mod shell;

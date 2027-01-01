@@ -857,7 +857,7 @@ pub fn watch(post: Post<Change>) {
             }
             EVENT_OBJECT_SHOW => {
                 match class(h).as_str() {
-                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
+                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => crate::out_of_sight::shown(),
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
                     _ if STARTING.load(Relaxed) && program(h) => return tell(Change::Opened(id(h))),
                     _ => return,
@@ -1000,6 +1000,7 @@ mod tests {
         assert!(is_fullscreen_window("Chrome_WidgetWin_1", WS_POPUP, false, screen, screen));
         assert!(is_fullscreen_window("UnityWndClass", WINDOW_STYLE(0), false, screen, screen));
         assert!(is_fullscreen_window("Chrome_WidgetWin_1", WS_MAXIMIZE | WS_SYSMENU, true, screen, screen), "a video in a browser that was maximised");
+        assert!(is_fullscreen_window("waApplication Window", WINDOW_STYLE(0x9500_0000), true, screen, screen), "World of Warcraft without a frame");
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_CAPTION | WS_THICKFRAME | WS_MAXIMIZE, true, over, screen));
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_POPUP | WS_THICKFRAME | WS_MAXIMIZE, true, screen, screen));
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));

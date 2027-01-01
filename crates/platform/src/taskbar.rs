@@ -130,6 +130,10 @@ static RETURNED: AtomicBool = AtomicBool::new(false);
 pub fn hidden() -> bool {
     note().exists()
 }
+/// Is it to stay out of sight?
+pub(crate) fn kept() -> bool {
+    !RETURNED.load(SeqCst) && hidden()
+}
 pub fn hide() {
     ask(|| {
         let state = (!hidden()).then(|| unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) } as u32);
@@ -139,6 +143,7 @@ pub fn hide() {
         RETURNED.store(false, SeqCst);
         // Out of sight first: that needs no answer.
         cover();
+        crate::out_of_sight::watch();
         set_state(ABS_AUTOHIDE);
         cover();
     });
@@ -176,13 +181,7 @@ pub fn give_back(time: Duration) {
 }
 /// Put everything back. Safe to call at any time, from any process, but it waits for Explorer.
 pub fn restore() {
-    let Ok(t) = std::fs::read_to_string(note()) else { return };
     let bars = explorer_bars();
-    if bars.is_empty() {
-        // Explorer is not running; it will start with a visible taskbar and the note stays for later.
-        return;
-    }
-    RETURNED.store(true, SeqCst);
     let show = || {
         for h in &bars {
             unsafe {
@@ -190,12 +189,27 @@ pub fn restore() {
             }
         }
     };
+    let Ok(t) = std::fs::read_to_string(note()) else {
+        // Nothing was taken. But the note may have been lost, and then the veil still tells of it.
+        if crate::out_of_sight::lift(&bars) {
+            show();
+        }
+        return;
+    };
+    if bars.is_empty() {
+        // Explorer is not running; it will start with a visible taskbar and the note stays for later.
+        return;
+    }
+    RETURNED.store(true, SeqCst);
     show();
+    // Before the note is gone: what has a veil and no note would be there and never be seen.
+    crate::out_of_sight::lift(&bars);
     set_state(t.trim().parse().unwrap_or(ABS_ALWAYSONTOP));
     // Not before Explorer has answered. If it never does, there still is something for the guard to go by.
     let _ = std::fs::remove_file(note());
-    // Another copy that is still running may have hidden it in the meantime.
+    // Another copy that is still running may have hidden it in the meantime. Without the note it does not do that again.
     show();
+    crate::out_of_sight::lift(&bars);
 }
 
 /// A taskbar that hides itself can come back stuck in view, until the pointer passes over it.

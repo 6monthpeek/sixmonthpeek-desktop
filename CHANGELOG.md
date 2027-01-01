@@ -22,6 +22,7 @@
 - Quick search opens in the upper part of the screen, as before, or in the middle, and can be smaller or larger (Settings, Start and search).
 - Pointing at the quick settings on the bar says which network it is, what the sound comes out of and how long the battery lasts.
 - The pill shows the icon of the app an agent belongs to, and no longer that of T3 Code for all of them. An agent that waits for you comes before music and the next event.
+- The taskbar of Windows stays away. Explorer puts it back up to ten times within half a second when space is kept at an edge of the screen, and sometimes the last one stayed beside the bar. Now it is seen through as well while this program runs, and is as it was when it ends, also when it is ended by force.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
 
