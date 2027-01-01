@@ -76,3 +76,4 @@ Panels = Окна панели
 Right-click one to give it a size of its own = Щёлкните окно правой кнопкой, чтобы задать ему свой размер
 Like the bar = Как у панели
 Like all panels = Как у всех окон
+What is left = Остаток лимитов

@@ -76,3 +76,4 @@ Panels = パネル
 Right-click one to give it a size of its own = パネルを右クリックすると個別のサイズにできます
 Like the bar = バーと同じ
 Like all panels = すべてのパネルと同じ
+What is left = 残りの使用量

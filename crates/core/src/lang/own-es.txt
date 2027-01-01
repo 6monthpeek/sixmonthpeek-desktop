@@ -76,3 +76,4 @@ Panels = Paneles
 Right-click one to give it a size of its own = Haz clic derecho en uno para darle su propio tamaño
 Like the bar = Como la barra
 Like all panels = Como todos los paneles
+What is left = Lo que queda

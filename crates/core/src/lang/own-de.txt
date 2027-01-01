@@ -76,3 +76,4 @@ Panels = Bereiche
 Right-click one to give it a size of its own = Rechtsklick auf einen Bereich gibt ihm eine eigene Größe
 Like the bar = Wie die Leiste
 Like all panels = Wie alle Bereiche
+What is left = Noch übrig

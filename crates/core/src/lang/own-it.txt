@@ -76,3 +76,4 @@ Panels = Pannelli
 Right-click one to give it a size of its own = Clic destro su un pannello per dargli una dimensione propria
 Like the bar = Come la barra
 Like all panels = Come tutti i pannelli
+What is left = Quanto resta

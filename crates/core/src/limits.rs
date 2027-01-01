@@ -70,10 +70,15 @@ impl Window {
     pub fn at(self, now: i64) -> Window {
         if self.resets != 0 && self.resets <= now { Window { used: 0.0, resets: 0, ..self } } else { self }
     }
+    /// What is left of a hundred, as it is shown.
+    pub fn left(&self) -> f32 {
+        (100.0 - self.used).round()
+    }
+    /// The same steps as in the panel of Hermes Agent, where many look at the same numbers.
     pub fn level(&self) -> Level {
-        match self.used.round() {
-            90.0.. => Level::Full,
-            75.0.. => Level::Near,
+        match self.left() {
+            ..=20.0 => Level::Full,
+            ..=45.0 => Level::Near,
             _ => Level::Fine,
         }
     }
@@ -93,14 +98,22 @@ pub struct Row {
     /// The one for some hours, and the one for some days.
     pub short: Option<Window>,
     pub long: Option<Window>,
+    /// A still longer one beside that, such as a month beside a week.
+    pub longest: Option<Window>,
     /// Not the plan as a whole.
     pub extra: bool,
 }
 impl Row {
     fn new(of: &str, extra: bool, windows: impl IntoIterator<Item = Window>) -> Row {
         let mut row = Row { of: of.into(), extra, ..Default::default() };
+        let windows: Vec<_> = windows.into_iter().collect();
+        let long = windows.iter().map(|w| w.minutes).filter(|m| *m >= 48 * 60).min();
         for w in windows {
-            let place = if w.minutes < 48 * 60 { &mut row.short } else { &mut row.long };
+            let place = match w.minutes {
+                ..2880 => &mut row.short,
+                m if Some(m) == long => &mut row.long,
+                _ => &mut row.longest,
+            };
             // Of two for about as long, the one that ends the work first.
             if place.is_none_or(|p| p.used < w.used) {
                 *place = Some(w);
@@ -108,11 +121,14 @@ impl Row {
         }
         row
     }
+    pub fn windows(&self) -> impl Iterator<Item = Window> {
+        [self.short, self.long, self.longest].into_iter().flatten()
+    }
     fn says(&self) -> bool {
-        self.short.is_some() || self.long.is_some()
+        self.windows().next().is_some()
     }
     fn is_used(&self) -> bool {
-        [self.short, self.long].into_iter().flatten().any(|w| w.used > 0.0)
+        self.windows().any(|w| w.used > 0.0)
     }
 }
 
@@ -121,6 +137,8 @@ impl Row {
 pub struct Asking {
     since: i64,
     told: i64,
+    /// When the last of them was through, whatever came of it.
+    ended: i64,
 }
 impl Asking {
     pub fn wanted(&self, now: i64) -> bool {
@@ -128,11 +146,15 @@ impl Asking {
         let within = |at: i64, secs: i64| at != 0 && (at..at + secs).contains(&now);
         !within(self.since, GIVE_UP) && !within(self.told, FRESH)
     }
+    /// The same while the panel stays open: one that failed is left alone for as long as the others.
+    pub fn again(&self, now: i64) -> bool {
+        self.wanted(now) && !(self.ended..self.ended + FRESH).contains(&now)
+    }
     pub fn begin(&mut self, now: i64) {
         self.since = now;
     }
     pub fn done(&mut self, now: i64, ok: bool) {
-        (self.since, self.told) = (0, if ok { now } else { 0 });
+        (self.since, self.told, self.ended) = (0, if ok { now } else { 0 }, now);
     }
 }
 
@@ -176,7 +198,8 @@ pub fn read(who: Who, said: &str) -> Option<Answer> {
 }
 fn claude_code(v: &Value) -> Vec<Row> {
     let (v, limits) = (&v["response"], &v["response"]["rate_limits"]);
-    let one = |v: &Value, used: &str, minutes: i64| Some(Window::new(minutes, v[used].as_f64()?, moment(&v["resets_at"])));
+    // The whole number beside it is rounded up: 44.2 is a 45 there.
+    let one = |v: &Value, used: &str, minutes: i64| Some(Window::new(minutes, v[format!("{used}_precise")].as_f64().or(v[used].as_f64())?, moment(&v["resets_at"])));
     let plan = capital(v["subscription_type"].as_str().unwrap_or(""));
     let all = [one(&limits["five_hour"], "utilization", 5 * 60), one(&limits["seven_day"], "utilization", WEEK)];
     let scoped = limits["limits"].as_array().into_iter().flatten().filter(|l| l["kind"] == "weekly_scoped");
@@ -279,7 +302,7 @@ mod tests {
     fn what_another_program_has_written_down() {
         let file = |accounts: &str| format!(r#"{{"format":"usage-limits","version":1,"at":1000,"accounts":[{accounts}]}}"#);
         let one = r#"{"provider":"openai-codex","name":"Codex","account":"Work","windows":[{"minutes":300,"used":9,"resets":5000},{"minutes":10080,"used":61.4,"resets":90000},{"minutes":0,"used":5,"resets":1}]}"#;
-        let codex = Account { provider: "openai-codex".into(), name: "Codex".into(), row: Row { of: "Work".into(), short: w(300, 9.0, 5000), long: w(10080, 61.4, 90000), extra: false } };
+        let codex = Account { provider: "openai-codex".into(), name: "Codex".into(), row: Row { of: "Work".into(), short: w(300, 9.0, 5000), long: w(10080, 61.4, 90000), extra: false, longest: None } };
         // One that says nothing is no line, and neither is one without a name.
         let bad = r#"{"provider":"x","name":"X","windows":[]},{"provider":"y","windows":[{"minutes":300,"used":1}]},7"#;
         assert_eq!(shared(&file(&format!("{one},{bad}"))), Some((1000, vec![codex.clone()])));
@@ -291,7 +314,7 @@ mod tests {
         assert!(recent(1000, 1000) && recent(1000, 960) && recent(1000, 1000 + KEPT - 1));
         assert!(!recent(1000, 1000 + KEPT) && !recent(1000, 800));
         // Codex itself tells of the account that is signed in there, a moment later.
-        let row = |long: i64, extra| Row { of: "Plus".into(), short: None, long: w(10080, 62.0, long), extra };
+        let row = |long: i64, extra| Row { of: "Plus".into(), short: None, long: w(10080, 62.0, long), extra, longest: None };
         let all = [Account { provider: "anthropic".into(), ..codex.clone() }, codex.clone()];
         assert_eq!(told(&all, Who::Codex, &[row(90030, false)]), Some(1));
         assert_eq!([row(99000, false), row(90030, true)].map(|r| told(&all, Who::Codex, &[r])), [None, None]);
@@ -321,12 +344,12 @@ mod tests {
     fn what_claude_code_answers() {
         let line = |limits: &str| format!(r#"{{"type":"control_response","response":{{"subtype":"success","request_id":"x","response":{{"subscription_type":"max","rate_limits":{limits}}}}}}}"#);
         let usual = r#""five_hour":{"utilization":27,"utilization_precise":26.9,"resets_at":"2027-01-01T14:40:00+00:00"},"seven_day":{"utilization":93,"resets_at":"2027-01-06T10:30:00.5+05:30"},"seven_day_opus":null"#;
-        let (short, long) = (w(300, 27.0, 1_798_814_400), w(10080, 93.0, 1_799_211_600));
-        assert_eq!(read(Who::ClaudeCode, &line(&format!("{{{usual}}}"))), Some(vec![Row { of: "Max".into(), short, long, extra: false }]));
+        let (short, long) = (w(300, 26.9, 1_798_814_400), w(10080, 93.0, 1_799_211_600));
+        assert_eq!(read(Who::ClaudeCode, &line(&format!("{{{usual}}}"))), Some(vec![Row { of: "Max".into(), short, long, extra: false, longest: None }]));
         // One model may have a week of its own. It is only worth a line once it is used.
         let scoped = |used: i32| format!(r#"{{{usual},"limits":[{{"kind":"session","percent":27}},{{"kind":"weekly_scoped","percent":{used},"resets_at":"2027-01-06T05:00:00+00:00","scope":{{"model":{{"id":null,"display_name":"Opus"}}}}}}]}}"#);
         assert_eq!(read(Who::ClaudeCode, &line(&scoped(0))).unwrap().len(), 1);
-        assert_eq!(read(Who::ClaudeCode, &line(&scoped(8))).unwrap()[1], Row { of: "Opus".into(), short: None, long: w(10080, 8.0, 1_799_211_600), extra: true });
+        assert_eq!(read(Who::ClaudeCode, &line(&scoped(8))).unwrap()[1], Row { of: "Opus".into(), short: None, long: w(10080, 8.0, 1_799_211_600), extra: true, longest: None });
         // Somebody who pays by use has none, and one too old for the question does not know it.
         assert_eq!(read(Who::ClaudeCode, &line("null")), Some(vec![]));
         assert_eq!(read(Who::ClaudeCode, r#"{"type":"control_response","response":{"subtype":"error","error":"x"}}"#), Some(vec![]));
@@ -338,12 +361,12 @@ mod tests {
         let one = r#"{"limitId":"codex","limitName":null,"primary":{"usedPercent":3,"windowDurationMins":299,"resetsAt":1798821363},"secondary":{"usedPercent":1,"windowDurationMins":10080,"resetsAt":1799371245},"planType":"plus"}"#;
         let other = |used: i32| format!(r#"{{"limitId":"y","limitName":"Spark","primary":{{"usedPercent":{used},"windowDurationMins":300,"resetsAt":5}},"secondary":null}}"#);
         let line = |used: i32| format!(r#"{{"id":2,"result":{{"rateLimits":{one},"rateLimitsByLimitId":{{"codex":{one},"y":{}}}}}}}"#, other(used));
-        let usual = Row { of: "Plus".into(), short: w(300, 3.0, 1_798_821_363), long: w(10080, 1.0, 1_799_371_245), extra: false };
+        let usual = Row { of: "Plus".into(), short: w(300, 3.0, 1_798_821_363), long: w(10080, 1.0, 1_799_371_245), extra: false, longest: None };
         assert_eq!(read(Who::Codex, &line(0)), Some(vec![usual.clone()]));
-        assert_eq!(read(Who::Codex, &line(40)), Some(vec![usual, Row { of: "Spark".into(), short: w(300, 40.0, 5), long: None, extra: true }]));
+        assert_eq!(read(Who::Codex, &line(40)), Some(vec![usual, Row { of: "Spark".into(), short: w(300, 40.0, 5), long: None, extra: true, longest: None }]));
         // A plan with nothing but a week.
         let week = r#"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":130,"windowDurationMins":10080,"resetsAt":null},"planType":"free"}}}"#;
-        assert_eq!(read(Who::Codex, week), Some(vec![Row { of: "Free".into(), short: None, long: w(10080, 100.0, 0), extra: false }]));
+        assert_eq!(read(Who::Codex, week), Some(vec![Row { of: "Free".into(), short: None, long: w(10080, 100.0, 0), extra: false, longest: None }]));
         assert_eq!(read(Who::Codex, r#"{"id":2,"error":{"code":-32600,"message":"not signed in"}}"#), Some(vec![]));
         assert_eq!([read(Who::Codex, r#"{"id":1,"result":{}}"#), read(Who::Codex, r#"{"method":"configWarning"}"#)], [None, None]);
     }
@@ -351,13 +374,13 @@ mod tests {
     fn what_antigravity_answers() {
         let all = |groups: &str| format!(r#"{{"status":"SUCCESS","command":{{"name":"usage","data":{{"groups":[{groups}]}}}}}}"#);
         let gemini = r#"{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.9378,"reset_time":"2027-01-08T12:59:49Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":0.25,"reset_time":"0001-01-01T00:00:00Z"}]}"#;
-        let row = Row { of: "Gemini Models".into(), short: w(300, 75.0, 0), long: w(10080, 6.22, 1_799_413_189), extra: false };
+        let row = Row { of: "Gemini Models".into(), short: w(300, 75.0, 0), long: w(10080, 6.22, 1_799_413_189), extra: false, longest: None };
         let near = |a: &[Row], b: &[Row]| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.of == b.of && a.extra == b.extra && [(a.short, b.short), (a.long, b.long)].iter().all(|(x, y)| x.is_some() == y.is_some() && x.zip(*y).is_none_or(|(x, y)| (x.used - y.used).abs() < 0.01 && (x.minutes, x.resets) == (y.minutes, y.resets))));
         let got = read(Who::Antigravity, &all(gemini)).unwrap();
         assert!(near(&got, std::slice::from_ref(&row)), "what is left, told as what is used: {got:?}");
         let more = format!(r#"{gemini},{{"name":"Claude and GPT","buckets":[{{"id":"other-weekly","window":"weekly","remaining_fraction":1,"reset_time":"2027-01-08T12:59:49Z"}},{{"id":"z","window":"5h","remaining_fraction":1,"disabled":true}}]}},{{"name":"Credits","buckets":[{{"id":"credits","remaining_amount":40}}]}}"#);
         let got = read(Who::Antigravity, &all(&more)).unwrap();
-        assert!(near(&got, &[row, Row { of: "Claude and GPT".into(), short: None, long: w(10080, 0.0, 1_799_413_189), extra: true }]), "{got:?}");
+        assert!(near(&got, &[row, Row { of: "Claude and GPT".into(), short: None, long: w(10080, 0.0, 1_799_413_189), extra: true, longest: None }]), "{got:?}");
         assert_eq!(read(Who::Antigravity, "Gemini Models\tWeekly"), None);
     }
     #[test]
@@ -367,9 +390,17 @@ mod tests {
         assert_eq!(Window { resets: 0, ..x }.at(5000).used, 80.0, "nobody knows when");
     }
     #[test]
+    fn a_week_and_a_month() {
+        let all = |minutes: &[i64]| Row::new("", false, minutes.iter().map(|m| Window { minutes: *m, used: *m as f32 / 1000.0, resets: 0 }));
+        let of = |r: Row| [r.short, r.long, r.longest].map(|w| w.map_or(0, |w| w.minutes));
+        assert_eq!(of(all(&[43200, 300, 10080])), [300, 10080, 43200], "CommandCode has three");
+        assert_eq!(of(all(&[300, 43200])), [300, 43200, 0]);
+        assert_eq!(of(all(&[10080])), [0, 10080, 0]);
+    }
+    #[test]
     fn when_it_gets_tight() {
         let level = |used: f32| Window { minutes: 300, used, resets: 0 }.level();
-        assert_eq!([0.0, 74.4, 74.6, 89.4, 89.6, 100.0].map(level), [Level::Fine, Level::Fine, Level::Near, Level::Near, Level::Full, Level::Full], "as the number beside it says");
+        assert_eq!([0.0, 54.4, 54.6, 79.4, 79.6, 100.0].map(level), [Level::Fine, Level::Fine, Level::Near, Level::Near, Level::Full, Level::Full], "as the number beside it says");
     }
     #[test]
     fn asked_now_and_then() {
@@ -384,6 +415,7 @@ mod tests {
         a.begin(1000);
         a.done(1010, false);
         assert!(a.wanted(1011));
+        assert!(!a.again(1011) && !a.again(1010 + FRESH - 1) && a.again(1010 + FRESH), "but not by itself while somebody looks");
         assert!(a.wanted(5), "somebody has set the clock back");
     }
 }

@@ -76,3 +76,4 @@ Panels = 面板
 Right-click one to give it a size of its own = 右键点击某个面板可单独设置大小
 Like the bar = 与任务栏相同
 Like all panels = 与所有面板相同
+What is left = 剩余用量

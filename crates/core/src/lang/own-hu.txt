@@ -76,3 +76,4 @@ Panels = Panelek
 Right-click one to give it a size of its own = Jobb gombbal kattintva egy panel saját méretet kaphat
 Like the bar = Mint a sáv
 Like all panels = Mint minden panel
+What is left = Ennyi maradt

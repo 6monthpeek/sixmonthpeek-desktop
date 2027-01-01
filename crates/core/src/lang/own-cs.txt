@@ -76,3 +76,4 @@ Panels = Panely
 Right-click one to give it a size of its own = Klikněte na panel pravým tlačítkem a dejte mu vlastní velikost
 Like the bar = Jako lišta
 Like all panels = Jako všechny panely
+What is left = Co zbývá

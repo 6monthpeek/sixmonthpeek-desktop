@@ -76,3 +76,4 @@ Panels = Bảng
 Right-click one to give it a size of its own = Nhấp chuột phải vào một bảng để đặt kích thước riêng
 Like the bar = Như thanh ứng dụng
 Like all panels = Như mọi bảng
+What is left = Lượng còn lại

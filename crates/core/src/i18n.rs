@@ -365,6 +365,16 @@ pub fn month(m: u8) -> &'static str {
 pub fn month_year(d: crate::date::Date) -> String {
     current().head().month_year.replace("{month}", month(d.m)).replace("{year}", &d.y.to_string())
 }
+/// `Jan 16`, `16 Oca`, `1月16日`: in the order of the language, and as short as that can be.
+pub fn day_month(d: crate::date::Date) -> String {
+    let long = current().head().long_date;
+    let at = |p: &str| long.find(p).map(|i| (i, i + p.len())).unwrap_or_default();
+    let (day, month) = (at("{day}"), at("{month}"));
+    let end = day.1.max(month.1);
+    // What Chinese, Japanese and Korean write right after the number belongs to it.
+    let more = long[end..].chars().next().filter(|c| *c >= '\u{1100}' && c.is_alphabetic()).map_or(0, char::len_utf8);
+    long[day.0.min(month.0)..end + more].replace(" de ", " ").replace("{day}", &d.d.to_string()).replace("{month}", month_short(d.m))
+}
 /// Polish names of days are written small, but not at the beginning of a line.
 pub fn capital(s: &str) -> String {
     let mut c = s.chars();
@@ -494,6 +504,15 @@ mod tests {
         for (code, day, month, windows) in all {
             set_language(code);
             assert_eq!([long_date(d), month_year(d), plural(5, "window", "windows")], [day, month, windows].map(String::from), "{code}");
+        }
+        for (code, short) in [("en", "Dec 24"), ("tr", "24 Ara"), ("zh-cn", "12月24日"), ("ja", "12月24日"), ("ko", "12월 24일")] {
+            set_language(code);
+            assert_eq!(day_month(d), short, "{code}");
+        }
+        for l in LOCALES.iter() {
+            set_language(l.code);
+            let s = day_month(d);
+            assert!(s.contains("24") && !s.contains(['{', ',']) && s.chars().count() <= 9, "{}: {s}", l.code);
         }
         set_language("tr");
         assert_eq!((percent(50), exact(90)), ("%50".into(), "1dk 30sn".into()));

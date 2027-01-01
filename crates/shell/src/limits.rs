@@ -1,10 +1,12 @@
 //! Asks Claude Code, Codex and Antigravity how much of their plans is used. Only when somebody opens the panel of the agents, and
 //! not again for some minutes: nothing of this runs while nobody looks. What they say is kept in memory and nowhere else.
-use crate::app::App;
+use crate::app::{App, Tick};
 use crate::connect::knows;
 use crate::jobs::Msg;
+use crate::state::What;
 use crate::views::topic;
-use smooth_core::limits::{read, recent, shared, told, Account, Answer, Asking, Row, Who, GIVE_UP, SHARED};
+use smooth_core::config::Island;
+use smooth_core::limits::{read, recent, shared, told, Account, Answer, Asking, Row, Who, FRESH, GIVE_UP, SHARED};
 use smooth_platform::util;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
@@ -14,12 +16,17 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use winrust_common::proc;
 
+/// Hermes Agent writes its numbers down about as often while its own panel is open.
+const LOOK: u64 = 60_000;
+
 /// What is known of one of them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Seen {
     pub here: bool,
     pub stage: Stage,
     pub rows: Vec<Row>,
+    /// When it said that.
+    pub at: i64,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Stage {
@@ -43,11 +50,28 @@ pub enum News {
     Told(Answer),
 }
 impl Known {
+    fn all_in_hermes(&self, now: i64) -> (i64, &[Account]) {
+        self.hermes.as_ref().filter(|(at, _)| recent(*at, now)).map_or((0, &[][..]), |(at, all)| (*at, all))
+    }
     /// The accounts in Hermes Agent that no program here has told of itself.
     pub fn in_hermes(&self, now: i64) -> impl Iterator<Item = &Account> {
-        let all = self.hermes.as_ref().filter(|(at, _)| recent(*at, now)).map_or(&[][..], |(_, all)| all);
+        let all = self.all_in_hermes(now).1;
         let there: Vec<_> = Who::ALL.iter().zip(&self.of).filter_map(|(who, s)| told(all, *who, &s.rows)).collect();
         all.iter().enumerate().filter(move |(i, _)| !there.contains(i)).map(|(_, a)| a)
+    }
+    /// What a program has said of itself, with the newer numbers of Hermes Agent where that knows the same account.
+    pub fn rows(&self, i: usize, now: i64) -> Vec<Row> {
+        let (s, (at, all)) = (&self.of[i], self.all_in_hermes(now));
+        let mut rows = s.rows.clone();
+        if let (true, Some(a), Some(r)) = (at > s.at, told(all, Who::ALL[i], &rows), rows.iter_mut().find(|r| !r.extra)) {
+            *r = Row { of: std::mem::take(&mut r.of), ..all[a].row.clone() };
+        }
+        rows
+    }
+    /// When Hermes Agent wrote down its numbers, if that is a while ago.
+    pub fn old_in_hermes(&self, now: i64) -> Option<i64> {
+        let (at, all) = self.all_in_hermes(now);
+        (!all.is_empty() && now - at > 2 * FRESH).then_some(at)
     }
     /// For pictures.
     pub fn hermes_wrote(&mut self, text: &str) {
@@ -56,8 +80,9 @@ impl Known {
     pub fn hermes_tells(&self) -> bool {
         self.hermes.is_some()
     }
-    fn begin(&mut self, now: i64) -> bool {
-        let wanted = self.asking.wanted(now);
+    /// `again`: nobody has just opened the panel, it is still open.
+    fn begin(&mut self, now: i64, again: bool) -> bool {
+        let wanted = if again { self.asking.again(now) } else { self.asking.wanted(now) };
         if wanted {
             self.asking.begin(now);
             self.of.iter_mut().for_each(|s| s.stage = Stage::Asked);
@@ -69,7 +94,7 @@ impl Known {
         match news {
             News::Here => return s.here = true,
             News::Away => *s = Seen::default(),
-            News::Told(Some(rows)) => (s.rows, s.stage) = (rows, Stage::Idle),
+            News::Told(Some(rows)) => (s.rows, s.stage, s.at) = (rows, Stage::Idle, now),
             // What it has said before is still better than nothing.
             News::Told(None) => s.stage = Stage::Failed,
         }
@@ -132,10 +157,14 @@ fn family(pid: u32, all: &[(u32, u32, String)]) -> Vec<u32> {
 }
 
 impl App {
-    /// Somebody is going to look at them.
-    pub(crate) fn ask_limits(&mut self) {
+    /// Somebody is going to look at them, or `again`: still does. Then they are brought up to date, and not once it is closed.
+    pub(crate) fn ask_limits(&mut self, again: bool) {
+        if again && self.shown.panel.as_ref().is_none_or(|p| p.what != What::Widget(Island::Agents)) {
+            return;
+        }
         self.look_in_hermes();
-        if !self.may_ask() || !self.st.cfg.alerts.limits || !self.st.limits.begin(util::now()) {
+        self.later(Tick::Limits, LOOK);
+        if !self.may_ask() || !self.st.cfg.alerts.limits || !self.st.limits.begin(util::now(), again) {
             return;
         }
         for who in Who::ALL {
@@ -179,23 +208,23 @@ mod tests {
     #[test]
     fn what_was_said_before_stays_until_there_is_better() {
         let (row, mut k) = (Row { of: "Max".into(), ..Default::default() }, Known::default());
-        assert!(k.begin(1000) && !k.begin(1001));
+        assert!(k.begin(1000, false) && !k.begin(1001, false));
         k.hear(Who::ClaudeCode, News::Here, 1001);
         k.hear(Who::ClaudeCode, News::Told(Some(vec![row.clone()])), 1002);
         k.hear(Who::Codex, News::Away, 1002);
-        assert!(!k.begin(1003), "one of them has not answered yet");
+        assert!(!k.begin(1003, false), "one of them has not answered yet");
         k.hear(Who::Antigravity, News::Here, 1003);
         k.hear(Who::Antigravity, News::Told(None), 1004);
         assert_eq!(k.of.iter().map(|s| (s.here, s.stage, s.rows.len())).collect::<Vec<_>>(), [(true, Stage::Idle, 1), (false, Stage::Idle, 0), (true, Stage::Failed, 0)]);
         // One that failed is asked again the next time, and the others with it.
-        assert!(k.begin(1010));
+        assert!(k.begin(1010, false));
         k.hear(Who::ClaudeCode, News::Told(None), 1011);
         assert_eq!((k.of[0].stage, &k.of[0].rows), (Stage::Failed, &vec![row]));
         k.hear(Who::ClaudeCode, News::Away, 1012);
         assert_eq!(k.of[0], Seen::default(), "it was uninstalled");
         k.hear(Who::Codex, News::Away, 1012);
         k.hear(Who::Antigravity, News::Told(Some(vec![])), 1012);
-        assert!(!k.begin(1013), "all is well");
+        assert!(!k.begin(1013, false), "all is well");
     }
     #[test]
     fn what_hermes_keeps_for_others() {
@@ -218,6 +247,24 @@ mod tests {
         k.of[1].rows = from_hermes(&dir).unwrap().1.into_iter().map(|a| a.row).collect();
         assert!(names(&k, 250).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn the_newer_numbers_count() {
+        let file = |at: i64, used: u32, resets: i64| format!(r#"{{"format":"usage-limits","version":1,"at":{at},"accounts":[{{"provider":"anthropic","name":"Claude Code","windows":[{{"minutes":300,"used":{used},"resets":{resets}}}]}}]}}"#);
+        let own = Row { of: "Max".into(), short: Some(smooth_core::limits::Window { minutes: 300, used: 40.0, resets: 9000 }), ..Default::default() };
+        let mut k = Known::default();
+        k.hear(Who::ClaudeCode, News::Here, 1000);
+        k.hear(Who::ClaudeCode, News::Told(Some(vec![own])), 1000);
+        let mut with = |text: String, now| {
+            k.hermes_wrote(&text);
+            (k.rows(0, now).iter().map(|r| (r.of.clone(), r.short.unwrap().used)).collect::<Vec<_>>(), k.in_hermes(now).count(), k.old_in_hermes(now))
+        };
+        let max = |used: f32| vec![("Max".to_string(), used)];
+        assert_eq!(with(file(1100, 44, 9010), 1100), (max(44.0), 0, None), "Hermes has asked since");
+        assert_eq!(with(file(900, 38, 9010), 1100), (max(40.0), 0, None), "it has not");
+        assert_eq!(with(file(1100, 44, 15000), 1100), (max(40.0), 1, None), "another account");
+        assert_eq!(with(file(1100, 44, 9010), 1900), (max(44.0), 0, Some(1100)), "nobody has written for a while");
+        assert_eq!(with(file(1100, 44, 9010), 9000), (max(40.0), 0, None), "too long ago to be told");
     }
     #[test]
     fn whom_it_has_started() {

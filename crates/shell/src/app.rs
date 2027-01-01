@@ -71,6 +71,8 @@ pub enum Tick {
     Told,
     /// Messages are answered now: who has told something before is to tell it again.
     Here,
+    /// The panel with the limits of the plans is still open.
+    Limits,
     Windows,
     /// Is anything covering a screen?
     Look,
@@ -946,6 +948,7 @@ impl App {
                 (self.agents_at, self.st.agents, self.st.known.t3) = (None, None, None);
                 self.dirty |= topic::APPS | topic::PILL | topic::AGENTS;
             }
+            Tick::Limits => self.ask_limits(true),
             Tick::Update => {
                 if self.st.cfg.general.updates {
                     self.look_for_update(false);
@@ -2492,7 +2495,7 @@ impl App {
                 crate::connect::look_again(&self.link);
                 self.look_in_hermes();
             }
-            What::Widget(Island::Agents) => self.ask_limits(),
+            What::Widget(Island::Agents) => self.ask_limits(false),
             _ => {}
         }
     }

@@ -103,3 +103,4 @@ Panels = Paneller
 Right-click one to give it a size of its own = Birine sağ tıklayarak ona ayrı boyut verebilirsiniz
 Like the bar = Çubuk gibi
 Like all panels = Bütün paneller gibi
+What is left = Kalan kullanım
