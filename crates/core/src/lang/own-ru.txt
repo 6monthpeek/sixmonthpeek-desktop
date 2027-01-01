@@ -72,3 +72,7 @@ Otherwise the windows of an app share one = Иначе у окон одного 
 All accounts in Hermes Agent = Все учётные записи в Hermes Agent
 Their usage limits are in the panel of the agents = Их лимиты видны на панели агентов
 The plugin Quota Board shows their usage limits, there and here = Плагин Quota Board показывает их лимиты там и здесь
+Panels = Окна панели
+Right-click one to give it a size of its own = Щёлкните окно правой кнопкой, чтобы задать ему свой размер
+Like the bar = Как у панели
+Like all panels = Как у всех окон

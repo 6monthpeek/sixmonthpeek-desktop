@@ -37,6 +37,11 @@
 - The panel of the agents shows how much of your plans is used in Claude Code, Codex and Antigravity: of the hours and of the week, and when each starts over. The programs are asked themselves when you open the panel, at most every five minutes, which uses nothing of the plans. No key and no session is read and nothing is written down. Settings, Notifications, *Usage limits* switches it off. After Hull, #66.
 - Quick search can look in Qwant, too. After Hull, #78.
 - Choices in the settings are no longer cut where there is room beside them.
+- The bar, the dock and the panels each have a size of their own: Settings, General, Size. Any panel can have another one: right-click it where nothing else is. Until now everything grew with the bar.
+- Start opens in the middle of the screen and of a dock in the middle, no longer beside that at its button. Settings, Bar, *Start opens* has the button as well.
+- All panels begin at the same distance from their row, and those at an end of the screen share its edge. In new installations they open beside the bar and the islands stay where they are; *Floating panels* in the settings of the bar is the switch for that.
+- Quick settings take less room: narrower, with lower tiles, sliders and rows of icons.
+- In the panel of the agents an account is there once, also while its program has not answered yet, and accounts of the same program stand together.
 - The limits of all accounts in Hermes Agent are in the panel of the agents, too, when the plugin [Quota Board](https://github.com/6monthpeek/hermes-quota-board) is there. It keeps percentages and times in a small file, which is read when you open the panel: no addresses and no keys. An account that Claude Code or Codex has told of itself is there once. Settings, Notifications, Agents offers the plugin, and Hermes asks before it installs it.
 - On a small screen the panel of the agents shows as many of the limits as fit. It used to leave out all of them.
 - A button for every window, if you like (Settings, Bar, Apps): named after the window, in the order in which they were opened, and closing one closes only that. An app with a single window looks as before. After Hull, #47.

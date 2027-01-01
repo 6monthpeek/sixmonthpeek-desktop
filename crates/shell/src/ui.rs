@@ -226,6 +226,46 @@ pub struct Out {
     pub edits: Vec<(Field, Rect, f32)>,
 }
 
+impl Out {
+    /// What was declared on a page that is drawn `k` times as large, in units of the screen.
+    pub fn scale(&mut self, k: f32) {
+        if k == 1.0 {
+            return;
+        }
+        let by = |r: &mut Rect| *r = r.scale(k);
+        for s in &mut self.spots {
+            by(&mut s.r);
+            s.glow = s.glow.map(|g| g * k);
+        }
+        if let Some((r, total)) = &mut self.body {
+            by(r);
+            *total *= k;
+        }
+        if let Some((r, q)) = &mut self.ring {
+            by(r);
+            *q *= k;
+        }
+        self.caret.iter_mut().chain(&mut self.chosen).chain(&mut self.pin_cells).for_each(by);
+        self.sprites.iter_mut().map(|s| &mut s.r).chain(self.wave.iter_mut().map(|w| &mut w.0)).chain(self.thumbs.iter_mut().map(|t| &mut t.1)).for_each(by);
+        if let Some(p) = &mut self.picture {
+            p.scale(k);
+        }
+        if let Some((r, _, style)) = &mut self.marquee {
+            by(r);
+            style.size *= k;
+        }
+        if let Some(l) = &mut self.letter {
+            by(&mut l.at);
+            l.before *= k;
+            l.style.size *= k;
+        }
+        for (_, r, size) in &mut self.edits {
+            by(r);
+            *size *= k;
+        }
+    }
+}
+
 pub struct Ui<'a, 'p> {
     pub p: &'a mut Painter<'p>,
     pub st: &'a State,

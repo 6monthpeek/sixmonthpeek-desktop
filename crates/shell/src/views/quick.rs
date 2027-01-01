@@ -7,7 +7,14 @@ use smooth_core::{rect, Rect};
 use smooth_platform::power::Mode;
 use std::rc::Rc;
 
-const W: f32 = 384.0;
+const W: f32 = 360.0;
+/// The wide tiles, the sliders, the small tiles and the last line.
+const WIDE: f32 = 54.0;
+const SLIDER: f32 = 34.0;
+const SMALL: f32 = 56.0;
+const FOOT: f32 = 32.0;
+/// A row of icons.
+const ICONS: f32 = 36.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
 
@@ -65,9 +72,9 @@ fn brightness_never_controls_a_different_screen() {
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     let h = match q {
         Quick::Main => {
-            let sliders = if brightness(st, ctx).is_some() { 96.0 } else { 120.0 };
+            let sliders = if brightness(st, ctx).is_some() { SLIDER } else { WIDE } + 8.0 + SLIDER + 10.0;
             let n = background(st, ctx).len().div_ceil(TRAY_COLS) as f32;
-            PAD * 2.0 + 2.0 * 62.0 + 8.0 + 12.0 + sliders + 2.0 * 66.0 + 8.0 + 12.0 + if !tray(st).is_empty() { 28.0 + n * 42.0 + 8.0 } else { 0.0 } + 36.0
+            PAD * 2.0 + 2.0 * WIDE + 8.0 + 10.0 + sliders + 2.0 * SMALL + 8.0 + 10.0 + if !tray(st).is_empty() { 28.0 + n * ICONS + 6.0 } else { 0.0 } + FOOT
         }
         Quick::Wifi | Quick::Bluetooth => 440.0,
         Quick::Tray => (PAD * 2.0 + 48.0 + tray(st).len().max(1) as f32 * 46.0).min(500.0),
@@ -139,8 +146,8 @@ fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, on: Option<bool>, act: 
     let c = ui.c;
     let lit = on == Some(true);
     ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
-    ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 17.0, if lit { c.on_accent } else { c.text });
-    ui.center(label, rect(r.x + 3.0, r.bottom() - 25.0, r.w - 6.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
+    ui.p.icon(glyph, rect(r.x, r.y + 7.0, r.w, 22.0), 17.0, if lit { c.on_accent } else { c.text });
+    ui.center(label, rect(r.x + 1.0, r.bottom() - 23.0, r.w - 2.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
     let s = ui.spot(r, label, 15.0, act);
     if let Some(v) = on {
         s.role = Role::Toggle(v);
@@ -158,7 +165,7 @@ pub fn mode_name(m: Mode) -> &'static str {
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let row = a.cut_top(WIDE).columns(2, 8.0);
     let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
     match n.wifi {
         Some(on) if n.wireless || n.name.is_empty() => {
@@ -184,7 +191,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     };
     wide(ui, row[1], g::BLUETOOTH, "Bluetooth", sub, bt, Act::Bluetooth(!bt), n.bluetooth.map(|_| Act::Open(What::Quick(Quick::Bluetooth))));
     a.cut_top(8.0);
-    let row = a.cut_top(62.0).columns(2, 8.0);
+    let row = a.cut_top(WIDE).columns(2, 8.0);
     let out = st.sound.devices.iter().find(|d| d.id == st.sound.device);
     wide(
         ui,
@@ -199,16 +206,16 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let plan = st.mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
     let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
-    a.cut_top(12.0);
+    a.cut_top(10.0);
     if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        ui.slider(a.cut_top(SLIDER), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
     } else {
-        wide(ui, a.cut_top(62.0), g::SUN, tr("Brightness"), tr("Open display settings"), false,
+        wide(ui, a.cut_top(WIDE), g::SUN, tr("Brightness"), tr("Open display settings"), false,
             Act::Url("ms-settings:display".into()), None);
     }
-    a.cut_top(10.0);
-    let mut volume = a.cut_top(38.0);
-    let button = volume.cut_right(38.0);
+    a.cut_top(8.0);
+    let mut volume = a.cut_top(SLIDER);
+    let button = volume.cut_right(SLIDER);
     volume.cut_right(6.0);
     ui.slider(volume, if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
     a.cut_top(10.0);
@@ -219,10 +226,10 @@ fn main(ui: &mut Ui, mut a: Rect) {
     toggle.tip = Some(label.into());
 
     // Use the tile area so the volume control and the tray stay under the pointer.
-    let mut tiles = a.cut_top(152.0);
+    let mut tiles = a.cut_top(2.0 * SMALL + 8.0 + 10.0);
     if st.mixer {
         ui.text(label, tiles.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
-        tiles.cut_bottom(12.0);
+        tiles.cut_bottom(10.0);
         ui.out.body = Some((tiles, session_height(st)));
     } else {
         shortcuts(ui, tiles);
@@ -236,13 +243,13 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.button(heading.cut_right(width), Some(g::PIN), label, Kind::Normal, Act::Open(What::Quick(Quick::Tray)));
         ui.text(tr("In the background"), heading, 12.5, 600, c.dim);
         for row in icons.chunks(TRAY_COLS) {
-            for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
+            for (i, r) in row.iter().zip(a.cut_top(ICONS).columns(TRAY_COLS, 0.0)) {
                 tray_icon(ui, *i, r.center(32.0, 32.0));
             }
         }
-        a.cut_top(8.0);
+        a.cut_top(6.0);
     }
-    let mut foot = a.cut_top(36.0);
+    let mut foot = a.cut_top(FOOT);
     ui.icon_button(foot.cut_right(36.0).center(32.0, 32.0), g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)));
     ui.icon_button(foot.cut_right(36.0).center(32.0, 32.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0).center(32.0, 32.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
@@ -276,7 +283,7 @@ fn shortcuts(ui: &mut Ui, mut a: Rect) {
     ];
     let mut it = tiles.into_iter();
     for _ in 0..2 {
-        for r in a.cut_top(66.0).columns(4, 8.0) {
+        for r in a.cut_top(SMALL).columns(4, 6.0) {
             if let Some((gl, l, on, act)) = it.next() {
                 small(ui, r, gl, l, on, act);
             }

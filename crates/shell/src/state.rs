@@ -75,12 +75,22 @@ pub enum Menu {
     Language,
     /// How all apps are shown in Start, and in what order.
     AllApps,
+    /// How large something is.
+    Size(SizeOf),
     Power,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
     /// A paired device, by its name.
     Bluetooth(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SizeOf {
+    Dock,
+    Panels,
+    /// This one alone.
+    Own(Box<What>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

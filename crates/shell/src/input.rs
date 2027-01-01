@@ -508,7 +508,7 @@ impl App {
         if slot == Slot::Sheet && place.is_none() && button == Button::Left
             && matches!(self.panel(), Some(What::Settings(_)))
         {
-            if let Some(s) = self.screens[n].surface(slot).filter(|s| y - s.rect.y < 60.0) {
+            if let Some(s) = self.screens[n].surface(slot).filter(|s| y - s.rect.y < 60.0 * crate::views::zoom(&self.st, self.screens[n].ctx, &s.what)) {
                 self.grab = Grab::Settings(x - s.rect.x, y - s.rect.y);
                 win::capture(Some(h));
                 return;
@@ -523,6 +523,8 @@ impl App {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), (self.screens[n].m.id, self.screens[n].row), x, y);
+            } else if let Some(menu) = self.size_menu(n, slot).filter(|_| button == Button::Right) {
+                self.open_menu(What::Menu(menu), (self.screens[n].m.id, self.screens[n].row), x, y);
             } else {
                 self.set_field(self.home_field());
             }
@@ -662,6 +664,7 @@ impl App {
                         }
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
+                            (Act::None, _) if !matches!(spot.act, Act::Field(_)) => self.size_menu(n, slot).map_or(Act::None, |m| Act::Open(What::Menu(m))),
                             (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => {
                                 let Some(icon) = self.st.tray.get(*i) else { return };
                                 let pid = smooth_platform::tray::owner_pid(icon);
@@ -1543,12 +1546,23 @@ impl App {
         }
         crate::uia::focused(self);
     }
+    /// What a right click on a panel offers where there is nothing else to do: how large it is.
+    fn size_menu(&self, n: usize, slot: Slot) -> Option<Menu> {
+        let what = &self.screens[n].surface(slot)?.what;
+        crate::views::name(what)?;
+        Some(Menu::Size(SizeOf::Own(Box::new(what.clone()))))
+    }
     fn press_focus(&mut self, menu: bool) {
         let Some((w, slot, p)) = self.focus else { return };
         let Some(n) = self.index(w) else { return };
         let Some((s, r)) = self.screens[n].spot(slot, p).map(|(s, r)| (s.clone(), r)) else { return };
         // Shift+F10 opens the normal menu, never the Shift+right click action (End task).
-        let act = if menu { s.alt } else { s.act };
+        let size = || self.size_menu(n, slot).map_or(Act::None, |m| Act::Open(What::Menu(m)));
+        let act = match (menu, s.alt) {
+            (false, _) => s.act,
+            (true, Act::None) if s.role != Role::Field => size(),
+            (true, alt) => alt,
+        };
         let (x, y) = if matches!(act, Act::Tray(_) | Act::TrayMenu(_)) { r.center_point() } else { (r.x, r.bottom()) };
         self.act(act, At { monitor: self.screens[n].m.id, row: self.screens[n].row, slot, from: r, x, y });
     }

@@ -68,6 +68,11 @@ pub struct Cx<'a> {
     pub scale: f32,
     pub lens: &'a Lens,
 }
+impl Cx<'_> {
+    fn zoom(&self, w: &What) -> f32 {
+        views::zoom(self.st, self.ctx, w)
+    }
+}
 
 const TILE: f32 = 480.0;
 /// Where strip `i` begins and how high it is. It ends on a whole pixel, or two strips would share one,
@@ -103,6 +108,7 @@ const DRAG_SIZE: f32 = views::start::ICON_SIZE + 8.0;
 pub struct DragIcon {
     host: ContainerVisual,
     layer: Layer,
+    size: f32,
 }
 
 impl DragIcon {
@@ -111,7 +117,7 @@ impl DragIcon {
     }
 
     pub fn move_to(&self, x: f32, y: f32, scale: f32) {
-        let half = DRAG_SIZE / 2.0;
+        let half = self.size / 2.0;
         let _ = self.layer.visual.SetOffset(Vector3 { X: ((x - half) * scale).round(), Y: ((y - half - 10.0) * scale).round(), Z: 0.0 });
     }
 }
@@ -181,13 +187,17 @@ impl Body {
             }
             let l = &self.strips[&i];
             let out = &mut self.out;
+            let z = cx.zoom(w);
             l.paint(self.area.w, h, k, |p| {
-                p.inner(rect(0.0, -y, self.area.w, self.total), |p| {
-                    let mut ui = Ui::new(p, cx.st, cx.ctx);
-                    views::body_in_view(&mut ui, w, self.scroll, self.scroll + self.area.h);
-                    *out = ui.out;
+                p.zoomed(z, |p| {
+                    p.inner(rect(0.0, -y, self.area.w, self.total).scale(1.0 / z), |p| {
+                        let mut ui = Ui::new(p, cx.st, cx.ctx);
+                        views::body_in_view(&mut ui, w, self.scroll / z, (self.scroll + self.area.h) / z);
+                        *out = ui.out;
+                    })
                 })
             })?;
+            out.scale(z);
             if fresh {
                 let top = (y * k).round();
                 l.visual.SetOffset(Vector3 { X: 0.0, Y: top, Z: 0.0 })?;
@@ -270,8 +280,10 @@ impl Body {
                 };
                 if fresh || was_group != group || layer.stale() || prev.w != r.w || prev.h != r.h {
                     layer.paint(cell.w, cell.h, cx.scale, |p| {
-                        let ui = Ui::new(p, cx.st, cx.ctx);
-                        views::start::paint_tile(&ui, ui.p.area(), tile, d.preview(i));
+                        p.zoomed(cx.zoom(w), |p| {
+                            let ui = Ui::new(p, cx.st, cx.ctx);
+                            views::start::paint_tile(&ui, ui.p.area(), tile, d.preview(i));
+                        })
                     })?;
                 }
                 if prev != r {
@@ -370,6 +382,8 @@ pub struct Page {
     above: ContainerVisual,
     chrome: Layer,
     size: Rect,
+    /// How much larger than the islands it is drawn. Everything it declares is in units of the islands.
+    zoom: f32,
     /// It stands where the glass will be, and does not come along with that.
     fixed: bool,
     body: Option<Body>,
@@ -404,6 +418,7 @@ impl Page {
             above,
             chrome,
             size: Rect::default(),
+            zoom: 1.0,
             fixed: false,
             body: None,
             hover: None,
@@ -455,17 +470,21 @@ impl Page {
             }
         }
         let mut out = Out::default();
+        let zoomed = std::mem::replace(&mut self.zoom, cx.zoom(w)) != self.zoom;
         self.chrome.paint(at.w, at.h, k, |p| {
-            let mut ui = Ui::new(p, cx.st, cx.ctx);
-            views::draw(&mut ui, w);
-            out = ui.out;
+            p.zoomed(self.zoom, |p| {
+                let mut ui = Ui::new(p, cx.st, cx.ctx);
+                views::draw(&mut ui, w);
+                out = ui.out;
+            })
         })?;
+        out.scale(self.zoom);
         self.out = out;
         self.parts(cx)?;
         self.sprites(cx)?;
         match self.out.body {
             Some((area, total)) => {
-                if swap || self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
+                if swap || zoomed || self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
                     // Keep the previous pixels attached until every visible strip is ready.
                     let mut b = Body::new(cx, &self.root, area, total)?;
                     if !swap {
@@ -642,8 +661,10 @@ impl Page {
                         // Twice the pixels where the picture may grow.
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
-                            let a = p.area();
-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            p.zoomed(self.zoom, |p| {
+                                let a = p.area();
+                                draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            })
                         })?;
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
@@ -834,10 +855,11 @@ impl Page {
     /// The picture of a pin, to hang on the pointer.
     pub fn drag_icon(&self, cx: &Cx, tile: &Tile) -> Result<DragIcon> {
         let layer = cx.gfx.layer()?;
-        layer.paint(DRAG_SIZE, DRAG_SIZE, cx.scale, |p| views::start::drag_icon(&Ui::new(p, cx.st, cx.ctx), tile))?;
+        let size = DRAG_SIZE * self.zoom;
+        layer.paint(size, size, cx.scale, |p| p.zoomed(self.zoom, |p| views::start::drag_icon(&Ui::new(p, cx.st, cx.ctx), tile)))?;
         layer.visual.SetOpacity(0.85)?;
         self.above.Children()?.InsertAtTop(&layer.visual)?;
-        Ok(DragIcon { host: self.above.clone(), layer })
+        Ok(DragIcon { host: self.above.clone(), layer, size })
     }
     /// All places in reading order: what is above the scrolled part, the part itself, the rest.
     pub fn order(&self) -> Vec<Place> {
@@ -1027,13 +1049,14 @@ impl Surface {
         if self.page.fixed { smooth_compose::Path { steps: vec![], ..p } } else { p }
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(&self.what, r) * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, cx.ctx, &self.what, r) * cx.scale }
     }
     /// Where the icon of a folder of Start is right now, if it can be seen.
     pub fn folder_icon(&self, id: u32, scale: f32) -> Option<Shape> {
         let index = self.page.body.as_ref()?.out.spots.iter().position(|s| matches!(s.act, Act::StartTile(Tile::Folder(f)) if f == id))?;
-        let icon = views::start::folder_plate(self.page.place(Place::Body(index))?);
-        self.page.in_view(icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * scale })
+        let z = self.page.zoom;
+        let icon = views::start::folder_plate(self.page.place(Place::Body(index))?.scale(1.0 / z)).scale(z);
+        self.page.in_view(icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * z * scale })
     }
     /// Open out of that icon.
     pub fn unfold(&self, cx: &Cx, icon: Option<Shape>, time: Duration) -> Result<()> {
@@ -1131,7 +1154,7 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 && !(same && dirty & views::topics(what) == views::topic::STATS) {
+        } else if sized || other || cx.zoom(what) != self.page.zoom || dirty & views::topics(what) != 0 && !(same && dirty & views::topics(what) == views::topic::STATS) {
             self.page.paint(cx, &self.glass, what, r, false)?;
             self.glass.renew(Duration::from_millis(300))?;
         }

@@ -72,3 +72,7 @@ Otherwise the windows of an app share one = Nếu không, các cửa sổ của 
 All accounts in Hermes Agent = Mọi tài khoản trong Hermes Agent
 Their usage limits are in the panel of the agents = Giới hạn sử dụng của chúng nằm trong bảng tác nhân
 The plugin Quota Board shows their usage limits, there and here = Plugin Quota Board hiển thị giới hạn sử dụng của chúng, ở đó và ở đây
+Panels = Bảng
+Right-click one to give it a size of its own = Nhấp chuột phải vào một bảng để đặt kích thước riêng
+Like the bar = Như thanh ứng dụng
+Like all panels = Như mọi bảng

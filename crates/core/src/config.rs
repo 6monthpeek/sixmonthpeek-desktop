@@ -155,6 +155,7 @@ pub struct Config {
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
+    pub sizes: crate::sizes::Sizes,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -611,7 +612,7 @@ impl Default for Bar {
             wheel_reversed: false,
             apps_on: AppsOn::Everywhere,
             apart: false,
-            floating_panels: false,
+            floating_panels: true,
             same_height: false,
             extra_height: 0,
             pill_only_playing: false,
@@ -711,10 +712,18 @@ impl Config {
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            sizes: section(&t, "sizes"),
         };
         // From before there was a dock. Who has arranged a bar keeps it.
         if t.contains_key("bar") && !t.contains_key("dock") {
             c.dock.on = false;
+        }
+        // And from before they had sizes of their own, and panels stood clear of the bar.
+        if !t.is_empty() && !t.contains_key("sizes") {
+            c.sizes.panels = crate::sizes::Fit::Same;
+        }
+        if t.get("bar").is_some_and(|b| b.get("floating_panels").is_none()) {
+            c.bar.floating_panels = false;
         }
         // The same for what stands at the ends of the screen: with an order of one's own nothing goes there by itself.
         if t.get("bar").is_some_and(|b| b.get("order").is_some() && b.get("stands").is_none()) {

@@ -72,3 +72,7 @@ Otherwise the windows of an app share one = 否则同一应用的窗口共用一
 All accounts in Hermes Agent = Hermes Agent 中的所有帐户
 Their usage limits are in the panel of the agents = 它们的用量限制显示在代理面板中
 The plugin Quota Board shows their usage limits, there and here = 插件 Quota Board 会在 Hermes 和这里显示它们的用量限制
+Panels = 面板
+Right-click one to give it a size of its own = 右键点击某个面板可单独设置大小
+Like the bar = 与任务栏相同
+Like all panels = 与所有面板相同

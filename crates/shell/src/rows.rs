@@ -47,7 +47,9 @@ pub fn other(st: &State, ctx: Ctx) -> Option<Edge> {
 }
 /// What the other row leaves of the screen.
 pub fn free(st: &State, ctx: Ctx) -> Rect {
-    let (w, h, d) = (ctx.w, ctx.h, bar_depth(st));
+    let of = |row| st.cfg.row_size(row).factor();
+    let d = bar_depth(st) * of(if ctx.row == Row::Bar { Row::Dock } else { Row::Bar }) / of(ctx.row);
+    let (w, h) = (ctx.w, ctx.h);
     match other(st, ctx) {
         None => rect(0.0, 0.0, w, h),
         Some(Edge::Bottom) => rect(0.0, 0.0, w, h - d),
@@ -183,6 +185,73 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn panels_are_in_order_whatever_size_they_have() {
+        use crate::layout::{clear, start_at};
+        use smooth_core::sizes::Fit;
+        let sh = Gfx::fonts().unwrap();
+        for (bar, dock) in pairs() {
+            for (w, h) in SCREENS {
+                for (own, docks, panels) in [(Size::Larger, Fit::Same, Fit::Normal), (Size::Small, Fit::Larger, Fit::Larger), (Size::Larger, Fit::Small, Fit::Small), (Size::Normal, Fit::Same, Fit::Same)] {
+                    let mut st = state(bar, Some(dock));
+                    (st.cfg.general.size, st.cfg.sizes.dock, st.cfg.sizes.panels) = (own, docks, panels);
+                    st.cfg.bar.floating_panels = true;
+                    // On a real screen of 100%. Each row has units of its own.
+                    let of = |row| { let k = st.cfg.row_size(row).factor(); ctx(row, (w / k, h / k)) };
+                    let on = format!("bar {bar:?}, dock {dock:?}, {own:?} {docks:?} {panels:?} on {w}x{h}");
+                    let whole = |r: Rect, c: Ctx| r.x >= MARGIN && r.y >= MARGIN && r.right() <= c.w - MARGIN + 0.01 && r.bottom() <= c.h - MARGIN + 0.01;
+                    // Start stands in the middle, wherever its button is.
+                    let c = of(Row::Dock);
+                    let start = popover(&st, c, start_at(&st, c, dock.place((c.w, c.h), smooth_core::layout::Seat { at: 300.0, len: 40.0, off: 10.0, deep: 40.0 })), size(&st, &sh, c, &What::Start));
+                    let along = |r: Rect| dock.turn(r.center_point()).0;
+                    let free = free(&st, c);
+                    // Beside a bar it goes as far to the middle as that leaves it.
+                    let middle = along(rect(0.0, 0.0, c.w, c.h));
+                    assert!(whole(start, c), "{start:?} {on}");
+                    assert!((along(start) - middle).abs() < 1.0 || dock.turn((start.w, start.h)).0 > dock.turn((free.w, free.h)).0 - bar_depth(&st) * 4.0, "{start:?} {on}");
+                    // All panels of the bar begin at the same distance from it.
+                    let c = of(Row::Bar);
+                    let corner = bar.place((c.w, c.h), smooth_core::layout::Seat { at: 20.0, len: 40.0, off: 8.0, deep: 40.0 });
+                    let quick = popover(&st, c, corner, size(&st, &sh, c, &What::Quick(Quick::Main)));
+                    let agents = above(&st, c, corner, size(&st, &sh, c, &What::Widget(Agents)), clear(&st, c) + 3.0);
+                    assert!(whole(quick, c) && whole(agents, c), "{quick:?} {agents:?} {on}");
+                    let off = |r: Rect| bar.seat((c.w, c.h), r).off;
+                    assert!((off(quick) - off(agents)).abs() < 1.0, "{} {} {on}", off(quick), off(agents));
+                }
+            }
+        }
+    }
+    #[test]
+    fn panels_at_an_end_of_the_screen_share_its_edge() {
+        use crate::layout::lined;
+        for edge in Edge::ALL.iter().copied() {
+            let mut st = state(edge, None);
+            let c = ctx(Row::Bar, (1920.0, 1080.0));
+            let long = edge.turn((c.w, c.h)).0;
+            let seat = |at: f32| edge.place((c.w, c.h), smooth_core::layout::Seat { at, len: 90.0, off: 8.0, deep: 40.0 });
+            let places = [(Cpu, seat(8.0)), (Memory, seat(300.0)), (Status, seat(long - 220.0)), (Agents, seat(long - 98.0))];
+            for (i, to) in [(Cpu, Stand::Start), (Memory, Stand::Row), (Status, Stand::End), (Agents, Stand::End)] {
+                st.cfg.put(i, Row::Bar, None, to);
+            }
+            let at = |n: usize| edge.turn(lined(&st, c, &places, places[n].1).center_point()).0;
+            assert_eq!([at(0), at(1), at(2), at(3)], [0.0, 345.0, long, long], "{edge:?}");
+            let ends = |w: f32, n: usize| { let r = popover(&st, c, lined(&st, c, &places, places[n].1), edge.turn((w, 300.0))); edge.turn((r.right(), r.bottom())).0 };
+            assert_eq!(ends(360.0, 2), ends(400.0, 3), "{edge:?}");
+        }
+    }
+    #[test]
+    fn start_opens_at_its_button_for_those_who_want_that() {
+        use crate::layout::start_at;
+        let mut st = state(Edge::Top, Some(Edge::Bottom));
+        let (c, button) = (ctx(Row::Dock, (1920.0, 1080.0)), rect(700.0, 1030.0, 40.0, 40.0));
+        assert_eq!(start_at(&st, c, button).cx(), 960.0);
+        // Apps in a corner have it there as well.
+        st.cfg.set_stand(Row::Dock, Apps, Stand::Start);
+        assert_eq!(start_at(&st, c, button), button);
+        st.cfg.set_stand(Row::Dock, Apps, Stand::Row);
+        st.cfg.bar.start_at_button = true;
+        assert_eq!(start_at(&st, c, button), button);
     }
     #[test]
     fn a_dock_is_only_where_it_has_something_to_show() {

@@ -21,6 +21,8 @@ All of them in units of 1/96 inch, before the scale of the screen. The smallest 
 | Between islands, and to the edge of the screen | 8 |
 | Inside a panel, at its edges | 18 (menus and small panels 8 to 16) |
 | Width of a panel | 340 to 456; settings 880 × 620, of which 216 for the pages |
+| Quick settings | 360; wide tile 54, slider 34, small tile 56, row of icons 36 |
+| A line that only says that there is no answer yet | 28 |
 | A line in a list | 36 with one text, 46 to 62 with two |
 | A row of the settings | 50, with a second text 62 |
 | A button | 32 to 36 high; with only a sign 28 × 28 |
@@ -79,6 +81,19 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 - An island is in one of them. Its panel opens there. Nothing of one row ever lies on the other.
 - The corners belong to the bar. The dock ends before it.
 
+## Where panels stand
+
+- **All of a row begin at the same distance from it:** 10, or 16 where the apps grow under the pointer (`layout::clear`).
+- **Start stands in the middle of the screen**, and so of a dock in the middle, and not at its button, unless somebody wants that. Apps in a corner have it there.
+- Panels of islands at an end of the screen share the edge of that end. All others are in the middle above what opened them.
+- New installations have panels beside the bar, which stays as it is under them. Growing out of the island is the other choice (*Floating panels*).
+
+## How large things are
+
+- The bar, the dock and the panels each have a size (`core/sizes.rs`), and a panel may have one of its own: a right click on it, where nothing else is to be had from one. The quick search has its own in the settings.
+- A view draws in its usual units and knows nothing of that. `surface.rs` draws the page larger or smaller and `Out::scale` turns what it has declared into units of the row, so what is seen is what is hit.
+- A panel is never larger than what the two rows leave of the screen.
+
 ## The page to arrange them
 
 - The picture shows the screen as it is, with the real wallpaper, the time and the apps. It stays while the rows under it scroll.
@@ -95,5 +110,5 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 - Who waits for you comes first, whoever has waited longest at the top; then what failed, what is at work, what is done.
 - One line each: who and since when, below it what it does and with what. Those that wait stand on a tint.
 - Never a word of what it is about. The bar does not know it.
-- Below them is what is used of the plans: a line for each, the hours to the left and the week to the right, so that the same stands under the same. The number is always there; from 75% it and its bar are in `warn`, from 90% in `bad`.
+- Below them is what is used of the plans, by program, and an account is there once: until its program has answered, what Hermes Agent knows of it stands in its place. A line for each, the hours to the left and the week to the right, so that the same stands under the same. The number is always there; from 75% it and its bar are in `warn`, from 90% in `bad`.
 - When it starts over is said as short as it can be: the time within a day, the day after that. A screen reader hears both.

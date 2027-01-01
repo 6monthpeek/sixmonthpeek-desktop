@@ -72,3 +72,7 @@ Otherwise the windows of an app share one = Sinon, les fenêtres d’une applica
 All accounts in Hermes Agent = Tous les comptes de Hermes Agent
 Their usage limits are in the panel of the agents = Leurs limites d’utilisation sont dans le panneau des agents
 The plugin Quota Board shows their usage limits, there and here = Le plugin Quota Board affiche leurs limites d’utilisation, là-bas et ici
+Panels = Panneaux
+Right-click one to give it a size of its own = Clic droit sur un panneau pour lui donner sa propre taille
+Like the bar = Comme la barre
+Like all panels = Comme tous les panneaux

@@ -10,8 +10,10 @@ use smooth_core::limits::{Account, Level, Row, Who, Window};
 use smooth_core::{rect, Rect};
 use std::borrow::Cow;
 
-const HEAD: f32 = 42.0;
-const ROW: f32 = 42.0;
+const HEAD: f32 = 40.0;
+const ROW: f32 = 40.0;
+/// One that only says that there is no answer yet.
+const SHORT: f32 = 28.0;
 /// For the names, to the left of what is used.
 const NAMES: f32 = 104.0;
 const GAP: f32 = 16.0;
@@ -23,10 +25,28 @@ struct Line<'a> {
     row: Option<&'a Row>,
     stage: Stage,
 }
+impl Line<'_> {
+    fn height(&self) -> f32 {
+        if self.row.is_some() { ROW } else { SHORT }
+    }
+}
+/// By who sells them. An account is there once: as long as its program has not answered, what Hermes Agent knows of it is there.
 fn lines(st: &State) -> Vec<Line<'_>> {
-    let here = Who::ALL.into_iter().zip(&st.limits.of).filter(|(_, s)| st.cfg.alerts.limits && s.here);
-    let more = st.limits.in_hermes(utc(st)).filter(|_| st.cfg.alerts.limits);
-    here.flat_map(|(who, s)| of_one(who, s)).chain(more.map(of_hermes)).collect()
+    if !st.cfg.alerts.limits {
+        return vec![];
+    }
+    let mut rest: Vec<&Account> = st.limits.in_hermes(utc(st)).collect();
+    let mut all = vec![];
+    for (who, s) in Who::ALL.into_iter().zip(&st.limits.of) {
+        let (its, others) = rest.into_iter().partition::<Vec<_>, _>(|a| Some(a.provider.as_str()) == who.provider());
+        rest = others;
+        if s.here && (its.is_empty() || !s.rows.is_empty()) {
+            all.extend(of_one(who, s));
+        }
+        all.extend(its.into_iter().map(of_hermes));
+    }
+    all.extend(rest.into_iter().map(of_hermes));
+    all
 }
 /// An account that only Hermes Agent knows.
 fn of_hermes(a: &Account) -> Line<'_> {
@@ -42,15 +62,15 @@ fn of_one(who: Who, s: &Seen) -> Vec<Line<'_>> {
 }
 /// With the space above it. 0: there is nothing to say.
 pub fn height(st: &State) -> f32 {
-    match lines(st).len() {
-        0 => 0.0,
-        n => HEAD + n as f32 * ROW,
-    }
+    fit(st, f32::INFINITY)
 }
 /// As much of it as there is room for. 0: not even for one line.
 pub fn fit(st: &State, room: f32) -> f32 {
-    let lines = ((room - HEAD) / ROW).floor();
-    if lines < 1.0 { 0.0 } else { height(st).min(HEAD + lines * ROW) }
+    let ends = lines(st).into_iter().scan(HEAD, |at, l| {
+        *at += l.height();
+        Some(*at)
+    });
+    ends.take_while(|end| *end <= room).last().unwrap_or(0.0)
 }
 /// "5 h", "7 days".
 fn length(w: &Window) -> String {
@@ -78,17 +98,19 @@ fn waits(s: Stage) -> &'static str {
 
 pub fn draw(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
-    a.cut_top(14.0);
-    let mut head = a.cut_top(HEAD - 14.0);
+    a.cut_top(12.0);
+    let mut head = a.cut_top(HEAD - 12.0);
     head.cut_bottom(8.0);
     if st.limits.of.iter().any(|s| s.here && s.stage == Stage::Asked && !s.rows.is_empty()) {
         let w = ui.p.measure(tr("Asking…"), 11.5, 400) + 2.0;
         ui.right(tr("Asking…"), head.cut_right(w), 11.5, 400, c.dim);
     }
     ui.text(tr("Usage limits"), head, 12.0, 600, c.dim);
-    let room = ((a.h + 0.5) / ROW) as usize;
-    for l in lines(st).into_iter().take(room) {
-        let mut r = a.cut_top(ROW);
+    for l in lines(st) {
+        if l.height() > a.h + 0.5 {
+            break;
+        }
+        let mut r = a.cut_top(l.height());
         let s = ui.spot(r.inset(0.0, 2.0), l.name, 12.0, Act::None);
         s.detail = said(st, &l);
         s.glow = None;
@@ -170,11 +192,19 @@ mod tests {
         assert_eq!(all[0], format!("Claude Code|Max|5 h 27%, starts over {}; 7 days 8%", moment(&st, soon)));
         assert_eq!(all[1], "Opus|Claude Code|5 h 0%; 7 days 8%", "it has started over since");
         assert_eq!((all[2].as_str(), all.len()), ("Codex||Asking…", 3), "who has no limits has no line");
-        assert_eq!(height(&st), HEAD + 3.0 * ROW);
+        assert_eq!(height(&st), HEAD + 2.0 * ROW + SHORT);
         st.limits.of[1].stage = Stage::Failed;
         assert_eq!(of(&st)[2], "Codex||Did not answer");
         // On a small screen those that fit.
-        assert_eq!([fit(&st, 1000.0), fit(&st, HEAD + 2.5 * ROW), fit(&st, HEAD + 10.0)], [HEAD + 3.0 * ROW, HEAD + 2.0 * ROW, 0.0]);
+        assert_eq!([fit(&st, 1000.0), fit(&st, HEAD + 2.5 * ROW), fit(&st, HEAD + 10.0)], [HEAD + 2.0 * ROW + SHORT, HEAD + 2.0 * ROW, 0.0]);
+        // What Hermes Agent knows stands in for those who have not answered, and an account is never there twice.
+        let account = |provider: &str, name: &str| format!(r#"{{"provider":"{provider}","name":"{name}","account":"","windows":[{{"minutes":300,"used":17,"resets":{}}}]}}"#, now + 9000);
+        st.limits.hermes_wrote(&format!(r#"{{"format":"usage-limits","version":1,"at":{now},"accounts":[{},{},{}]}}"#, account("fireworks", "Fireworks"), account("anthropic", "Claude Code"), account("openai-codex", "Codex")));
+        let names = |st: &State| lines(st).iter().map(|l| format!("{}|{}", l.name, l.of)).collect::<Vec<_>>();
+        st.limits.of[0] = Seen { here: true, stage: Stage::Asked, rows: vec![] };
+        assert_eq!(names(&st), ["Claude Code|Hermes", "Codex|Hermes", "Fireworks|Hermes"]);
+        st.limits.of[0] = Seen { here: true, stage: Stage::Idle, rows: vec![Row { short: Some(Window { minutes: 300, used: 17.0, resets: now + 9000 }), ..row("Max", 0.0, 0, false) }] };
+        assert_eq!(names(&st), ["Claude Code|Max", "Codex|Hermes", "Fireworks|Hermes"]);
         st.cfg.alerts.limits = false;
         assert_eq!(height(&st), 0.0);
     }

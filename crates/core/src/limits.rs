@@ -215,6 +215,16 @@ const KEPT: i64 = 60 * 60;
 /// Nobody has more of them, and no list may be without an end.
 const MOST: usize = 12;
 
+impl Who {
+    /// What Hermes Agent calls those whose plans it goes by. `None`: it knows nothing of them.
+    pub fn provider(self) -> Option<&'static str> {
+        match self {
+            Who::ClaudeCode => Some("anthropic"),
+            Who::Codex => Some("openai-codex"),
+            Who::Antigravity => None,
+        }
+    }
+}
 /// An account another program knows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Account {
@@ -247,11 +257,7 @@ pub fn recent(at: i64, now: i64) -> bool {
 /// Which of the accounts is the one a program has told of itself. Several may start over at the same moment, when they were
 /// begun together: then it is the one that is used as much. `None`: it is another one.
 pub fn told(all: &[Account], who: Who, rows: &[Row]) -> Option<usize> {
-    let its = match who {
-        Who::ClaudeCode => "anthropic",
-        Who::Codex => "openai-codex",
-        Who::Antigravity => return None,
-    };
+    let its = who.provider()?;
     // How far what is used is apart, if it is over at the same time.
     let apart = |x: Option<Window>, y: Option<Window>| x.zip(y).filter(|(x, y)| x.resets != 0 && (x.resets - y.resets).abs() <= 120).map(|(x, y)| (x.used - y.used).abs());
     let far = |a: &Account| {

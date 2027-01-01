@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 
-/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
+/// `what out.png [light] [en|pl|ru|…] [scale=1.5] [panels=small] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
@@ -37,6 +37,14 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        // How large the panels are beside a bar of the usual size.
+        if let Some((s, _)) = val("panels").and_then(|p| crate::views::settings::size_rows::SIZES.iter().find(|s| s.1.eq_ignore_ascii_case(p))) {
+            st.cfg.general.size = smooth_core::config::Size::Larger;
+            st.cfg.sizes.panels = smooth_core::sizes::Fit::of(*s);
+        }
+        if has("own-sizes") {
+            st.cfg.sizes.own.extend([("quick".into(), smooth_core::config::Size::Small), ("windows".into(), smooth_core::config::Size::Large)]);
+        }
         st.cfg.general.show_seconds = has("seconds");
         st.cfg.general.uniform_clock_style = has("uniform-clock");
         if let Some(format) = val("clock") {
@@ -535,7 +543,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&what, r), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::radius(&st, ctx, &what, r), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
@@ -612,7 +620,8 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 /// One view the way the compositor would show it.
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
-    p.inner(r, |p| {
+    let z = views::zoom(st, ctx, w);
+    p.inner(r, |p| p.zoomed(z, |p| {
         let mut ui = Ui::new(p, st, ctx);
         views::draw(&mut ui, w);
         out = ui.out;
@@ -660,7 +669,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             });
             p.unclip();
         }
-    });
+    }));
+    out.scale(z);
     out
 }
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
@@ -688,7 +698,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                     ctx.row = row;
                     for (i, r) in layout::islands(st, sh, &mut ctx, None) {
                         let what = What::Island(i);
-                        glass(p, st, r, views::radius(&what, r));
+                        glass(p, st, r, views::radius(st, ctx, &what, r));
                         view(p, st, ctx, &what, r);
                     }
                 }
@@ -698,13 +708,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 for (i, r) in all {
                     let r = r.offset(if st.cfg.bar.edge == Edge::Right { w - ctx.w } else { 0.0 }, if st.cfg.bar.edge == Edge::Bottom { h - ctx.h } else { 0.0 });
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&what, r));
+                    glass(p, st, r, views::radius(st, ctx, &what, r));
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
-                glass(p, st, r, views::radius(x, r));
+                glass(p, st, r, views::radius(st, ctx, x, r));
                 view(p, st, ctx, x, r);
             }
         }
@@ -716,6 +726,8 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
+    // `scale=` says how large everything is.
+    cfg.sizes.panels = smooth_core::sizes::Fit::Same;
     cfg.bar.order = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Status, Island::Pill, Island::Apps, Island::Disk, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();

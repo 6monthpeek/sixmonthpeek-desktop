@@ -2982,7 +2982,8 @@ impl App {
             self.remember(was.arrangement());
         }
         let moved = |c: &Config| (c.bar.edge, c.bar.all_screens);
-        if was.general.size != now.general.size || moved(&was) != moved(&now) {
+        let sizes = |c: &Config| rows::Row::ALL.map(|r| c.row_size(r));
+        if sizes(&was) != sizes(&now) || moved(&was) != moved(&now) {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.

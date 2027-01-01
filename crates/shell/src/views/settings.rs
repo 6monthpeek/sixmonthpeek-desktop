@@ -19,6 +19,7 @@ macro_rules! picks {
 mod agent_rows;
 mod guest_rows;
 pub mod layout_rows;
+pub mod size_rows;
 
 pub const W: f32 = 880.0;
 pub const H: f32 = 620.0;
@@ -359,7 +360,8 @@ fn rows(l: &mut List, p: Page) {
             l.select(tr("Language"), "", label, Menu::Language);
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.toggle(tr("Account picture"), tr("Shown in Start instead of the first letter"), cfg.general.account_picture, |c| c.general.account_picture ^= true);
-            l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
+            size_rows::rows(l);
+            l.section(tr("Date and time"));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
             l.toggle(tr("Use the same style for date and time"), "", cfg.general.uniform_clock_style, |c| c.general.uniform_clock_style ^= true);
@@ -473,7 +475,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Start"), "", picks!(cfg.bar.start_far, bar.start_far; tr("Beside the pill") => false, tr("Opposite side") => true));
-            l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; tr("From the pill") => false, tr("From its button") => true));
+            l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; if crate::overlay::apart(st, &What::Start) && !cfg.bar.start_at_button { tr("Middle") } else { tr("From the pill") } => false, tr("From its button") => true));
             layout_rows::edge(l, smooth_core::dock::Row::Bar, "");
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {

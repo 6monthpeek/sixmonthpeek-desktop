@@ -166,10 +166,59 @@ pub fn key(st: &State, w: &What) -> Key {
     Key { shell, content }
 }
 
+/// What a panel is called in the settings, if it can have a size of its own.
+pub fn name(w: &What) -> Option<&'static str> {
+    use smooth_core::config::Island as I;
+    Some(match w {
+        What::Home => "home",
+        What::Start | What::StartFolder(_) => "start",
+        What::Quick(_) => "quick",
+        What::Clips => "clips",
+        What::Weather => "weather",
+        What::Windows(_) => "windows",
+        What::Settings(_) => "settings",
+        What::Widget(i) => match i {
+            I::Apps => "apps",
+            I::Agents => "agents",
+            I::Memory => "memory",
+            I::Cpu => "cpu",
+            I::Disk => "disk",
+            I::Network => "network",
+            I::Github => "github",
+            I::ScreenTime => "screen-time",
+            I::Wallpaper => "wallpaper",
+            I::Status | I::Pill | I::Tray | I::ShowDesktop => return None,
+        },
+        _ => return None,
+    })
+}
+/// One of each that can have a size of its own.
+pub fn panels() -> impl Iterator<Item = What> {
+    let all = [What::Home, What::Start, What::Quick(Quick::Main), What::Clips, What::Weather, What::Windows(String::new()), What::Settings(Page::General)];
+    all.into_iter().chain(smooth_core::config::Island::ALL.iter().map(|i| What::Widget(*i))).filter(|w| name(w).is_some())
+}
+/// How much larger than the islands of its row it is drawn. The quick search has a size of its own.
+pub fn zoom(st: &State, ctx: Ctx, w: &What) -> f32 {
+    match w {
+        What::Island(_) | What::Find | What::Switcher | What::Carried(_) | What::Welcome(_) => 1.0,
+        w => st.cfg.zoom(ctx.row, name(w).unwrap_or_default()),
+    }
+}
+
 /// Size in units of the interface, before scaling.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     // Two rows leave less of the screen than one. The row itself and the quick search go by all of it.
-    let ctx = if matches!(w, What::Island(_) | What::Find | What::Tip(_)) { ctx } else { crate::rows::inner(st, ctx) };
+    let room = if matches!(w, What::Island(_) | What::Find | What::Tip(_)) { ctx } else { crate::rows::inner(st, ctx) };
+    let k = zoom(st, ctx, w);
+    if k == 1.0 {
+        return plain(st, sh, room, w);
+    }
+    let (wide, high) = plain(st, sh, Ctx { w: room.w / k, h: room.h / k, ..room }, w);
+    // What they leave free at the edges is for the islands, and those are not drawn like this.
+    let most = if name(w).is_some() { (room.w - 24.0, room.h - if crate::overlay::panel_owner(w).is_some() { 24.0 } else { 90.0 }) } else { (room.w, room.h) };
+    ((wide * k).min(most.0), (high * k).min(most.1))
+}
+fn plain(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
     match w {
         What::Island(i) => bar::size(st, sh, ctx, *i),
         What::Home => home::size(st, ctx),
@@ -203,14 +252,14 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn shadow(st: &State, w: &What, ctx: Ctx) -> (Cast, f32) {
     match w {
         What::Find => (Cast::Find, find::zoom(st, ctx)),
-        What::Menu(_) | What::Carried(_) => (Cast::Menu, 1.0),
-        What::Tip(_) => (Cast::Tip, 1.0),
+        What::Menu(_) | What::Carried(_) => (Cast::Menu, zoom(st, ctx, w)),
+        What::Tip(_) => (Cast::Tip, zoom(st, ctx, w)),
         What::Island(_) => (Cast::Island, 1.0),
-        _ => (Cast::Panel, 1.0),
+        _ => (Cast::Panel, zoom(st, ctx, w)),
     }
 }
 /// Corner radius of the glass.
-pub fn radius(w: &What, r: Rect) -> f32 {
+pub fn radius(st: &State, ctx: Ctx, w: &What, r: Rect) -> f32 {
     let round = match w {
         What::Find => find::radius(r.w),
         What::Island(_) => (r.w.min(r.h) / 2.0).min(24.0),
@@ -220,7 +269,7 @@ pub fn radius(w: &What, r: Rect) -> f32 {
         What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
     };
-    round * smooth_compose::painter::corners()
+    round * zoom(st, ctx, w) * smooth_compose::painter::corners()
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {

@@ -61,6 +61,12 @@ pub fn height(c: &Config) -> f32 {
 }
 
 impl Picture {
+    /// The same, drawn larger or smaller.
+    pub fn scale(&mut self, k: f32) {
+        let chips = self.chips.iter_mut().map(|c| &mut c.r);
+        let all = [&mut self.frame, &mut self.shelf].into_iter().chain(self.strips.iter_mut().map(|s| &mut s.r)).chain(chips);
+        all.for_each(|r| *r = r.scale(k));
+    }
     /// `shown`: whether an island that is switched on is there on this screen.
     pub fn new(c: &Config, shown: impl Fn(Island) -> bool, frame: Rect) -> Picture {
         let all = frame.inset(EDGE, EDGE);

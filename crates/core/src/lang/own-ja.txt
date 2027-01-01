@@ -72,3 +72,7 @@ Otherwise the windows of an app share one = オフの場合、同じアプリの
 All accounts in Hermes Agent = Hermes Agent のすべてのアカウント
 Their usage limits are in the panel of the agents = 使用制限はエージェントのパネルに表示されます
 The plugin Quota Board shows their usage limits, there and here = プラグイン Quota Board が使用制限を Hermes とここに表示します
+Panels = パネル
+Right-click one to give it a size of its own = パネルを右クリックすると個別のサイズにできます
+Like the bar = バーと同じ
+Like all panels = すべてのパネルと同じ

@@ -13,7 +13,7 @@ use smooth_core::{rect, Rect};
 
 const W: f32 = 400.0;
 const PAD: f32 = 18.0;
-const ROW: f32 = 56.0;
+const ROW: f32 = 52.0;
 /// More of them are scrolled.
 const MOST: usize = 8;
 const EMPTY: f32 = 118.0;

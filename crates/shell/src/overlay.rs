@@ -263,7 +263,7 @@ impl Overlay {
         })
     }
     fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, row: Row, show: isize, input: isize) -> Result<Overlay> {
-        let scale = m.scale * st.cfg.general.size.factor();
+        let scale = m.scale * st.cfg.row_size(row).factor();
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
         let target = unsafe { c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(smooth_platform::util::hwnd(show), false)? };
@@ -539,8 +539,9 @@ impl Overlay {
                         a.y = r.y;
                         a
                     });
-                    layout::above(st, ctx, anchor, s, 10.0)
+                    layout::above(st, ctx, layout::lined(st, ctx, &places, anchor), s, layout::clear(st, ctx) + 3.0)
                 }
+                What::Widget(_) => layout::above(st, ctx, layout::lined(st, ctx, &places, p.from), s, layout::clear(st, ctx) + 3.0),
                 What::Find => layout::quick(st, ctx, s),
                 What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Settings(_) => {
@@ -555,7 +556,8 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if panel_owner(w).is_some_and(|i| apart(st, w) || !st.shows_on(ctx.monitor, i)) => layout::popover(st, ctx, p.from, s),
+                What::Start if apart(st, &p.what) => layout::popover(st, ctx, layout::start_at(st, ctx, p.from), s),
+                w if panel_owner(w).is_some_and(|i| apart(st, w) || !st.shows_on(ctx.monitor, i)) => layout::popover(st, ctx, layout::lined(st, ctx, &places, p.from), s),
                 _ => layout::above(st, ctx, p.from, s, 10.0),
             }
         };
@@ -924,7 +926,7 @@ impl Overlay {
         }
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
-            let box_r = (r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&s.what, s.rect) * k) as i32);
+            let box_r = (r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, self.ctx, &s.what, s.rect) * k) as i32);
             v.push(box_r);
         }
         let lists = self.bar.iter().map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()).filter_map(|s| Some(px(s.page.list()?.offset(s.rect.x, s.rect.y), k)));

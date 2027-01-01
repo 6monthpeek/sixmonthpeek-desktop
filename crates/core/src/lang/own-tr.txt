@@ -99,3 +99,7 @@ Otherwise the windows of an app share one = Kapalıyken bir uygulamanın pencere
 All accounts in Hermes Agent = Hermes Agent’taki bütün hesaplar
 Their usage limits are in the panel of the agents = Kullanım sınırları ajanlar panelinde
 The plugin Quota Board shows their usage limits, there and here = Quota Board eklentisi kullanım sınırlarını hem orada hem burada gösterir
+Panels = Paneller
+Right-click one to give it a size of its own = Birine sağ tıklayarak ona ayrı boyut verebilirsiniz
+Like the bar = Çubuk gibi
+Like all panels = Bütün paneller gibi

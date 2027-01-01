@@ -133,10 +133,14 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     out
 }
 
+/// How far a panel is from its row: the same for all of them. Apps grow under the pointer and need more.
+pub fn clear(st: &State, ctx: Ctx) -> f32 {
+    if st.cfg.bar.magnify && st.cfg.row_of(Island::Apps) == Some(ctx.row) { 16.0 } else { 10.0 }
+}
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
-    let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
     let edge = st.cfg.edge(ctx.row);
+    let gap = clear(st, ctx);
     let pill = !edge.upright() && st.pill_visible() && st.cfg.row_of(Island::Pill) == Some(ctx.row);
     let inset = f32::from(st.cfg.bar.edge_gap) + if pill { bar::pill_height(st) } else { bar::pill_h(st) } + gap;
     let free = edge.seat((ctx.w, ctx.h), rows::free(st, ctx));
@@ -146,6 +150,27 @@ pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let first = free.at + MARGIN;
     let at = (edge.turn(from.center_point()).0 - len / 2.0).clamp(first, (free.end() - len - MARGIN).max(first));
     edge.place((ctx.w, ctx.h), Seat { at, len, off: inset, deep })
+}
+/// What a panel opens next to. Those of the islands at an end of the screen all begin at that end, one exactly where the other
+/// was, and not each at its own button.
+pub fn lined(st: &State, ctx: Ctx, places: &[(Island, Rect)], from: Rect) -> Rect {
+    let (edge, screen) = (st.cfg.edge(ctx.row), (ctx.w, ctx.h));
+    let of = places.iter().find(|p| p.1.contains(from.cx(), from.cy())).map(|p| st.cfg.stand(ctx.row, p.0));
+    let at = match of {
+        Some(Stand::Start) => 0.0,
+        Some(Stand::End) => edge.turn(screen).0,
+        _ => return from,
+    };
+    edge.place(screen, Seat { at, len: 0.0, ..edge.seat(screen, from) })
+}
+/// What Start opens next to. Where the apps stand in the middle of the screen it does too, and not beside that at its button,
+/// unless somebody wants that.
+pub fn start_at(st: &State, ctx: Ctx, button: Rect) -> Rect {
+    if st.cfg.bar.start_at_button || st.cfg.row_of(Island::Apps) != Some(ctx.row) || st.cfg.stand(ctx.row, Island::Apps) != Stand::Row {
+        return button;
+    }
+    let (edge, screen) = (st.cfg.edge(ctx.row), (ctx.w, ctx.h));
+    edge.place(screen, Seat { at: edge.turn(screen).0 / 2.0, len: 0.0, ..edge.seat(screen, button) })
 }
 /// As close to that place as the edges of the screen allow, and the other row.
 fn within(st: &State, ctx: Ctx, r: Rect) -> Rect {
@@ -179,7 +204,7 @@ pub fn quick(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
     let (line, all) = find::heights(st, ctx);
     let (y, end) = match st.cfg.search.place {
         FindAt::Top => (ctx.h * 0.2, ctx.h),
-        FindAt::Middle => ((ctx.h - line) / 2.0, if [Some(st.cfg.edge(ctx.row)), rows::other(st, ctx)].contains(&Some(Edge::Bottom)) { ctx.h - bar_depth(st) } else { ctx.h }),
+        FindAt::Middle => ((ctx.h - line) / 2.0, if st.cfg.edge(ctx.row) == Edge::Bottom { ctx.h - bar_depth(st) } else { rows::free(st, ctx).bottom() }),
     };
     let lowest = (end - all).min(ctx.h - s.1) - MARGIN;
     rect(((ctx.w - s.0) / 2.0).round(), y.round().min(lowest.floor()).max(MARGIN), s.0, s.1)

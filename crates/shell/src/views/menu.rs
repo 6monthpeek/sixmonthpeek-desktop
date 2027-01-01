@@ -5,6 +5,7 @@ use crate::ui::*;
 use super::start::all_apps::order_name;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{AppsBy, AppsView, Config};
+use smooth_core::sizes::Fit;
 use smooth_core::start::{Pin, Tile};
 use smooth_core::i18n::tr;
 use smooth_core::rect;
@@ -149,6 +150,28 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 line(s.apps_by == AppsBy::Used, order_name(AppsBy::Used), |c| c.search.apps_by = AppsBy::Used),
                 line(s.apps_by == AppsBy::New, order_name(AppsBy::New), |c| c.search.apps_by = AppsBy::New),
             ]
+        }
+        Menu::Size(of) => {
+            let line = |on: bool, label: &str, f: std::rc::Rc<dyn Fn(&mut Config)>| i(if on { g::CHECK } else { NONE }, label, Act::Set(f));
+            let sizes = &st.cfg.sizes;
+            match of {
+                SizeOf::Own(w) => {
+                    let Some(name) = super::name(w) else { return vec![] };
+                    let now = sizes.own.get(name).copied();
+                    let head = Item { glyph: QUESTION, label: super::title(st, w), act: Act::None, bad: false };
+                    let mut v = vec![Some(head), line(now.is_none(), tr("Like all panels"), std::rc::Rc::new(move |c| _ = c.sizes.own.remove(name))), None];
+                    v.extend(super::settings::size_rows::SIZES.map(|(s, label)| line(now == Some(s), tr(label), std::rc::Rc::new(move |c| _ = c.sizes.own.insert(name.into(), s)))));
+                    v
+                }
+                SizeOf::Dock | SizeOf::Panels => {
+                    let dock = *of == SizeOf::Dock;
+                    let now = if dock { sizes.dock } else { sizes.panels };
+                    let set = |to: Fit| std::rc::Rc::new(move |c: &mut Config| *(if dock { &mut c.sizes.dock } else { &mut c.sizes.panels }) = to);
+                    let mut v = vec![line(now == Fit::Same, tr("Like the bar"), set(Fit::Same)), None];
+                    v.extend(super::settings::size_rows::SIZES.map(|(s, label)| line(now == Fit::of(s), tr(label), set(Fit::of(s)))));
+                    v
+                }
+            }
         }
         Menu::Power => vec![
             i(g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
