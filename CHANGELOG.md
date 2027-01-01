@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 0.2.1
 
 - The panel of the agents shows what is left of your plans, as Hermes Agent does, and says so. It showed what was used, without a word about that, so the same account had 60% in one and 40% in the other.
 - A third limit is shown, too: CommandCode has one for five hours, one for a week and one for a month, and that of the week was missing.
