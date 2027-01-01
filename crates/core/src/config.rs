@@ -55,7 +55,7 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, DuckDuckGo, Bing, Brave, Qwant });
 choice!(
     /// Where the line of the quick search stands.
     FindAt { Top, Middle }
@@ -87,6 +87,7 @@ impl Engine {
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
+            Engine::Qwant => "https://www.qwant.com/?q=",
         };
         format!("{base}{}", crate::search::encode(q))
     }
@@ -96,6 +97,7 @@ impl Engine {
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
+            Engine::Qwant => "Qwant",
         }
     }
 }
