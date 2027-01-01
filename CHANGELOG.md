@@ -1,5 +1,13 @@
 # Changes
 
+## Not released yet
+
+- The panel of the agents shows what is left of your plans, as Hermes Agent does, and says so. It showed what was used, without a word about that, so the same account had 60% in one and 40% in the other.
+- A third limit is shown, too: CommandCode has one for five hours, one for a week and one for a month, and that of the week was missing.
+- A limit that starts over in more than a day has the date beside it. It was the day of the week, which for a month could be any of four.
+- The numbers stay up to date while the panel is open. Where both know an account the newer number counts, and Claude Code's is no longer rounded up.
+- If Hermes Agent has been closed for a while, the time of its numbers stands above them.
+
 ## 0.2.0
 
 The first version to download, and the first that replaces itself with the next one.

@@ -22,7 +22,7 @@ one place for the tools you already like and the AI agents that work for you.
   and a click leads to the session or its window. *Settings, Notifications, Agents* connects them, with one click each. That adds a small plugin, which tells only how a session stands and
   never what it is about, and nothing of it leaves the computer.
 - A panel with all of them: who waits, who works and since when, with how many helpers, what stopped them and when a limit ends. It opens from the pill, the home panel, or an island of its own.
-  Below them is how much of your plans is used in Claude Code, Codex and Antigravity, and when that starts over. They are asked when you open it, and no key or session is read for it.
+  Below them is how much is left of your plans in Claude Code, Codex and Antigravity, and when that starts over. They are asked when you open it, and no key or session is read for it.
 - A dock: a second row of islands at another edge, while the bar stays where it is. Each hides and keeps its space on its own. It is there from the start, and gone when you do not want it.
 - All apps in Start as a grid or as a list, by name, by use or by when they came. The list says why an app is where it is: how long you used it in the last thirty days, or since when it is here.
 - A page where you arrange both by dragging, on a picture of your screen (*Settings, Layout*), with ready-made ways to begin with and every step to be taken back.
