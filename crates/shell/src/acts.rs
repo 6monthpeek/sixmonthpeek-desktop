@@ -92,6 +92,9 @@ impl App {
                 if self.is_open(&w, at.monitor) && !self.soft {
                     self.close(true)
                 } else {
+                    if w == What::Home {
+                        self.to_its_list();
+                    }
                     let from = (apart(&self.st, &w) && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
@@ -265,6 +268,7 @@ impl App {
             Act::Tab(t) => {
                 self.set_field(None);
                 self.st.tab = t;
+                self.set(|c| c.home.tab = t);
                 self.dirty |= topic::VIEW;
             }
             Act::Paste(id) => self.paste(id),

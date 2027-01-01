@@ -1,5 +1,10 @@
 # Changes
 
+## Not released yet
+
+- Keys of your own for the home panel, the one that opens from the pill (Settings, Shortcuts, Smooth #102). There are none until you choose some. The same keys close it.
+- The home panel opens with the list you chose last, be it what you copied, your to-dos or the notifications, and still does after a restart. Win+N and a file dragged to the pill show another one only for that time.
+
 ## 0.2.2
 
 - An app on the dock or the bar lights up under the pointer where animations are switched off in Windows. It was meant to grow there, could not, and so gave no sign at all. The settings say so, too.

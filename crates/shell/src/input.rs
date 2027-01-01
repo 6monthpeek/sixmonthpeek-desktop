@@ -1700,7 +1700,7 @@ impl App {
                     // From before there were shortcuts of one's own.
                     g.settings_key = 0;
                 }
-                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord, &mut g.snip_chord];
+                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord, &mut g.snip_chord, &mut g.home_chord];
                 // The same keys cannot mean two things.
                 for (n, k) in all.into_iter().enumerate() {
                     if n == i { *k = c } else if *k == c { *k = 0 }
@@ -1708,6 +1708,12 @@ impl App {
             });
         }
         self.take_keys();
+    }
+    /// The home panel is about to open, with the list it was left at, not the one that Win+N or a drag has shown since.
+    pub fn to_its_list(&mut self) {
+        if self.panel() != Some(&What::Home) {
+            self.st.tab = self.st.cfg.home.tab;
+        }
     }
     pub fn key(&mut self, k: keys::Key) {
         use keys::Key;
@@ -1738,6 +1744,10 @@ impl App {
             Key::Search => toggle(self, What::Start, false),
             Key::Find => toggle(self, What::Find, false),
             Key::Clips => toggle(self, What::Clips, false),
+            Key::Home => {
+                self.to_its_list();
+                toggle(self, What::Home, false)
+            }
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Files => {

@@ -26,6 +26,8 @@ pub enum Key {
     Find,
     /// Win+V: what was copied.
     Clips,
+    /// The home panel, by keys of the user's own.
+    Home,
     /// Ctrl+Win+V: the volume of each app, and where the sound goes.
     Sound,
     /// Alt+Tab pressed; true goes backwards.
@@ -83,9 +85,9 @@ pub const CTRL: u16 = 0x100;
 pub const ALT: u16 = 0x200;
 pub const SHIFT: u16 = 0x400;
 pub const WIN_KEY: u16 = 0x800;
-/// Keys of the user's own for the quick search, the settings, what was copied and a screenshot, as in `Key::Chord`; 0 for none.
-pub static CHORDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
-const OF_CHORDS: [Key; 4] = [Key::Find, Key::Settings, Key::Clips, Key::Native(VK_S.0, true)];
+/// Keys of the user's own for the quick search, the settings, what was copied, a screenshot and the home panel, as in `Key::Chord`; 0 for none.
+pub static CHORDS: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+const OF_CHORDS: [Key; 5] = [Key::Find, Key::Settings, Key::Clips, Key::Native(VK_S.0, true), Key::Home];
 /// The next keys are not a wish but a new shortcut.
 pub static RECORD: AtomicBool = AtomicBool::new(false);
 /// Whether these keys can be one: a letter alone could not be typed any more.
@@ -570,15 +572,25 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 // rights. A small helper that has them watches for those moments and passes on what the shell answers.
 
 const NOTE: PCWSTR = w!("SmoothKeys");
+/// The first note is full with this many shortcuts, the others are on a second one.
+const MORE: PCWSTR = w!("SmoothKeysMore");
+const ON_NOTE: usize = 4;
+fn more_noted() -> usize {
+    CHORDS.iter().skip(ON_NOTE).enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 * i)) as usize).sum()
+}
+fn heed_more(bits: usize) {
+    CHORDS.iter().skip(ON_NOTE).enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 * i) & 0xfff) as u32, Relaxed));
+}
 fn window(h: isize) -> HWND {
     HWND(h as _)
 }
 fn share(on: bool) {
     let h = HOST.load(Relaxed);
     if h != 0 {
-        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS.iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | (LAYOUTS.load(Relaxed) as usize) << 60 } else { 0usize };
+        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS.iter().take(ON_NOTE).enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | (LAYOUTS.load(Relaxed) as usize) << 60 } else { 0usize };
         unsafe {
             let _ = SetPropW(window(h), NOTE, Some(HANDLE(bits as _)));
+            let _ = SetPropW(window(h), MORE, Some(HANDLE(if on { more_noted() } else { 0 } as _)));
         }
     }
 }
@@ -605,7 +617,8 @@ fn ours_to_answer() -> bool {
             let bits = GetPropW(window(host), NOTE).0 as usize;
             SETTINGS_KEY.store(((bits >> 10) & 3) as u32, Relaxed);
             LAYOUTS.store(bits >> 60 & 1 != 0, Relaxed);
-            CHORDS.iter().enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
+            heed_more(GetPropW(window(host), MORE).0 as usize);
+            CHORDS.iter().take(ON_NOTE).enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
             for (i, b) in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate() {
                 b.store(bits >> i & 1 != 0, Relaxed);
             }
@@ -662,6 +675,7 @@ impl Key {
             Key::Find => (18, 0),
             Key::SwitchOpen(back) => (19, back as isize),
             Key::Settings => (21, 0),
+            Key::Home => (22, 0),
             Key::Native(k, shift) => (15, (k as isize) << 1 | shift as isize),
         }
     }
@@ -682,6 +696,7 @@ impl Key {
             13 => Key::Notifications,
             14 => Key::Sound,
             21 => Key::Settings,
+            22 => Key::Home,
             15 => Key::Native((b >> 1) as u16, b & 1 != 0),
             16 => Key::Files,
             17 => Key::Tasks,
@@ -915,6 +930,17 @@ mod tests {
         let v = run(&mut Machine::default(), &ALL, &[(ctrl, true), (alt, true), (f9, true), (f9, false), (alt, false), (ctrl, false)]);
         assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Native(VK_S.0, true)]);
         CHORDS[3].store(0, Relaxed);
+        // The home panel has no keys until somebody gives it some. The helper gets them from a note of its own.
+        CHORDS[4].store(c as u32, Relaxed);
+        let note = more_noted();
+        CHORDS[4].store(0, Relaxed);
+        assert_eq!(more_noted(), 0);
+        heed_more(note);
+        let v = run(&mut Machine::default(), &ALL, &[(ctrl, true), (alt, true), (f9, true), (f9, false), (alt, false), (ctrl, false)]);
+        assert_eq!(v.iter().filter_map(|v| v.key).collect::<Vec<_>>(), [Key::Home]);
+        let (a, b) = Key::Home.pack();
+        assert_eq!(Key::unpack(a, b), Some(Key::Home));
+        heed_more(0);
     }
     #[test]
     fn win_and_space_goes_through_the_keyboard_layouts() {

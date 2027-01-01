@@ -3,6 +3,7 @@ use smooth_compose::Bitmap;
 use smooth_core::start::{Folder, StartPins, Tile};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
+pub use smooth_core::config::Tab;
 use smooth_core::config::{Agents, AppsOn, Config, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
@@ -109,14 +110,6 @@ pub enum Page {
 }
 impl Page {
     pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Layout, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Feeds, Page::Privacy, Page::About];
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Tab {
-    #[default]
-    Stash,
-    Todo,
-    Notes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -581,6 +574,7 @@ impl State {
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
+            tab: cfg.home.tab,
             cfg,
             look,
             accent,
@@ -649,7 +643,6 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
-            tab: Tab::Stash,
             day: Date::of(now),
             month: false,
             start_folder: None,
@@ -832,11 +825,12 @@ impl State {
     /// The keys of a shortcut, see `recording`.
     pub fn chord(&self, i: usize) -> String {
         let g = &self.cfg.general;
-        match ([g.find_chord, g.settings_chord, g.clips_chord, g.snip_chord][i], i, g.settings_key) {
+        match ([g.find_chord, g.settings_chord, g.clips_chord, g.snip_chord, g.home_chord][i], i, g.settings_key) {
             (0, 0, _) => "Alt+Space".into(),
             (0, 1, 0) => smooth_core::i18n::tr("Off").into(),
             (0, 1, k) => (if k == 1 { "Win+I" } else { "Win+Shift+I" }).into(),
             (0, 3, _) => "Win+Shift+S".into(),
+            (0, 4, _) => smooth_core::i18n::tr("Off").into(),
             (0, ..) => "Win+V".into(),
             (c, ..) => os::keys::chord_name(c),
         }

@@ -16,6 +16,10 @@ macro_rules! choice {
 }
 
 choice!(
+    /// The lists in the home panel: what was copied, what is to do, and the notifications.
+    Tab { Stash, Todo, Notes }
+);
+choice!(
     /// Where on the screen the bar is. At the left and the right it stands upright.
     Edge { Bottom, Top, Left, Right }
 );
@@ -204,6 +208,8 @@ pub struct General {
     pub clips_chord: u16,
     /// Besides Win+Shift+S.
     pub snip_chord: u16,
+    /// The home panel; 0 for none.
+    pub home_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
     pub uniform_clock_style: bool,
@@ -419,6 +425,8 @@ pub struct Home {
     pub notifications: bool,
     pub calendar: bool,
     pub focus_minutes: i64,
+    /// The list it was left at: a click on the pill and the shortcut come back to that one.
+    pub tab: Tab,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -511,6 +519,7 @@ impl Default for General {
             settings_chord: 0,
             clips_chord: 0,
             snip_chord: 0,
+            home_chord: 0,
             clock: Clock::H12,
             show_seconds: false,
             uniform_clock_style: false,
@@ -648,7 +657,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25, tab: Tab::Stash }
     }
 }
 impl Default for WeatherCfg {
@@ -820,6 +829,17 @@ mod tests {
             // Nobody's own things come along.
             assert!(c.bar.start_pins.is_none() && c.bar.pins.is_none() && c.weather.town.is_none() && c.general.name.is_empty() && c.feeds.github.is_empty());
             assert!(!c.general.welcomed);
+        }
+    }
+    #[test]
+    fn the_home_panel_stays_at_its_list() {
+        let c = Config::parse("[general]\nhome_chord = 2120\n[home]\ntab = 'todo'\n");
+        assert_eq!((c.home.tab, c.general.home_chord), (Tab::Todo, 2120));
+        assert_eq!(Config::parse(&toml::to_string(&c).unwrap()).home.tab, Tab::Todo);
+        // From before, or from somebody else: the first list, no keys, and the rest is kept.
+        for old in ["[home]\ntimer = false\n", "[home]\ntimer = false\ntab = 'phone'\n"] {
+            let c = Config::parse(old);
+            assert_eq!((c.home.tab, c.home.timer, c.general.home_chord), (Tab::Stash, false, 0), "{old}");
         }
     }
     #[test]

@@ -669,7 +669,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Your own shortcuts"));
-            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot")].into_iter().enumerate() {
+            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot"), tr("Home panel")].into_iter().enumerate() {
                 let keys = if st.recording == Some(i) { tr("Press the new keys…").to_string() } else { st.chord(i) };
                 l.button(name, "", &keys, Act::Record(i));
             }

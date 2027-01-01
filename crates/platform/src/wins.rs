@@ -697,7 +697,7 @@ fn is_start(class: &str, exe: &str) -> bool {
 }
 pub fn start_of_windows(h: isize) -> bool {
     // Asked whenever a window comes to the front, and few have this class.
-    h != 0 && unsafe { class(hwnd(h)) } == "Windows.UI.Core.CoreWindow" && is_start("Windows.UI.Core.CoreWindow", &process_path(pid(hwnd(h))).unwrap_or_default())
+    h != 0 && class(hwnd(h)) == "Windows.UI.Core.CoreWindow" && is_start("Windows.UI.Core.CoreWindow", &process_path(pid(hwnd(h))).unwrap_or_default())
 }
 
 /// Whether `h` belongs to a native Windows shell overlay (Start menu, Search, Task View, etc.).
