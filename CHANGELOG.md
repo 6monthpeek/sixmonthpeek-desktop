@@ -25,6 +25,9 @@
 - The taskbar of Windows stays away. Explorer puts it back up to ten times within half a second when space is kept at an edge of the screen, and sometimes the last one stayed beside the bar. Now it is seen through as well while this program runs, and is as it was when it ends, also when it is ended by force.
 - A bar that starts after the agents hears of all that are at work or wait, and since when. It used to learn of each only with its next word, so that one of two sessions of Hermes Agent could be missing for a long time. The plugin in Hermes Agent is brought up to date by itself, without a new start of Hermes.
 - It comes as its author uses it: the bar at the top with the clock, the agents and the button for the desktop in the corner, a dock with the apps at the bottom, both out of the way when a window is, everything a little larger, and the genie effect on. Settings that are there already stay as they are, also those of Smooth Desktop.
+- Icons of the tray stay pinned to the bar, and in the order they were dragged into, when their program gives them another name at each start, as WhatsApp does (Smooth #85).
+- A program has one icon in the tray, however many Windows has on record for it. Riot Vanguard could be there several times (Smooth #84).
+- No box that says “Machine Type Mismatch” when something is opened while this program runs as administrator (Smooth #88).
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
 

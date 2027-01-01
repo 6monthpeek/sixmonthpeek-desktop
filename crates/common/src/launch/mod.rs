@@ -224,7 +224,7 @@ pub fn open_files_with(exe: &str, args: &str, files: &[String]) -> bool {
 /// callers that ran `FreeConsole()` do not fail `Command::spawn` with `ERROR_INVALID_HANDLE`.
 fn runas_basic(arg: &str, dir: Option<&Path>) -> bool {
     use std::{os::windows::process::CommandExt, process::Stdio};
-    any_machine(|machine| {
+    any_machine(arm(), |machine| {
         let mut c = Command::new(system_program("runas"));
         c.args(machine).args(["/trustlevel:0x20000", arg]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         c.creation_flags(NO_WINDOW).current_dir_opt(dir).status().ok()?.code()
@@ -233,8 +233,22 @@ fn runas_basic(arg: &str, dir: Option<&Path>) -> bool {
 
 /// Some builds of runas start nothing (error 87) unless told the program's architecture (#3360). Naming the wrong one fails
 /// too, and older builds may not know the option, so it is only tried after a failure: exit code 1, nothing was started.
-fn any_machine(mut runas: impl FnMut(Option<&str>) -> Option<i32>) -> bool {
-    [None, Some("/machine:arm64"), Some("/machine:amd64"), Some("/machine:x86")].into_iter().any(|m| runas(m).is_some_and(|code| code != 1))
+/// For one that this PC cannot run at all Windows puts up a box, "Machine Type Mismatch", so ARM is only named where there is one.
+fn any_machine(arm: bool, mut runas: impl FnMut(Option<&str>) -> Option<i32>) -> bool {
+    [None, arm.then_some("/machine:arm64"), Some("/machine:amd64"), Some("/machine:x86")]
+        .into_iter()
+        .enumerate()
+        .any(|(i, m)| (i == 0 || m.is_some()) && runas(m).is_some_and(|code| code != 1))
+}
+
+/// Is the processor of this PC an ARM one, whatever this program was built for?
+fn arm() -> bool {
+    use windows_sys::Win32::System::{
+        SystemInformation::IMAGE_FILE_MACHINE_ARM64,
+        Threading::{GetCurrentProcess, IsWow64Process2},
+    };
+    let (mut of_process, mut of_pc) = (0, 0);
+    unsafe { IsWow64Process2(GetCurrentProcess(), &mut of_process, &mut of_pc) != 0 && of_pc == IMAGE_FILE_MACHINE_ARM64 }
 }
 
 fn start_line(line: &str, exe: &str, params: &str, start_in: Option<&Path>) -> bool {
@@ -321,19 +335,23 @@ mod tests {
 
     #[test]
     fn runas_is_told_the_architecture_only_after_it_failed() {
-        let tried = |works: &[Option<&str>]| {
+        let tried_on = |arm: bool, works: &[Option<&str>]| {
             let mut seen = vec![];
-            let started = any_machine(|m| {
+            let started = any_machine(arm, |m| {
                 seen.push(m.map(str::to_string));
                 Some(i32::from(!works.contains(&m)))
             });
             (started, seen.len(), seen.pop().flatten())
         };
+        let tried = |works: &[Option<&str>]| tried_on(true, works);
+        // Windows puts up a box, "Machine Type Mismatch", for one that the PC cannot run.
+        assert_eq!(tried_on(false, &[Some("/machine:amd64")]), (true, 2, Some("/machine:amd64".into())), "no ARM on a PC without it");
+        assert_eq!(tried_on(false, &[Some("/machine:arm64")]), (false, 3, Some("/machine:x86".into())));
         assert_eq!(tried(&[None, Some("/machine:amd64")]), (true, 1, None), "started once, also a 32-bit program");
         assert_eq!(tried(&[Some("/machine:amd64")]), (true, 3, Some("/machine:amd64".into())));
         assert_eq!(tried(&[Some("/machine:x86")]), (true, 4, Some("/machine:x86".into())));
         assert_eq!(tried(&[]), (false, 4, Some("/machine:x86".into())), "a missing program");
-        assert!(!any_machine(|_| None), "runas itself did not start");
+        assert!(!any_machine(true, |_| None), "runas itself did not start");
     }
 
     #[test]
