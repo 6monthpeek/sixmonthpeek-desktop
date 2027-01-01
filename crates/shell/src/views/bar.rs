@@ -394,13 +394,9 @@ pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
     }
 }
 
-fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
-    st.cfg.bar.tray_pins.iter().filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key))
-}
-
 /// The pinned icons, and how many of them have room on the bar.
 fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
-    let mut pins: Vec<_> = pinned_tray(st).collect();
+    let mut pins: Vec<_> = st.pinned_tray().into_iter().map(|p| p.0).collect();
     if st.cfg.bar.all_tray_icons {
         let pinned = pins.clone();
         pins.extend(st.tray.iter().enumerate().filter_map(|(i, icon)| {

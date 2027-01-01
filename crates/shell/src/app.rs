@@ -2744,8 +2744,10 @@ impl App {
                 }
                 drop(icons);
                 // Out of sight it can change without anything being painted.
-                let seen = |t: &tray::Icon| self.shown.panel.is_some() || self.shown.tip.is_some() || self.st.cfg.bar.all_tray_icons || self.st.cfg.bar.tray_pins.contains(&t.pin_key);
-                let news = v.len() != self.st.tray.len() || v.iter().zip(&self.st.tray).any(|(a, b)| a != b && (seen(a) || a.available() != b.available() || a.pin_key != b.pin_key));
+                let keys: Vec<_> = v.iter().map(|t| t.pin_key.clone()).collect();
+                let pinned = smooth_core::tray::find(&self.st.cfg.bar.tray_pins, &keys);
+                let seen = |i: usize| self.shown.panel.is_some() || self.shown.tip.is_some() || self.st.cfg.bar.all_tray_icons || pinned.contains(&Some(i));
+                let news = v.len() != self.st.tray.len() || v.iter().zip(&self.st.tray).enumerate().any(|(i, (a, b))| a != b && (seen(i) || a.available() != b.available() || a.pin_key != b.pin_key));
                 self.st.tray = v;
                 if news {
                     self.dirty |= topic::TRAY;

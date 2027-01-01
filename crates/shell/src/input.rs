@@ -958,6 +958,7 @@ impl App {
             let other = places[to].0.clone();
             // Icons that are shown but were never moved get their places with the first one that is.
             let mut order = self.st.tray_drag.take().unwrap_or_else(|| self.st.cfg.bar.tray_order.clone());
+            smooth_core::tray::renew(&mut order, &self.st.tray_keys());
             for k in crate::views::bar::tray_line(&self.st, self.screens[n].ctx) {
                 if !order.contains(&k) { order.push(k) }
             }

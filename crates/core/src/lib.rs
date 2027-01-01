@@ -31,6 +31,7 @@ pub mod store;
 pub mod tasks;
 pub mod toast;
 pub mod told;
+pub mod tray;
 pub mod tray_menu;
 
 pub use smooth_shapes::{color, geom, rect, Rect};

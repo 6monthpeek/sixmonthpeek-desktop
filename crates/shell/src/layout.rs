@@ -304,6 +304,11 @@ mod tests {
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);
         st.tray[0].hidden = false;
         assert_eq!(islands(&st, &sh, &mut ctx, None), shown);
+        // Its program has started again and names it anew (Smooth #85). To unpin it takes the pin away that it came by.
+        st.tray[0].pin_key = "app:chat:2".into();
+        assert_eq!(islands(&st, &sh, &mut ctx, None), shown);
+        assert_eq!(st.tray_pin(0), ("app:chat:1".into(), true));
+        st.tray[0].pin_key = "app:chat:1".into();
         for i in 2..=30 {
             let mut other = st.tray[0].clone();
             other.pin_key = format!("app:chat:{i}");

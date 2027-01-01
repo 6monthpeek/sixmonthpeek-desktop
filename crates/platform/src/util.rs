@@ -81,14 +81,18 @@ pub fn reg_bytes(root: HKEY, path: &str, name: &str) -> Option<Vec<u8>> {
 }
 /// The names of the keys under a key.
 pub fn reg_keys(root: HKEY, path: &str) -> Vec<String> {
+    reg_keys_written(root, path).into_iter().map(|k| k.0).collect()
+}
+/// And when each was written to last: a number that grows with the time.
+pub fn reg_keys_written(root: HKEY, path: &str) -> Vec<(String, u64)> {
     let mut out = vec![];
     unsafe {
         let mut k = HKEY::default();
         if RegOpenKeyExW(root, &HSTRING::from(path), None, KEY_READ, &mut k).is_ok() {
             // No key has a longer name.
-            let (mut b, mut n) = ([0u16; 256], 256);
-            while RegEnumKeyExW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok() {
-                out.push(String::from_utf16_lossy(&b[..n as usize]));
+            let (mut b, mut n, mut at) = ([0u16; 256], 256, FILETIME::default());
+            while RegEnumKeyExW(k, out.len() as u32, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, Some(&mut at)).is_ok() {
+                out.push((String::from_utf16_lossy(&b[..n as usize]), u64::from(at.dwHighDateTime) << 32 | u64::from(at.dwLowDateTime)));
                 n = 256;
             }
             let _ = RegCloseKey(k);

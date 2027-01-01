@@ -32,6 +32,8 @@ pub struct Icon {
     /// Its program did not tell us about it; Windows did. Then nobody knows how to pass a click on,
     /// and this is the program to open instead.
     pub stand_in: Option<String>,
+    /// Not even Windows did: it once had an icon like this, and its window for icons is there.
+    guess: bool,
 }
 
 impl Icon {
@@ -54,12 +56,13 @@ impl Icon {
 }
 
 fn pin_key(r: &Request, by_guid: bool) -> String {
-    if by_guid {
-        return format!("guid:{:032x}", r.guid);
-    }
     let h = hwnd(r.hwnd);
-    if let Some(path) = crate::util::process_path(crate::wins::pid(h)) {
-        return format!("app:{}:{}", crate::util::file_stem(&path).to_lowercase(), r.uid);
+    let path = crate::util::process_path(crate::wins::pid(h));
+    if by_guid {
+        return smooth_core::tray::by_guid(r.guid, &path.as_deref().map(crate::util::file_stem).unwrap_or_default());
+    }
+    if let Some(path) = path {
+        return smooth_core::tray::by_number(&crate::util::file_stem(&path), r.uid);
     }
     // A higher-integrity process may not allow a query for its executable.
     let mut name = [0u16; 256];
@@ -171,6 +174,8 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
                 return None;
             }
             let i = at.unwrap_or_else(|| {
+                // Now it is known which one it is.
+                list.retain(|i| !i.guess || i.hwnd != r.hwnd);
                 list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, pin_key: pin_key(r, by_guid), ..Default::default() });
                 list.len() - 1
             });
@@ -429,7 +434,7 @@ fn for_tray(h: HWND) -> bool {
 /// Icons that programs gave to Explorer before we were there. Some ignore the request to send them
 /// again: Riot Vanguard and the Riot Client do. Windows keeps a record of every icon there ever was,
 /// and tells which of them are there now.
-fn recorded() -> Vec<Icon> {
+fn recorded() -> Vec<Found> {
     const LIST: &str = r"Control Panel\NotifyIconSettings";
     unsafe extern "system" fn add(h: HWND, l: LPARAM) -> BOOL {
         unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
@@ -457,8 +462,8 @@ fn recorded() -> Vec<Icon> {
         let n = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: hwnd, uID: uid, guidItem: guid };
         Shell_NotifyIconGetRect(&n).is_ok()
     };
-    let mut out: Vec<Icon> = vec![];
-    for key in crate::util::reg_keys(HKEY_CURRENT_USER, LIST) {
+    let mut out = vec![];
+    for (key, written) in crate::util::reg_keys_written(HKEY_CURRENT_USER, LIST) {
         let key = format!("{LIST}\\{key}");
         let bytes = |n: &str| crate::util::reg_bytes(HKEY_CURRENT_USER, &key, n);
         let string = |n: &str| bytes(n).map(|b| text(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>())).unwrap_or_default();
@@ -475,37 +480,47 @@ fn recorded() -> Vec<Icon> {
             // When Explorer starts again it forgets these icons, as their programs do not send them twice.
             // A window made for the icon tells that it is still meant to be there.
             let made_for_it = || windows.iter().find(|h| for_tray(**h));
-            let owner = if named { made_for_it().or_else(|| windows.first().filter(|_| there(HWND::default(), 0, guid))) } else { windows.iter().find(|h| there(**h, uid, guid)).or_else(made_for_it) };
-            let Some(owner) = owner else { continue };
+            let here = if named { windows.first().filter(|_| there(HWND::default(), 0, guid)) } else { windows.iter().find(|h| there(**h, uid, guid)) };
+            let owner = if named { made_for_it().or(here) } else { here.or_else(made_for_it) };
+            let (Some(owner), sure) = (owner, here.is_some()) else { continue };
             let Some(image) = bytes("IconSnapshot").and_then(|b| image::decode(&b, 64).ok()) else { continue };
             let (tip, name) = (string("InitialTooltip"), crate::util::file_stem(exe));
             let guid = if named { unsafe { std::mem::transmute::<GUID, u128>(guid) } } else { 0 };
-            out.push(Icon {
+            let icon = Icon {
                 hwnd: id(*owner),
                 uid,
                 guid,
-                pin_key: if named { format!("guid:{guid:032x}") } else { format!("app:{}:{uid}", name.to_lowercase()) },
+                pin_key: if named { smooth_core::tray::by_guid(guid, &name) } else { smooth_core::tray::by_number(&name, uid) },
                 tip: if tip.is_empty() { crate::wins::describe(exe) } else { tip },
                 image: Some(image.into()),
                 stand_in: Some(exe.clone()),
                 ..Default::default()
-            });
+            };
+            out.push(Found { icon, sure, written });
             break;
         }
     }
     out
 }
-/// Take over what is not known yet.
-fn fill_in(list: &mut Vec<Icon>, found: Vec<Icon>) -> bool {
+/// An icon that is on record.
+struct Found {
+    icon: Icon,
+    /// Windows says that it is there now.
+    sure: bool,
+    written: u64,
+}
+/// Take over what is not known yet. Of those that are only guessed a window gets one, the latest, and none if it has any other.
+fn fill_in(list: &mut Vec<Icon>, mut found: Vec<Found>) -> bool {
     let n = list.len();
-    for f in found {
-        if !list.iter().any(|i| if f.guid != 0 { i.guid == f.guid } else { i.hwnd == f.hwnd && i.uid == f.uid }) {
-            list.push(f);
+    found.sort_by_key(|f| std::cmp::Reverse((f.sure, f.written)));
+    for Found { icon: f, sure, .. } in found {
+        if !list.iter().any(|i| if f.guid != 0 { i.guid == f.guid } else { i.hwnd == f.hwnd && i.uid == f.uid } || !sure && i.hwnd == f.hwnd) {
+            list.push(Icon { guess: !sure, ..f });
         }
     }
     n != list.len()
 }
-static FOUND: Mutex<Vec<Icon>> = Mutex::new(vec![]);
+static FOUND: Mutex<Vec<Found>> = Mutex::new(vec![]);
 static TURN: AtomicU32 = AtomicU32::new(0);
 static EXPLORER: AtomicIsize = AtomicIsize::new(0);
 
@@ -815,16 +830,43 @@ mod tests {
     fn what_windows_remembers_gives_way_to_the_program() {
         let old = Icon { hwnd: 7, uid: 1, stand_in: Some("a.exe".into()), ..Default::default() };
         let mut l = vec![];
-        assert!(fill_in(&mut l, vec![old.clone()]));
-        assert!(!fill_in(&mut l, vec![old]), "once is enough");
+        let found = |icon: &Icon| vec![Found { icon: icon.clone(), sure: true, written: 0 }];
+        assert!(fill_in(&mut l, found(&old)));
+        assert!(!fill_in(&mut l, found(&old)), "once is enough");
         apply(&mut l, &parse(&wire(ADD, 1, NIF_MESSAGE.0, "")).unwrap(), |_| None, drop);
         assert!(l.iter().any(|i| i.stand_in.is_none()));
+    }
+    /// Windows keeps a record of every GUID a program ever used: 30 of them for WhatsApp, which makes one up at each start. All that
+    /// tells which of them is there is that the program has a window for icons. Vanguard had as many icons as records (Smooth #84).
+    #[test]
+    fn a_window_has_one_icon_however_many_are_on_record() {
+        let old = |guid: u128, hwnd: isize, sure: bool, written: u64| Found { icon: Icon { guid, hwnd, stand_in: Some("a.exe".into()), ..Default::default() }, sure, written };
+        let ids = |l: &[Icon]| l.iter().map(|i| (i.guid, i.hwnd)).collect::<Vec<_>>();
+        let mut l = vec![];
+        assert!(fill_in(&mut l, vec![old(1, 7, false, 10), old(2, 7, false, 30), old(3, 7, false, 20), old(4, 8, false, 5)]));
+        assert_eq!(ids(&l), [(2, 7), (4, 8)], "the latest of each window");
+        assert!(!fill_in(&mut l, vec![old(1, 7, false, 40)]), "and not another one later");
+        // Those Windows itself knows of are there, also several for one window.
+        let mut l = vec![];
+        fill_in(&mut l, vec![old(1, 7, false, 90), old(2, 7, true, 1), old(3, 7, true, 2)]);
+        assert_eq!(ids(&l), [(3, 7), (2, 7)]);
+        // The program tells us about its icon, by yet another name: then that is the one.
+        let mut l = vec![];
+        fill_in(&mut l, vec![old(1, 7, false, 1), old(5, 8, true, 1)]);
+        let mut b = wire(ADD, 0, NIF_GUID.0, "");
+        b[8 + 936..][..4].copy_from_slice(&9u32.to_le_bytes());
+        b[8 + 4..][..4].copy_from_slice(&7u32.to_le_bytes());
+        apply(&mut l, &parse(&b).unwrap(), |_| None, drop);
+        assert_eq!(ids(&l), [(5, 8), (9, 7)]);
+        assert!(!fill_in(&mut l, vec![old(1, 7, false, 50)]), "nobody stands in for it any more");
     }
     #[test]
     #[ignore = "shows what is on this computer"]
     fn on_record() {
         let _ = unsafe { windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED) };
-        for i in recorded() {
+        let mut l = vec![];
+        fill_in(&mut l, recorded());
+        for i in l {
             println!("{} {:?} {:?} {:?}", i.pin_key, i.tip, i.stand_in, i.image.map(|p| (p.w, p.h)));
         }
     }

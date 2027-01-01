@@ -156,11 +156,12 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             i(g::RESTART, tr("Restart"), Act::Session(Session::Restart)),
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
-        Menu::Tray(pid, key) => {
-            let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
+        Menu::Tray(pid, of) => {
+            let (key, pinned) = st.tray.iter().position(|t| t.pin_key == *of).map_or_else(|| (of.clone(), st.cfg.bar.tray_pins.contains(of)), |i| st.tray_pin(i));
+            let (glyph, label) = if pinned { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
             let mut rows = vec![];
             // Its own menu is out of reach, so at least offer to bring it up.
-            if let Some(n) = st.tray.iter().position(|t| t.pin_key == *key && t.stand_in.is_some()) {
+            if let Some(n) = st.tray.iter().position(|t| t.pin_key == *of && t.stand_in.is_some()) {
                 rows.push(i(g::WINDOW, tr("Open"), Act::Tray(n)));
             }
             rows.push(i(glyph, label, super::quick::toggle_pin(key.clone())));

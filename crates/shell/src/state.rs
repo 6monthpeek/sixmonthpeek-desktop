@@ -758,6 +758,20 @@ impl State {
         let nowhere = i.fixed() && !self.places.iter().any(on);
         self.places.iter().find(|p| p.0 == monitor).is_none_or(on) || nowhere && self.places[0].0 == monitor
     }
+    /// The icons of the tray that are pinned to the bar, and by which of the pins.
+    pub fn pinned_tray(&self) -> Vec<(usize, &str)> {
+        let (at, there): (Vec<usize>, Vec<String>) = self.tray.iter().enumerate().filter(|(_, t)| t.available()).map(|(i, t)| (i, t.pin_key.clone())).unzip();
+        let pins = &self.cfg.bar.tray_pins;
+        smooth_core::tray::find(pins, &there).into_iter().zip(pins).filter_map(|(i, pin)| Some((at[i?], pin.as_str()))).collect()
+    }
+    /// What to take out of the pins or to put there, for an icon to change sides, and whether it is pinned now.
+    pub fn tray_pin(&self, i: usize) -> (String, bool) {
+        match self.pinned_tray().iter().find(|p| p.0 == i) {
+            Some((_, pin)) => ((*pin).to_owned(), true),
+            // One that is out of sight is pinned by its own name, or not at all.
+            None => (self.tray[i].pin_key.clone(), self.cfg.bar.tray_pins.contains(&self.tray[i].pin_key)),
+        }
+    }
     /// What an icon of the tray is called in `Bar::tray_order`. Two of the same program have the same key.
     pub fn tray_key(&self, i: usize) -> String {
         let key = &self.tray[i].pin_key;
@@ -766,11 +780,15 @@ impl State {
             n => format!("{key}#{n}"),
         }
     }
+    pub fn tray_keys(&self) -> Vec<String> {
+        (0..self.tray.len()).map(|i| self.tray_key(i)).collect()
+    }
     /// Put icons of the tray into the order that was chosen for them. Those that were never moved stay as they are, at the end.
     pub fn sort_tray(&self, icons: &mut [usize]) {
         let order = self.tray_drag.as_ref().unwrap_or(&self.cfg.bar.tray_order);
         if !order.is_empty() {
-            icons.sort_by_cached_key(|i| { let k = self.tray_key(*i); order.iter().position(|o| *o == k).unwrap_or(usize::MAX) });
+            let found = smooth_core::tray::find(order, &self.tray_keys());
+            icons.sort_by_key(|i| found.iter().position(|f| *f == Some(*i)).unwrap_or(usize::MAX));
         }
     }
     /// The keys of a shortcut, see `recording`.
