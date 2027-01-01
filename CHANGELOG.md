@@ -36,6 +36,7 @@
 - The panel of the processor says how fast it is at the moment, and that of the memory how much of it is free. Nobody asks for either while the panels are closed. After [Hull](https://github.com/vyeos/hull), #50.
 - The panel of the agents shows how much of your plans is used in Claude Code, Codex and Antigravity: of the hours and of the week, and when each starts over. The programs are asked themselves when you open the panel, at most every five minutes, which uses nothing of the plans. No key and no session is read and nothing is written down. Settings, Notifications, *Usage limits* switches it off. After Hull, #66.
 - Quick search can look in Qwant, too. After Hull, #78.
+- Choices in the settings are no longer cut where there is room beside them.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
 

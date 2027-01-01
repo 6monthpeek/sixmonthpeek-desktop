@@ -233,7 +233,10 @@ impl List<'_, '_, '_> {
     }
     fn choose(&mut self, title: &str, sub: &str, items: &[(String, bool, Act)]) {
         let w = items.iter().map(|i| self.ui.p.measure(&i.0, 12.5, 600)).fold(0.0, f32::max) + 26.0;
-        let w = (w * items.len() as f32).min((self.a.w - 2.0 * ROW_PAD) * 0.62);
+        // Where the words beside it leave more room than that, no choice has to be cut.
+        let all = self.a.w - 2.0 * ROW_PAD;
+        let words = self.ui.p.measure(title, 13.0, 600).max(self.ui.p.measure(sub, 12.0, 400));
+        let w = (w * items.len() as f32).min((all * 0.62).max(all - words - 24.0));
         let Some(q) = self.row(title, sub, w) else { return };
         let r = rect(q.right() - w, q.cy() - 17.0, w, 34.0);
         let from = self.ui.out.spots.len();
