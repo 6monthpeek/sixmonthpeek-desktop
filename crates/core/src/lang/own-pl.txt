@@ -74,3 +74,4 @@ Right-click one to give it a size of its own = Kliknij panel prawym przyciskiem,
 Like the bar = Jak pasek
 Like all panels = Jak wszystkie panele
 What is left = Ile zostało
+The Windows key alone opens Start there, too. = Sam klawisz Windows otwiera Start także tam.

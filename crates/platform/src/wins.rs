@@ -691,6 +691,15 @@ fn is_shell_overlay(class: &str, exe: &str) -> bool {
         || name.eq_ignore_ascii_case("ShellExperienceHost")
 }
 
+/// Start of Windows, or its search, which has the keyboard for both.
+fn is_start(class: &str, exe: &str) -> bool {
+    class == "Windows.UI.Core.CoreWindow" && ["StartMenuExperienceHost", "SearchHost", "SearchApp", "SearchUI"].iter().any(|n| file_stem(exe).eq_ignore_ascii_case(n))
+}
+pub fn start_of_windows(h: isize) -> bool {
+    // Asked whenever a window comes to the front, and few have this class.
+    h != 0 && unsafe { class(hwnd(h)) } == "Windows.UI.Core.CoreWindow" && is_start("Windows.UI.Core.CoreWindow", &process_path(pid(hwnd(h))).unwrap_or_default())
+}
+
 /// Whether `h` belongs to a native Windows shell overlay (Start menu, Search, Task View, etc.).
 pub fn shell_overlay(h: isize) -> bool {
     if h == 0 {
@@ -1026,6 +1035,17 @@ mod tests {
         assert!(overlay_style(WS_EX_NOACTIVATE));
         assert!(!overlay_style(WS_EX_TOOLWINDOW));
         assert!(!overlay_style(WS_EX_TOPMOST));
+    }
+    #[test]
+    fn start_of_windows_and_nothing_else() {
+        let core = "Windows.UI.Core.CoreWindow";
+        for exe in [r"C:\Windows\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost.exe", r"C:\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe"] {
+            assert!(is_start(core, exe) && !is_start("Chrome_WidgetWin_1", exe));
+        }
+        // The list of Win+V, the notifications and apps of the Store.
+        for exe in ["TextInputHost.exe", "ShellExperienceHost.exe", "SystemSettings.exe", "explorer.exe", ""] {
+            assert!(!is_start(core, exe), "{exe}");
+        }
     }
     #[test]
     fn shell_overlay_identifies_windows_start_and_excludes_desktop_and_apps() {

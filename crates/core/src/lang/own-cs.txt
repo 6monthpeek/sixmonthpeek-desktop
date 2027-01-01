@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Klikněte na panel pravým tlač�
 Like the bar = Jako lišta
 Like all panels = Jako všechny panely
 What is left = Co zbývá
+The Windows key alone opens Start there, too. = Samotná klávesa Windows otevře Start i tam.

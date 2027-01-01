@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = 패널을 마우스 오른쪽 단
 Like the bar = 바와 같게
 Like all panels = 모든 패널과 같게
 What is left = 남은 사용량
+The Windows key alone opens Start there, too. = 이때도 Windows 키만 누르면 시작이 열립니다.

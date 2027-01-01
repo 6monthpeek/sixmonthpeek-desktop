@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Jobb gombbal kattintva egy panel 
 Like the bar = Mint a sáv
 Like all panels = Mint minden panel
 What is left = Ennyi maradt
+The Windows key alone opens Start there, too. = A Windows billentyű önmagában ott is megnyitja a Start menüt.

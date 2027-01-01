@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Clic destro su un pannello per da
 Like the bar = Come la barra
 Like all panels = Come tutti i pannelli
 What is left = Quanto resta
+The Windows key alone opens Start there, too. = Il solo tasto Windows apre Start anche lì.

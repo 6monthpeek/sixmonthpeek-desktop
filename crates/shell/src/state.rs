@@ -557,6 +557,11 @@ impl Permanent {
 }
 
 impl State {
+    /// Only the Windows key can open Start of Windows here, and that key is ours.
+    pub fn stands_in(&self) -> bool {
+        let g = self.general();
+        g.win_key && g.replace_taskbar
+    }
     /// The settings as they count: without Explorer there is nobody else for its work.
     pub fn general(&self) -> smooth_core::config::General {
         let g = self.cfg.general.clone();

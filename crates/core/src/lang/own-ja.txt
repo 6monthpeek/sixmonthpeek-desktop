@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = パネルを右クリックする
 Like the bar = バーと同じ
 Like all panels = すべてのパネルと同じ
 What is left = 残りの使用量
+The Windows key alone opens Start there, too. = その場合も、Windows キーだけを押すとスタートが開きます。

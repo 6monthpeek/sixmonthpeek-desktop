@@ -27,6 +27,7 @@ pub mod release;
 pub mod removal;
 pub mod search;
 pub mod sizes;
+pub mod stand_in;
 pub mod start;
 pub mod stash;
 pub mod store;

@@ -104,3 +104,4 @@ Right-click one to give it a size of its own = Birine sağ tıklayarak ona ayrı
 Like the bar = Çubuk gibi
 Like all panels = Bütün paneller gibi
 What is left = Kalan kullanım
+The Windows key alone opens Start there, too. = Tek başına Windows tuşu orada da Başlat'ı açar.

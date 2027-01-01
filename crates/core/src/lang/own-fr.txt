@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Clic droit sur un panneau pour lu
 Like the bar = Comme la barre
 Like all panels = Comme tous les panneaux
 What is left = Ce qui reste
+The Windows key alone opens Start there, too. = La touche Windows seule ouvre aussi Démarrer dans ce cas.

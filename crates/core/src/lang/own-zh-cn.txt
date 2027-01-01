@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = 右键点击某个面板可单独
 Like the bar = 与任务栏相同
 Like all panels = 与所有面板相同
 What is left = 剩余用量
+The Windows key alone opens Start there, too. = 此时单按 Windows 键仍可打开“开始”。

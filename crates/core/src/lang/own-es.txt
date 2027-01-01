@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Haz clic derecho en uno para darl
 Like the bar = Como la barra
 Like all panels = Como todos los paneles
 What is left = Lo que queda
+The Windows key alone opens Start there, too. = La tecla Windows por sí sola abre Inicio también ahí.

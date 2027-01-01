@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Nhấp chuột phải vào một 
 Like the bar = Như thanh ứng dụng
 Like all panels = Như mọi bảng
 What is left = Lượng còn lại
+The Windows key alone opens Start there, too. = Riêng phím Windows vẫn mở Start ở đó.

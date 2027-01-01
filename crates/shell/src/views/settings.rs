@@ -716,6 +716,9 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             l.note(tr("While a window that runs as administrator is in front, Windows keeps these keys to itself."));
+            if st.stands_in() {
+                l.note(tr("The Windows key alone opens Start there, too."));
+            }
         }
         Page::Feeds => {
             l.section(tr("Weather"));

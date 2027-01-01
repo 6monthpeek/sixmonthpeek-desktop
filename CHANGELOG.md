@@ -1,5 +1,9 @@
 # Changes
 
+## Not released yet
+
+- The Windows key opens our Start also where Windows keeps the key from us, as while a game that runs as administrator is in front (Smooth #95). The Start of Windows came up there, and ours only at the second press. It is now closed again at once and ours opens in its place; for a moment it can be seen. This is only done while the taskbar is replaced and the Windows key is ours.
+
 ## 0.2.1
 
 - The panel of the agents shows what is left of your plans, as Hermes Agent does, and says so. It showed what was used, without a word about that, so the same account had 60% in one and 40% in the other.

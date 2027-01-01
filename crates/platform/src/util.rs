@@ -397,6 +397,10 @@ pub fn low_priority() {
     }
 }
 
+/// Milliseconds since Windows was started.
+pub fn ticks() -> u64 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
+}
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;

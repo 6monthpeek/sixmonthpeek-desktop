@@ -138,6 +138,11 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+While something that runs as administrator is in front, Windows calls no hook of a program without those rights, and its own Start opens. There is a helper for that
+(`--keys-install`), which needs an administrator once. Without it `core/stand_in.rs` steps in: when Start of Windows comes to the front it is sent Esc, and once it is gone ours opens. Measured
+on Windows 11: nobody can take the keyboard from that Start while it is opening, so ours has to wait for it to close, 40 to 140 ms; a key sent in the first moments is lost, so Esc is sent again
+every 60 ms, four times at most. If it stays, it is left alone. With the taskbar of Windows in use nothing of this happens: there it may have been opened with a click.
+
 ## Handing on the keyboard
 
 Start needs the keyboard, so its window is the one in front when something is launched from it. Windows lets a program we start take over from there,

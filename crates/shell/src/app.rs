@@ -17,6 +17,7 @@ use smooth_core::edit::TextBox;
 use smooth_core::guests::Guest;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, Release, Version};
+use smooth_core::stand_in::{StandIn, Step};
 use smooth_core::stash::StashKind;
 use smooth_core::store;
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
@@ -73,6 +74,8 @@ pub enum Tick {
     Here,
     /// The panel with the limits of the plans is still open.
     Limits,
+    /// Ours takes the place of Start of Windows.
+    StandIn,
     Windows,
     /// Is anything covering a screen?
     Look,
@@ -268,6 +271,9 @@ pub struct App {
     opened: (Instant, u8),
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
+    stand_in: StandIn,
+    /// Ours has just opened in the place of Start of Windows, and wants the keyboard until then.
+    wanting: Option<Instant>,
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
@@ -420,6 +426,8 @@ impl App {
             soft: false,
             opened: (Instant::now(), 0),
             before: 0,
+            stand_in: StandIn::default(),
+            wanting: None,
             passing: None,
             active: false,
             tray_menu: None,
@@ -949,6 +957,7 @@ impl App {
                 self.dirty |= topic::APPS | topic::PILL | topic::AGENTS;
             }
             Tick::Limits => self.ask_limits(true),
+            Tick::StandIn => self.instead_of_start(),
             Tick::Update => {
                 if self.st.cfg.general.updates {
                     self.look_for_update(false);
@@ -1396,6 +1405,7 @@ impl App {
                 self.after(Tick::Windows, 40);
             }
             Msg::Windows(wins::Change::Foreground) => {
+                self.instead_of_start();
                 self.over_desktop();
                 self.tray_foreground(false);
                 if self.game {
@@ -2046,6 +2056,42 @@ impl App {
                 self.pass_to(h);
             }
         }
+    }
+
+    /// The Windows key did not get to us, so Windows has opened its own Start: see `stand_in`.
+    fn instead_of_start(&mut self) {
+        const MOMENT: u64 = 15;
+        // With the taskbar of Windows there is its button as well, and who clicks that wants that Start.
+        if self.run.trial || !self.st.stands_in() {
+            return;
+        }
+        let front = wins::foreground();
+        let there = wins::start_of_windows(front);
+        if let Some(until) = self.wanting.filter(|_| !there) {
+            // Windows lets nobody come forward before its Start is gone for good.
+            let mine = self.shown.panel.as_ref().filter(|p| p.what == What::Start).and_then(|p| self.row(p.monitor, p.row)).map(|s| s.input);
+            match mine {
+                Some(h) if h != front && Instant::now() < until => {
+                    if front != 0 && !self.screens.iter().any(|s| s.input == front) {
+                        self.before = front;
+                    }
+                    win::focus(h);
+                    self.later(Tick::StandIn, MOMENT);
+                }
+                _ => self.wanting = None,
+            }
+            return;
+        }
+        match self.stand_in.step(util::ticks(), there) {
+            Step::Close => keys::escape(),
+            Step::Wait => {}
+            Step::Leave => return,
+            Step::Open => {
+                self.wanting = Some(Instant::now() + Duration::from_millis(400));
+                self.key(keys::Key::Win);
+            }
+        }
+        self.later(Tick::StandIn, MOMENT);
     }
 
     /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.

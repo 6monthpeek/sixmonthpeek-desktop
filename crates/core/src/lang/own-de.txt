@@ -77,3 +77,4 @@ Right-click one to give it a size of its own = Rechtsklick auf einen Bereich gib
 Like the bar = Wie die Leiste
 Like all panels = Wie alle Bereiche
 What is left = Noch übrig
+The Windows key alone opens Start there, too. = Die Windows-Taste allein öffnet Start auch dort.
