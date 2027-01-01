@@ -15,6 +15,11 @@ pub fn bar_depth(st: &State) -> f32 {
     bar::pill_h(st) + f32::from(st.cfg.bar.edge_gap)
 }
 
+/// How far an island this wide goes to be over the edge, with its shadow.
+pub fn beyond(st: &State, edge: Edge, w: f32) -> f32 {
+    let deep = if edge.upright() { w.max(bar::pill_h(st)) } else { bar::pill_h(st).max(bar::PILL_H) };
+    deep + f32::from(st.cfg.bar.edge_gap) + 22.0
+}
 /// The full strip that maximised windows leave clear.
 pub fn reserved_depth(st: &State) -> f32 {
     bar_depth(st) + f32::from(st.cfg.bar.work_area_gap)
@@ -284,6 +289,22 @@ mod tests {
                 st.cfg.bar.order.retain(|i| *i != Island::Disk);
                 let less = islands(&st, &sh, &mut ctx, None);
                 assert_eq!(less.iter().find(|p| p.0 == Island::Pill).unwrap().1, pill);
+            }
+        }
+    }
+    /// However tall the bar is and however far from the edge, nothing of it is left on the screen when it hides.
+    #[test]
+    fn a_hidden_bar_is_gone() {
+        let sh = shared();
+        for (edge, gap, extra, even) in Edge::ALL.iter().flat_map(|e| [0, 8, 32].into_iter().flat_map(move |g| [0, 24].into_iter().flat_map(move |x| [false, true].map(move |even| (*e, g, x, even))))) {
+            let (mut ctx, mut st) = screen(1920.0, 1080.0);
+            (st.cfg.bar.edge, st.cfg.bar.edge_gap, st.cfg.bar.extra_height, st.cfg.bar.same_height) = (edge, gap, extra, even);
+            for (i, r) in islands(&st, &sh, &mut ctx, None) {
+                let (dx, dy) = edge.inward(-beyond(&st, edge, r.w));
+                let r = r.offset(dx, dy);
+                // Its shadow reaches a little further.
+                let left = r.right().min(ctx.w - r.x).min(r.bottom()).min(ctx.h - r.y);
+                assert!(left <= -22.0, "{i:?} {edge:?} {gap} {extra} {even}: {left}");
             }
         }
     }

@@ -28,6 +28,10 @@
 - Icons of the tray stay pinned to the bar, and in the order they were dragged into, when their program gives them another name at each start, as WhatsApp does (Smooth #85).
 - A program has one icon in the tray, however many Windows has on record for it. Riot Vanguard could be there several times (Smooth #84).
 - No box that says “Machine Type Mismatch” when something is opened while this program runs as administrator (Smooth #88).
+- Badges that programs put on their button of the taskbar, such as the number of new messages in Discord, are on their icon in the bar and the dock. By [@vrobot-2](https://github.com/vrobot-2), Smooth #80.
+- Alt+Tab can leave out the windows on your other screens (Settings, Shortcuts). By @vrobot-2, Smooth #81.
+- The bar and the dock can be up to 24 px taller (Settings, Bar). By @vrobot-2, Smooth #82.
+- A bar that hides is gone altogether, also when it stands far from the edge of the screen. With the largest gap a thin line of it was left.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
 
