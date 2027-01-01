@@ -776,6 +776,7 @@ impl App {
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
                     top: open || old,
+                    speed: widget == Some(Island::Cpu),
                 };
                 let _ = self.to.stats.send(ask);
             }

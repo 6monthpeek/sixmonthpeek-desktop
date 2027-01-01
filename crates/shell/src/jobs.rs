@@ -231,6 +231,8 @@ pub struct StatsAsk {
     pub disk_activity: bool,
     /// Also list which programs take the most.
     pub top: bool,
+    /// And how fast the processor is.
+    pub speed: bool,
 }
 
 /// Whether the main thread follows a held button, until it is let go.
@@ -264,7 +266,7 @@ pub fn stats(link: &Link) -> Sender<StatsAsk> {
                 link.send(Msg::Top(t));
             }
             // Otherwise both at once, or the panel would be painted twice.
-            link.send(Msg::Stats(s.sample_requested(ask.disks, ask.disk_activity, ask.network), top));
+            link.send(Msg::Stats(s.sample_requested(ask.disks, ask.disk_activity, ask.network, ask.speed), top));
         }
     });
     tx

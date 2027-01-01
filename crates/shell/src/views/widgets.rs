@@ -81,7 +81,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             title(ui, &mut a, tr("Memory"), &format!("{} / {}", bytes(s.mem_used), bytes(s.mem_total)));
-            big(ui, &mut a, v, tr("in use"));
+            big(ui, &mut a, v, &format!("{} · {}", tr("in use"), tr("{} free").replace("{}", &bytes(s.mem_total.saturating_sub(s.mem_used)))));
             let name = match st.freed {
                 Some(None) => tr("Cleaning up…").to_string(),
                 Some(Some(0)) => tr("Nothing to clean up").to_string(),
@@ -93,7 +93,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             top(ui, a, true);
         }
         Island::Cpu => {
-            title(ui, &mut a, tr("Processor"), "");
+            title(ui, &mut a, tr("Processor"), &st.stats.mhz.map(ghz).unwrap_or_default());
             let mut r = a.cut_top(80.0);
             a.cut_top(12.0);
             ui.card(r);
@@ -191,6 +191,11 @@ fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
     ui.text(what, rect(q.x, q.cy() + 7.0, q.w, 18.0), 12.5, 400, c.dim);
 }
 
+/// As the task manager of Windows says it.
+fn ghz(mhz: u32) -> String {
+    let s = format!("{:.2} GHz", mhz as f32 / 1000.0);
+    if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s }
+}
 /// Small loads with a digit after the point, or everything would be 0%.
 fn share(v: f32) -> String {
     let p = v * 100.0;

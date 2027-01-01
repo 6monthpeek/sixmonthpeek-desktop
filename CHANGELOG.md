@@ -33,6 +33,7 @@
 - The bar and the dock can be up to 24 px taller (Settings, Bar). By @vrobot-2, Smooth #82.
 - A bar that hides is gone altogether, also when it stands far from the edge of the screen. With the largest gap a thin line of it was left.
 - The keys for media on a keyboard work in Permanent mode as well. Explorer listens to them, and there it is not running (Smooth #89).
+- The panel of the processor says how fast it is at the moment, and that of the memory how much of it is free. Nobody asks for either while the panels are closed. After [Hull](https://github.com/vyeos/hull), #50.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
 

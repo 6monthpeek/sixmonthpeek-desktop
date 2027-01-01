@@ -7,6 +7,7 @@ use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Ioctl::*;
+use windows::Win32::System::Performance::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::IO::DeviceIoControl;
@@ -30,6 +31,8 @@ pub struct Stats {
     /// Bytes per second.
     pub down: f64,
     pub up: f64,
+    /// How fast the processor is at the moment, over all of its cores, in MHz. Only when asked for, and not the first time.
+    pub mhz: Option<u32>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
@@ -49,6 +52,52 @@ pub struct Sampler {
     /// The file of each process, with its creation time: it never changes, and asking opens the process.
     files: HashMap<u32, (u64, String)>,
     process_total: u64,
+    speed: Option<Speed>,
+}
+
+/// The speed of the processor as the task manager of Windows reckons it: what it is made for, times how much of that it does. Both
+/// are counters of Windows; what `CallNtPowerInformation` calls the current speed never moves on many computers.
+/// After `src/sys/load.rs` of Hull by vyeos, see `licenses/hull`.
+struct Speed {
+    query: PDH_HQUERY,
+    share: PDH_HCOUNTER,
+    made_for: PDH_HCOUNTER,
+}
+impl Speed {
+    fn open() -> Option<Speed> {
+        unsafe {
+            let mut s = Speed { query: Default::default(), share: Default::default(), made_for: Default::default() };
+            if PdhOpenQueryW(None, 0, &mut s.query) != 0 {
+                return None;
+            }
+            // From here on it is closed when this goes.
+            let add = |name: PCWSTR, to: &mut PDH_HCOUNTER| PdhAddEnglishCounterW(s.query, name, 0, to) == 0;
+            let ok = add(w!(r"\Processor Information(_Total)\% Processor Performance"), &mut s.share) && add(w!(r"\Processor Information(_Total)\Processor Frequency"), &mut s.made_for);
+            ok.then_some(s)
+        }
+    }
+    /// Since it was asked the last time.
+    fn read(&self) -> Option<u32> {
+        let value = |c: PDH_HCOUNTER| unsafe {
+            let mut v = PDH_FMT_COUNTERVALUE::default();
+            // `PDH_FMT_NOCAP100`: more than 100% is what it does beyond what it is made for.
+            (PdhGetFormattedCounterValue(c, PDH_FMT(PDH_FMT_DOUBLE.0 | 0x8000), None, &mut v) == 0).then_some(v.Anonymous.doubleValue)
+        };
+        if unsafe { PdhCollectQueryData(self.query) } != 0 {
+            return None;
+        }
+        mhz(value(self.share)?, value(self.made_for)?)
+    }
+}
+impl Drop for Speed {
+    fn drop(&mut self) {
+        unsafe { PdhCloseQuery(self.query) };
+    }
+}
+/// `share` percent of the speed it is made for.
+fn mhz(share: f64, made_for: f64) -> Option<u32> {
+    let v = share / 100.0 * made_for;
+    (v.is_finite() && v >= 1.0).then_some(v.round() as u32)
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -65,9 +114,9 @@ fn cpu_times() -> (u64, u64) {
 
 impl Sampler {
     pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
-        self.sample_requested(disks, disk_activity, true)
+        self.sample_requested(disks, disk_activity, true, false)
     }
-    pub fn sample_requested(&mut self, disks: bool, disk_activity: bool, network: bool) -> Stats {
+    pub fn sample_requested(&mut self, disks: bool, disk_activity: bool, network: bool, speed: bool) -> Stats {
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -90,7 +139,9 @@ impl Sampler {
         } else {
             self.drives.clear();
         }
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
+        self.speed = self.speed.take().filter(|_| speed).or_else(|| speed.then(Speed::open)?);
+        let mhz = self.speed.as_ref().and_then(Speed::read);
+        Stats { mhz, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -315,6 +366,21 @@ pub fn running(name: &str) -> Option<String> {
 mod tests {
     use super::*;
     use windows::Win32::System::ProcessStatus::*;
+    #[test]
+    fn the_speed_of_the_processor() {
+        // More than it is made for, and a good deal less.
+        assert_eq!((mhz(147.6, 2000.0), mhz(20.0, 3400.0)), (Some(2952), Some(680)));
+        assert_eq!([mhz(0.0, 2000.0), mhz(100.0, 0.0), mhz(f64::NAN, 2000.0)], [None; 3], "not known");
+        // This one, as long as somebody wants to know.
+        let mut s = Sampler::default();
+        let ask = |s: &mut Sampler, speed| s.sample_requested(false, false, false, speed).mhz;
+        assert!(ask(&mut s, true).is_none_or(|m| (200..9000).contains(&m)));
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        let now = ask(&mut s, true);
+        println!("{now:?}");
+        assert!(now.is_none_or(|m| (200..9000).contains(&m)), "{now:?}");
+        assert!(ask(&mut s, false).is_none() && s.speed.is_none(), "nobody asks any more");
+    }
     #[test]
     fn programs_are_listed_and_measured() {
         let mut s = Sampler::default();
