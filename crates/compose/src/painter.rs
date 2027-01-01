@@ -69,10 +69,20 @@ pub struct Shared {
     widths: RefCell<Widths>,
     /// The outlines of icons at a size of 64, and where their ink is.
     shapes: RefCell<HashMap<char, Option<(ID2D1PathGeometry1, Rect)>>>,
+    /// Outlines that are not from a font, by where their text is.
+    drawn: RefCell<HashMap<usize, Option<ID2D1PathGeometry1>>>,
     /// Coloured signs, by their size in tenths of a pixel.
     signs: RefCell<HashMap<(String, u32), Option<Rc<Bitmap>>>>,
     /// Texts that did not fit where they were drawn, once somebody asked for them.
     cut: RefCell<Option<std::collections::BTreeSet<String>>>,
+}
+
+/// A part of an outline.
+pub enum Stroke {
+    Move([f32; 2]),
+    Line([f32; 2]),
+    Curve([f32; 6]),
+    Close,
 }
 
 /// The size of a line of text, by its text, size and weight.
@@ -94,6 +104,7 @@ impl Shared {
                 family: RefCell::new(("Segoe UI Variable Text".into(), "Segoe UI Variable Display".into())),
                 locale: Default::default(),
                 shapes: Default::default(),
+                drawn: Default::default(),
                 signs: Default::default(),
                 round: factory.cast::<ID2D1Factory>()?.CreateStrokeStyle(&cap, None)?,
             })
@@ -626,6 +637,49 @@ impl<'a> Painter<'a> {
             let mut was = Matrix3x2::default();
             self.dc.GetTransform(&mut was);
             let to = Matrix3x2 { M11: k, M12: 0.0, M21: 0.0, M22: k, M31: a.cx() - ink.cx() * k, M32: a.cy() - ink.cy() * k };
+            self.dc.SetTransform(&(to * was));
+            self.dc.FillGeometry(&g, &b, None);
+            self.dc.SetTransform(&was);
+        }
+    }
+    /// An outline in a box of `of` by `of`, as large as `a`. It is made once: `key` tells it from all others.
+    pub fn outlined(&self, key: usize, steps: impl Iterator<Item = Stroke>, of: f32, a: Rect, col: Color) {
+        if !self.sees(a) {
+            return;
+        }
+        let known = self.gfx.shared.drawn.borrow().get(&key).cloned();
+        let made = known.unwrap_or_else(|| {
+            let g = self.path(|s| {
+                let (at, mut open) = (|x: f32, y: f32| v2(x, y), false);
+                let end = |open: &mut bool| {
+                    if std::mem::take(open) {
+                        unsafe { s.EndFigure(D2D1_FIGURE_END_CLOSED) }
+                    }
+                };
+                for step in steps {
+                    unsafe {
+                        match step {
+                            Stroke::Move([x, y]) => {
+                                end(&mut open);
+                                s.BeginFigure(at(x, y), D2D1_FIGURE_BEGIN_FILLED);
+                                open = true;
+                            }
+                            Stroke::Line([x, y]) if open => s.AddLine(at(x, y)),
+                            Stroke::Curve([a, b, c, d, x, y]) if open => s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: at(a, b), point2: at(c, d), point3: at(x, y) }),
+                            _ => end(&mut open),
+                        }
+                    }
+                }
+                end(&mut open);
+            });
+            self.gfx.shared.drawn.borrow_mut().insert(key, g.clone());
+            g
+        });
+        let (Some(g), Some(b)) = (made, self.brush(col)) else { return };
+        unsafe {
+            let mut was = Matrix3x2::default();
+            self.dc.GetTransform(&mut was);
+            let to = Matrix3x2 { M11: a.w / of, M12: 0.0, M21: 0.0, M22: a.h / of, M31: a.x, M32: a.y };
             self.dc.SetTransform(&(to * was));
             self.dc.FillGeometry(&g, &b, None);
             self.dc.SetTransform(&was);

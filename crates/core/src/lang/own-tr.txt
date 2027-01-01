@@ -105,3 +105,4 @@ Like the bar = Çubuk gibi
 Like all panels = Bütün paneller gibi
 What is left = Kalan kullanım
 The Windows key alone opens Start there, too. = Tek başına Windows tuşu orada da Başlat'ı açar.
+Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Windows’ta animasyonlar kapalı olduğu için simgeler üzerine gelince büyümez, aydınlanır.

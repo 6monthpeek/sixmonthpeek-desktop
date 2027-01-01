@@ -75,3 +75,4 @@ Like the bar = Jak pasek
 Like all panels = Jak wszystkie panele
 What is left = Ile zostało
 The Windows key alone opens Start there, too. = Sam klawisz Windows otwiera Start także tam.
+Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Animacje są wyłączone w systemie Windows, więc ikony pod wskaźnikiem rozświetlają się, zamiast rosnąć.

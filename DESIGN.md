@@ -61,7 +61,7 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 
 | | |
 |---|---|
-| Under the pointer | `glow`, in the shape of what is clicked |
+| Under the pointer | `glow`, in the shape of what is clicked. Apps grow; where animations are off in Windows they get twice that `glow`, so that none is ever without an answer |
 | With the keyboard | a ring around the same shape |
 | On, chosen | `accent`, or `raised` in a row of choices |
 | Cannot be used | not there; if it has to be, 35% of its colour, and no light |
@@ -110,5 +110,6 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 - Who waits for you comes first, whoever has waited longest at the top; then what failed, what is at work, what is done.
 - One line each: who and since when, below it what it does and with what. Those that wait stand on a tint.
 - Never a word of what it is about. The bar does not know it.
+- In front of a model stands the sign of who makes it (13), and in front of a plan that of who sells it (16): `core/makers.rs`. In the ink of the text, never in their own colours, which would outshine what calls. Of whom nobody is sure there is none. It stays where the name of the model does not fit, and a screen reader hears who it is.
 - Below them is what is left of the plans, by program, and an account is there once: until its program has answered, what Hermes Agent knows of it stands in its place. **Always what is left, never what is used**, and the heading says so: Hermes Agent shows the same accounts that way, and two numbers for one thing look like a mistake. A line for each, the hours to the left and the week to the right, so that the same stands under the same; a month goes below the week. The number is always there; from 45% down it and its bar are in `warn`, from 20% in `bad`, as there. Beyond a day the date is given, not the day of the week.
 - When it starts over is said as short as it can be: the time within a day, the day after that. A screen reader hears both.

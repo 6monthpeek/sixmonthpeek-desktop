@@ -557,6 +557,11 @@ impl Permanent {
 }
 
 impl State {
+    /// Whether an app lights up under the pointer. Where it cannot grow there, because animations are off in Windows, something
+    /// else has to say that it is meant.
+    pub fn app_lights(&self) -> bool {
+        self.cfg.bar.app_glow || self.cfg.bar.magnify && !self.look.animations
+    }
     /// Only the Windows key can open Start of Windows here, and that key is ours.
     pub fn stands_in(&self) -> bool {
         let g = self.general();
@@ -975,6 +980,19 @@ pub fn one_bar() -> Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_app_always_says_that_it_is_meant() {
+        let of = |animations, magnify, app_glow| {
+            let look = os::util::SystemLook { dark: true, transparency: true, animations, h24: true, language: "en", accent: None };
+            let mut st = State::new(Config::default(), look);
+            (st.cfg.bar.magnify, st.cfg.bar.app_glow) = (magnify, app_glow);
+            st.app_lights()
+        };
+        assert!(!of(true, true, false), "it grows");
+        assert!(of(false, true, false), "it cannot");
+        assert!(of(true, false, true) && of(true, true, true));
+        assert!(!of(false, false, false), "nobody wants either");
+    }
     #[test]
     fn who_wants_no_agents_in_the_pill_sees_them_on_their_island_only() {
         use smooth_core::agents::{Agent, Phase};

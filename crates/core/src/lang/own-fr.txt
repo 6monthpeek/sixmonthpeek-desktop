@@ -78,3 +78,4 @@ Like the bar = Comme la barre
 Like all panels = Comme tous les panneaux
 What is left = Ce qui reste
 The Windows key alone opens Start there, too. = La touche Windows seule ouvre aussi Démarrer dans ce cas.
+Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Les effets d’animation sont désactivés dans Windows : les icônes s’éclairent sous le pointeur au lieu de grandir.

@@ -78,3 +78,4 @@ Like the bar = Как у панели
 Like all panels = Как у всех окон
 What is left = Остаток лимитов
 The Windows key alone opens Start there, too. = Сама клавиша Windows открывает Пуск и там.
+Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Анимация отключена в Windows, поэтому значки под указателем подсвечиваются, а не увеличиваются.

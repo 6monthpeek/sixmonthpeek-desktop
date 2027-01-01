@@ -2,6 +2,8 @@
 
 ## Not released yet
 
+- An app on the dock or the bar lights up under the pointer where animations are switched off in Windows. It was meant to grow there, could not, and so gave no sign at all. The settings say so, too.
+- The panel of the agents shows who makes a model and who sells a plan, by their sign: Anthropic, OpenAI, Google, Antigravity, Fireworks, CommandCode and 14 more.
 - The Windows key opens our Start also where Windows keeps the key from us, as while a game that runs as administrator is in front (Smooth #95). The Start of Windows came up there, and ours only at the second press. It is now closed again at once and ours opens in its place; for a moment it can be seen. This is only done while the taskbar is replaced and the Windows key is ours.
 
 ## 0.2.1

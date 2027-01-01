@@ -78,3 +78,4 @@ Like the bar = 바와 같게
 Like all panels = 모든 패널과 같게
 What is left = 남은 사용량
 The Windows key alone opens Start there, too. = 이때도 Windows 키만 누르면 시작이 열립니다.
+Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Windows에서 애니메이션 효과가 꺼져 있어 아이콘을 가리키면 커지지 않고 밝아집니다.

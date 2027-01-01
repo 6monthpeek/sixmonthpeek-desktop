@@ -772,7 +772,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
             let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
             s.alt = Act::Open(What::Menu(Menu::Power));
-            s.glow = s.glow.filter(|_| st.cfg.bar.app_glow);
+            s.glow = s.glow.filter(|_| st.app_lights());
             s.pic = Some(START.into());
         });
     };
@@ -794,7 +794,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             };
             let s = ui.spot(cell(r, edge, 38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
-            s.glow = s.glow.filter(|_| st.cfg.bar.app_glow);
+            s.glow = s.glow.filter(|_| st.app_lights());
             s.tip = Some(called);
             s.drag = Some(t.id.clone());
             s.pic = Some(pic.into());

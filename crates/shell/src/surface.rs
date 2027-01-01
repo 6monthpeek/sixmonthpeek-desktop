@@ -898,7 +898,10 @@ impl Page {
         match glow {
             Some((Place::Chrome(_), r, q)) => {
                 if self.hover.is_none() {
-                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal.glow)?;
+                    // Below the picture of an app it is all there is to see, and has to stand up to its colours.
+                    let (c, apps) = (cx.st.pal.glow, self.out.sprites.iter().any(|s| s.magnify));
+                    let c = smooth_core::color::Color { a: if apps { c.a * 2.0 } else { c.a }, ..c };
+                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, c)?;
                     self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
                     self.hover = Some(f);
                 }

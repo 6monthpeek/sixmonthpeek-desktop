@@ -69,6 +69,8 @@ Free software under the [GNU GPL, version 3](LICENSE). This is a changed version
 since 31 December 2026. Smooth Desktop is a changed version of [Smooth](https://github.com/fursonek/smooth) by fursonek and its contributors (GPL-3.0). The file manager, the task
 manager and what they share come from [WinRust](https://github.com/HuhDept/WinRust), © 2026 Lemxy, MIT or Apache-2.0 ([licenses/winrust](licenses/winrust)). The history of
 this repository keeps who wrote what. Thank you all. The dock and the layout page follow ideas of [Hull](https://github.com/vyeos/hull) by vyeos, and the speed of the processor is read as there ([licenses/hull](licenses/hull)).
+The signs of those who make the models are from [Lobe Icons](https://github.com/lobehub/lobe-icons) by LobeHub, MIT ([licenses/lobe-icons](licenses/lobe-icons)). They are trademarks of their owners and only say
+whose model or plan is meant.
 
 `motion`, `shapes` and `compose` can be used in anything, under MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 

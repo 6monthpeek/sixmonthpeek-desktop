@@ -22,6 +22,7 @@ pub mod limits;
 pub mod listing;
 pub mod picture;
 pub mod looks;
+pub mod makers;
 pub mod quickadd;
 pub mod release;
 pub mod removal;

@@ -9,15 +9,18 @@ use smooth_core::agents::{count, listed, Agent, Phase};
 use smooth_core::config::Island;
 use smooth_core::date::{minutes, Date};
 use smooth_core::i18n::{plural, tr, weekday_short};
+use smooth_core::makers::{self, Maker};
 use smooth_core::{rect, Rect};
 
-const W: f32 = 400.0;
+const W: f32 = 424.0;
 const PAD: f32 = 18.0;
 const ROW: f32 = 52.0;
 /// More of them are scrolled.
 const MOST: usize = 8;
 const EMPTY: f32 = 118.0;
 const LINE: f32 = 52.0;
+/// The sign of who makes a model, beside its name.
+const SIGN: f32 = 13.0;
 
 fn rows(st: &State) -> Vec<&Agent> {
     listed(st.agents.as_deref().unwrap_or_default(), utc(st))
@@ -134,7 +137,21 @@ fn mark(ui: &Ui, p: Phase, r: Rect) {
         Phase::Failed => ui.p.icon_mid(g::WARNING, r, 13.0, ink(&c, c.bad)),
     }
 }
-/// What it looks like: its app, or the app of those who make it, or two letters.
+/// The sign of those who make a model or sell a plan, in one colour like all others.
+pub fn sign(ui: &Ui, m: &Maker, r: Rect, col: Color) {
+    use makers::Step::*;
+    use smooth_compose::painter::Stroke;
+    for outline in m.sign().split('|') {
+        let steps = makers::steps(outline).map(|s| match s {
+            Move(n) => Stroke::Move(n),
+            Line(n) => Stroke::Line(n),
+            Curve(n) => Stroke::Curve(n),
+            Close => Stroke::Close,
+        });
+        ui.p.outlined(outline.as_ptr() as usize, steps, makers::BOX, r, col);
+    }
+}
+/// What it looks like: its app, or the app of those who make it, or their sign, or two letters.
 fn picture(ui: &mut Ui, a: &Agent, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let (name, app) = home(&a.id, &st.apps);
@@ -142,8 +159,11 @@ fn picture(ui: &mut Ui, a: &Agent, r: Rect) {
     match app.or_else(|| st.apps.iter().find(|a| a.name.eq_ignore_ascii_case(words[0]))) {
         Some(app) => ui.picture(&IconRef::App(app.id.clone()), r),
         None => {
-            let letters: String = if let [one] = words[..] { one.chars().take(2).collect() } else { words.iter().filter_map(|w| w.chars().next()).take(2).collect() };
             ui.p.fill(r, 10.0, c.track);
+            if let Some(m) = a.id.split_once(':').and_then(|(of, _)| Maker::of_plan(of)) {
+                return sign(ui, m, r.center(18.0, 18.0), c.text);
+            }
+            let letters: String = if let [one] = words[..] { one.chars().take(2).collect() } else { words.iter().filter_map(|w| w.chars().next()).take(2).collect() };
             ui.center(&letters, r, 12.5, 600, c.dim);
         }
     }
@@ -161,7 +181,8 @@ pub fn body(ui: &mut Ui) {
         let [says, since, helpers, whose, model] = all(st, x);
         let leads = st.leads(&x.id);
         let s = ui.spot(hit, &x.title, 12.0, if leads { Act::Agent(x.id.clone()) } else { Act::None });
-        s.detail = listing(&[&says, &since, &helpers, &whose, &model], ", ");
+        let maker = Maker::of_model(&x.model);
+        s.detail = listing(&[&says, &since, &helpers, &whose, maker.map_or("", |m| m.name), &model], ", ");
         if !leads {
             s.glow = None;
         }
@@ -196,8 +217,14 @@ pub fn body(ui: &mut Ui) {
         }
         low.cut_left(12.0);
         // A name cut to its first letters helps nobody.
-        if ui.p.measure(&model, 11.5, 400) <= low.w {
-            ui.right(&model, low, 11.5, 400, c.dim);
+        let (w, own) = (ui.p.measure(&model, 11.5, 400) + 1.0, if maker.is_some() { SIGN + 5.0 } else { 0.0 });
+        if w + own <= low.w {
+            ui.right(&model, low.cut_right(w), 11.5, 400, c.dim);
+            low.cut_right(5.0);
+        }
+        // The sign says the most of it, and needs the least room.
+        if let Some(m) = maker.filter(|_| low.w >= SIGN) {
+            sign(ui, m, low.cut_right(SIGN).center(SIGN, SIGN), c.text);
         }
     }
 }

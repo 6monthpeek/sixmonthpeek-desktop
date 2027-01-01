@@ -1,6 +1,6 @@
 //! What is left of the plans: below the agents in their panel. They are asked for what is used, but what is shown is what is left,
 //! as in the panel of Hermes Agent: two numbers for the same thing look like a mistake.
-use super::agents::{here, ink};
+use super::agents::{here, ink, sign};
 use super::bar::utc;
 use crate::limits::Stage;
 use crate::state::*;
@@ -8,6 +8,7 @@ use crate::ui::*;
 use smooth_core::date::{minutes, Date};
 use smooth_core::i18n::{day_month, percent, plural, tr};
 use smooth_core::limits::{Account, Level, Row, Who, Window};
+use smooth_core::makers::Maker;
 use smooth_core::{rect, Rect};
 
 const HEAD: f32 = 40.0;
@@ -19,6 +20,9 @@ const MORE: f32 = 32.0;
 /// For the names, to the left of the numbers.
 const NAMES: f32 = 104.0;
 const GAP: f32 = 16.0;
+/// The sign of who sells the plan, in front of all that, and the room it takes.
+const SIGN: f32 = 16.0;
+const SIGNS: f32 = 24.0;
 
 /// A line: the name, what belongs to it, and its limits. `None`: there is no answer, or not yet.
 struct Line {
@@ -26,6 +30,7 @@ struct Line {
     of: String,
     row: Option<Row>,
     stage: Stage,
+    maker: Option<&'static Maker>,
 }
 impl Line {
     fn height(&self) -> f32 {
@@ -53,15 +58,16 @@ fn lines(st: &State) -> Vec<Line> {
 /// An account that only Hermes Agent knows.
 fn of_hermes(a: &Account) -> Line {
     let of = if a.row.of.is_empty() { "Hermes".into() } else { format!("Hermes · {}", a.row.of) };
-    Line { name: a.name.clone(), of, row: Some(a.row.clone()), stage: Stage::Idle }
+    Line { name: a.name.clone(), of, row: Some(a.row.clone()), stage: Stage::Idle, maker: Maker::of_plan(&a.provider) }
 }
 fn of_one(who: Who, stage: Stage, rows: Vec<Row>) -> Vec<Line> {
+    let maker = Maker::of_plan(who.provider().unwrap_or(who.name()));
     if rows.is_empty() && stage != Stage::Idle {
-        return vec![Line { name: who.name().into(), of: String::new(), row: None, stage }];
+        return vec![Line { name: who.name().into(), of: String::new(), row: None, stage, maker }];
     }
     // What is counted on its own has the name of that, with the program below it.
     let names = |r: &Row| if r.extra { (r.of.clone(), who.name().into()) } else { (who.name().into(), r.of.clone()) };
-    rows.into_iter().map(|r| (names(&r), r)).map(|((name, of), r)| Line { name, of, row: Some(r), stage }).collect()
+    rows.into_iter().map(|r| (names(&r), r)).map(|((name, of), r)| Line { name, of, row: Some(r), stage, maker }).collect()
 }
 /// With the space above it. 0: there is nothing to say.
 pub fn height(st: &State) -> f32 {
@@ -123,6 +129,10 @@ pub fn draw(ui: &mut Ui, mut a: Rect) {
         let s = ui.spot(r.inset(0.0, 2.0), &l.name, 12.0, Act::None);
         s.detail = said(st, &l);
         s.glow = None;
+        if let Some(m) = l.maker {
+            sign(ui, m, rect(r.x, r.y + 4.0, SIGN, SIGN), c.text);
+        }
+        r.cut_left(SIGNS);
         let mut names = r.cut_left(NAMES);
         names.cut_right(8.0);
         let (top, low) = (rect(names.x, names.y + 3.0, names.w, 18.0), rect(names.x, names.y + 21.0, names.w, 16.0));
@@ -216,6 +226,7 @@ mod tests {
         let names = |st: &State| lines(st).iter().map(|l| format!("{}|{}", l.name, l.of)).collect::<Vec<_>>();
         st.limits.of[0] = Seen { here: true, stage: Stage::Asked, rows: vec![], at: now };
         assert_eq!(names(&st), ["Claude Code|Hermes", "Codex|Hermes", "Fireworks|Hermes"]);
+        assert_eq!(lines(&st).iter().map(|l| l.maker.map_or("", |m| m.id)).collect::<Vec<_>>(), ["anthropic", "openai", "fireworks"]);
         st.limits.of[0] = Seen { here: true, stage: Stage::Idle, rows: vec![Row { short: Some(Window { minutes: 300, used: 17.0, resets: now + 9000 }), ..row("Max", 0.0, 0, false) }], at: now };
         assert_eq!(names(&st), ["Claude Code|Max", "Codex|Hermes", "Fireworks|Hermes"]);
         st.cfg.alerts.limits = false;
