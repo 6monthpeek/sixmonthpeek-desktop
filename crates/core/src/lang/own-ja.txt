@@ -69,3 +69,6 @@ starts over {} = {} にリセット
 Asked when the panel of the agents opens: {} = エージェントのパネルを開くと確認: {}
 A button for every window = ウィンドウごとにボタンを表示
 Otherwise the windows of an app share one = オフの場合、同じアプリのウィンドウは 1 つにまとめます
+All accounts in Hermes Agent = Hermes Agent のすべてのアカウント
+Their usage limits are in the panel of the agents = 使用制限はエージェントのパネルに表示されます
+The plugin Quota Board shows their usage limits, there and here = プラグイン Quota Board が使用制限を Hermes とここに表示します

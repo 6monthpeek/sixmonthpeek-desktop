@@ -69,3 +69,6 @@ starts over {} = {} 重設
 Asked when the panel of the agents opens: {} = 開啟代理面板時查詢：{}
 A button for every window = 每個視窗各有一個按鈕
 Otherwise the windows of an app share one = 否則同一應用程式的視窗共用一個按鈕
+All accounts in Hermes Agent = Hermes Agent 中的所有帳戶
+Their usage limits are in the panel of the agents = 它們的用量限制顯示在代理面板中
+The plugin Quota Board shows their usage limits, there and here = 外掛程式 Quota Board 會在 Hermes 和這裡顯示它們的用量限制

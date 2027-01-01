@@ -269,6 +269,7 @@ None of them asks a model for that. Codex also writes its limits into its sessio
 five minutes, or one of them failed: no clock runs for it. Each has 40 seconds, and is ended with all it has started if it takes longer. The answers are only in memory.
 
 - *No limits* and *cannot say* are not the same. Who pays by use, or has not signed in, has no line. Claude Code says that there are limits and gives none when it could not reach who counts: then the last ones stay.
+- The accounts of Hermes Agent come from a file, `usage-limits.json`, that a plugin in its app keeps in its own data folder (`%APPDATA%\Hermes\plugin-files\data\<plugin>`). Any plugin may write one: `format` is `usage-limits`, `version` 1, `at` the time in seconds since 1970, and each of `accounts` has `provider`, `name`, `account` and `windows` of `minutes`, `used` (of a hundred) and `resets`. The newest counts, and none that is older than an hour. The account that Claude Code or Codex has told of itself is left out: the one whose windows start over within two minutes of theirs, and of several such the one that is used as much. Accounts that were begun together start over together.
 - It is the account each program is signed in with. With a key in `ANTHROPIC_AUTH_TOKEN` Claude Code uses no plan, and says so.
 
 ## The order of all apps

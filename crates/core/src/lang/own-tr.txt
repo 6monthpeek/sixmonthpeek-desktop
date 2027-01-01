@@ -96,3 +96,6 @@ starts over {} = yenilenme {}
 Asked when the panel of the agents opens: {} = Ajan paneli açılınca sorulur: {}
 A button for every window = Her pencereye ayrı simge
 Otherwise the windows of an app share one = Kapalıyken bir uygulamanın pencereleri tek simgede durur
+All accounts in Hermes Agent = Hermes Agent’taki bütün hesaplar
+Their usage limits are in the panel of the agents = Kullanım sınırları ajanlar panelinde
+The plugin Quota Board shows their usage limits, there and here = Quota Board eklentisi kullanım sınırlarını hem orada hem burada gösterir

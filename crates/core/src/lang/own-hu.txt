@@ -69,3 +69,6 @@ starts over {} = újraindul: {}
 Asked when the panel of the agents opens: {} = Az ügynökök megnyitásakor kérdezi: {}
 A button for every window = Külön gomb minden ablaknak
 Otherwise the windows of an app share one = Különben egy alkalmazás ablakai osztoznak egyen
+All accounts in Hermes Agent = Minden fiók a Hermes Agentben
+Their usage limits are in the panel of the agents = A használati korlátaik az ügynökök paneljén vannak
+The plugin Quota Board shows their usage limits, there and here = A Quota Board bővítmény ott és itt is mutatja a használati korlátaikat

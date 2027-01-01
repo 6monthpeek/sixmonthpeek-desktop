@@ -578,6 +578,12 @@ fn limits(st: &mut State, how: &str) {
         extra,
     };
     let here = |stage, rows| Seen { here: true, stage, rows };
+    if how == "hermes" {
+        let w = |minutes: i64, used: u32, h: i64| format!(r#"{{"minutes":{minutes},"used":{used},"resets":{}}}"#, now + h * 3600);
+        let one = |provider: &str, name: &str, account: &str, short: u32, long: u32| format!(r#"{{"provider":"{provider}","name":"{name}","account":"{account}","windows":[{},{}]}}"#, w(300, short, 3), w(10080, long, 90));
+        let all = [one("openai-codex", "Codex", "2", 9, 2), one("openai-codex", "Codex", "3", 100, 81), one("commandcode", "CommandCode", "", 30, 12)].join(",");
+        st.limits.hermes_wrote(&format!(r#"{{"format":"usage-limits","version":1,"at":{now},"accounts":[{all}]}}"#));
+    }
     st.limits.of = match how {
         "asking" => [(); 3].map(|()| here(Stage::Asked, vec![])),
         "failed" => [here(Stage::Idle, vec![row("Max", Some((27.0, 2)), 27.0, false)]), here(Stage::Failed, vec![]), Seen::default()],

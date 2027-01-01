@@ -207,10 +207,95 @@ fn antigravity(v: &Value) -> Vec<Row> {
     rows.filter(Row::says).enumerate().map(|(i, r)| Row { extra: i > 0, ..r }).collect()
 }
 
+/// The name of the file in which another program keeps what it knows of the limits of its accounts. Quota Board, a plugin for
+/// Hermes Agent, writes one.
+pub const SHARED: &str = "usage-limits.json";
+/// It is brought up to date every few minutes. What has not been for so many seconds is no longer told.
+const KEPT: i64 = 60 * 60;
+/// Nobody has more of them, and no list may be without an end.
+const MOST: usize = 12;
+
+/// An account another program knows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Account {
+    /// What that calls who sells it, such as `openai-codex`.
+    pub provider: String,
+    pub name: String,
+    /// `of` has the name of the account, if it needs one.
+    pub row: Row,
+}
+/// What is in such a file, and when it was written. `None`: it is no such file.
+pub fn shared(text: &str) -> Option<(i64, Vec<Account>)> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    if v["format"] != "usage-limits" || v["version"] != 1 {
+        return None;
+    }
+    let text = |v: &Value| v.as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(40).collect::<String>();
+    let window = |w: &Value| Some(Window::new(w["minutes"].as_i64().filter(|m| (1..=366 * 24 * 60).contains(m))?, w["used"].as_f64()?, w["resets"].as_i64().unwrap_or(0)));
+    let one = |a: &Value| {
+        let row = Row::new(&text(&a["account"]), false, a["windows"].as_array()?.iter().filter_map(window));
+        let name = text(&a["name"]);
+        (row.says() && !name.is_empty()).then(|| Account { provider: text(&a["provider"]), name, row })
+    };
+    Some((v["at"].as_i64()?, v["accounts"].as_array()?.iter().filter_map(one).take(MOST).collect()))
+}
+/// Is what was written then still worth telling?
+pub fn recent(at: i64, now: i64) -> bool {
+    // The clock of a minute ago may have been a little ahead.
+    (at - 60..at + KEPT).contains(&now)
+}
+/// Which of the accounts is the one a program has told of itself. Several may start over at the same moment, when they were
+/// begun together: then it is the one that is used as much. `None`: it is another one.
+pub fn told(all: &[Account], who: Who, rows: &[Row]) -> Option<usize> {
+    let its = match who {
+        Who::ClaudeCode => "anthropic",
+        Who::Codex => "openai-codex",
+        Who::Antigravity => return None,
+    };
+    // How far what is used is apart, if it is over at the same time.
+    let apart = |x: Option<Window>, y: Option<Window>| x.zip(y).filter(|(x, y)| x.resets != 0 && (x.resets - y.resets).abs() <= 120).map(|(x, y)| (x.used - y.used).abs());
+    let far = |a: &Account| {
+        let each = rows.iter().filter(|r| !r.extra).filter_map(|r| {
+            let (short, long) = (apart(a.row.short, r.short), apart(a.row.long, r.long));
+            (short.is_some() || long.is_some()).then(|| short.unwrap_or(0.0) + long.unwrap_or(0.0))
+        });
+        each.min_by(f32::total_cmp)
+    };
+    let its = all.iter().enumerate().filter(|(_, a)| a.provider == its).filter_map(|(i, a)| Some((i, far(a)?)));
+    its.min_by(|a, b| a.1.total_cmp(&b.1)).map(|a| a.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_another_program_has_written_down() {
+        let file = |accounts: &str| format!(r#"{{"format":"usage-limits","version":1,"at":1000,"accounts":[{accounts}]}}"#);
+        let one = r#"{"provider":"openai-codex","name":"Codex","account":"Work","windows":[{"minutes":300,"used":9,"resets":5000},{"minutes":10080,"used":61.4,"resets":90000},{"minutes":0,"used":5,"resets":1}]}"#;
+        let codex = Account { provider: "openai-codex".into(), name: "Codex".into(), row: Row { of: "Work".into(), short: w(300, 9.0, 5000), long: w(10080, 61.4, 90000), extra: false } };
+        // One that says nothing is no line, and neither is one without a name.
+        let bad = r#"{"provider":"x","name":"X","windows":[]},{"provider":"y","windows":[{"minutes":300,"used":1}]},7"#;
+        assert_eq!(shared(&file(&format!("{one},{bad}"))), Some((1000, vec![codex.clone()])));
+        assert_eq!(shared(&file("")), Some((1000, vec![])));
+        assert_eq!(shared(&file(&[one; 40].join(","))).unwrap().1.len(), MOST);
+        for no in ["", "{}", "[]", r#"{"format":"usage-limits","version":2,"at":1,"accounts":[]}"#, r#"{"format":"other","version":1,"at":1,"accounts":[]}"#] {
+            assert_eq!(shared(no), None, "{no}");
+        }
+        assert!(recent(1000, 1000) && recent(1000, 960) && recent(1000, 1000 + KEPT - 1));
+        assert!(!recent(1000, 1000 + KEPT) && !recent(1000, 800));
+        // Codex itself tells of the account that is signed in there, a moment later.
+        let row = |long: i64, extra| Row { of: "Plus".into(), short: None, long: w(10080, 62.0, long), extra };
+        let all = [Account { provider: "anthropic".into(), ..codex.clone() }, codex.clone()];
+        assert_eq!(told(&all, Who::Codex, &[row(90030, false)]), Some(1));
+        assert_eq!([row(99000, false), row(90030, true)].map(|r| told(&all, Who::Codex, &[r])), [None, None]);
+        assert_eq!((told(&all, Who::Codex, &[]), told(&all, Who::Antigravity, &[row(90030, false)])), (None, None));
+        let fresh = Account { row: Row { long: w(10080, 0.0, 0), ..Default::default() }, ..codex.clone() };
+        assert_eq!(told(&[fresh], Who::Codex, &[row(0, false)]), None, "nobody knows");
+        // Three that were begun together: only the one in use there is the same.
+        let used = |used: f32| Account { row: Row { long: w(10080, used, 90000), ..Default::default() }, ..codex.clone() };
+        assert_eq!(told(&[used(0.0), used(61.0), used(3.0)], Who::Codex, &[row(90000, false)]), Some(1));
+    }
     fn read(who: Who, said: &str) -> Option<Vec<Row>> {
         super::read(who, said).map(|a| a.expect("it knows"))
     }

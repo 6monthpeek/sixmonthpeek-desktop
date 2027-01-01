@@ -1515,6 +1515,7 @@ impl App {
             Msg::Guests(n) => self.guest_news(n),
             Msg::Connect(n) => self.connect_news(n),
             Msg::Limits(who, n) => self.limits_news(who, n),
+            Msg::HermesLimits(now) => self.hermes_limits(now),
             Msg::Uninstalled(_, name, Err(e)) => self.say(&format!("{}: {name}", tr("That did not work")), &e),
             Msg::Uninstalled(id, name, Ok(())) => {
                 st.apps.retain(|a| a.id != id);
@@ -2489,6 +2490,7 @@ impl App {
                 self.st.own_zip = crate::parts::own_zip();
                 self.find_guests();
                 crate::connect::look_again(&self.link);
+                self.look_in_hermes();
             }
             What::Widget(Island::Agents) => self.ask_limits(),
             _ => {}

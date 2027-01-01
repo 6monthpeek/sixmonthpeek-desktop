@@ -6,8 +6,9 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::date::{minutes, Date};
 use smooth_core::i18n::{percent, plural, tr, weekday_short};
-use smooth_core::limits::{Level, Row, Who, Window};
+use smooth_core::limits::{Account, Level, Row, Who, Window};
 use smooth_core::{rect, Rect};
+use std::borrow::Cow;
 
 const HEAD: f32 = 42.0;
 const ROW: f32 = 42.0;
@@ -18,20 +19,26 @@ const GAP: f32 = 16.0;
 /// A line: the name, what belongs to it, and what is used. `None`: there is no answer, or not yet.
 struct Line<'a> {
     name: &'a str,
-    of: &'a str,
+    of: Cow<'a, str>,
     row: Option<&'a Row>,
     stage: Stage,
 }
 fn lines(st: &State) -> Vec<Line<'_>> {
     let here = Who::ALL.into_iter().zip(&st.limits.of).filter(|(_, s)| st.cfg.alerts.limits && s.here);
-    here.flat_map(|(who, s)| of_one(who, s)).collect()
+    let more = st.limits.in_hermes(utc(st)).filter(|_| st.cfg.alerts.limits);
+    here.flat_map(|(who, s)| of_one(who, s)).chain(more.map(of_hermes)).collect()
+}
+/// An account that only Hermes Agent knows.
+fn of_hermes(a: &Account) -> Line<'_> {
+    let of = if a.row.of.is_empty() { "Hermes".into() } else { format!("Hermes · {}", a.row.of).into() };
+    Line { name: &a.name, of, row: Some(&a.row), stage: Stage::Idle }
 }
 fn of_one(who: Who, s: &Seen) -> Vec<Line<'_>> {
     if s.rows.is_empty() && s.stage != Stage::Idle {
-        return vec![Line { name: who.name(), of: "", row: None, stage: s.stage }];
+        return vec![Line { name: who.name(), of: "".into(), row: None, stage: s.stage }];
     }
     // What is counted on its own has the name of that, with the program below it.
-    s.rows.iter().map(|r| if r.extra { Line { name: &r.of, of: who.name(), row: Some(r), stage: s.stage } } else { Line { name: who.name(), of: &r.of, row: Some(r), stage: s.stage } }).collect()
+    s.rows.iter().map(|r| if r.extra { Line { name: &r.of, of: who.name().into(), row: Some(r), stage: s.stage } } else { Line { name: who.name(), of: r.of.as_str().into(), row: Some(r), stage: s.stage } }).collect()
 }
 /// With the space above it. 0: there is nothing to say.
 pub fn height(st: &State) -> f32 {
@@ -39,6 +46,11 @@ pub fn height(st: &State) -> f32 {
         0 => 0.0,
         n => HEAD + n as f32 * ROW,
     }
+}
+/// As much of it as there is room for. 0: not even for one line.
+pub fn fit(st: &State, room: f32) -> f32 {
+    let lines = ((room - HEAD) / ROW).floor();
+    if lines < 1.0 { 0.0 } else { height(st).min(HEAD + lines * ROW) }
 }
 /// "5 h", "7 days".
 fn length(w: &Window) -> String {
@@ -74,7 +86,8 @@ pub fn draw(ui: &mut Ui, mut a: Rect) {
         ui.right(tr("Asking…"), head.cut_right(w), 11.5, 400, c.dim);
     }
     ui.text(tr("Usage limits"), head, 12.0, 600, c.dim);
-    for l in lines(st) {
+    let room = ((a.h + 0.5) / ROW) as usize;
+    for l in lines(st).into_iter().take(room) {
         let mut r = a.cut_top(ROW);
         let s = ui.spot(r.inset(0.0, 2.0), l.name, 12.0, Act::None);
         s.detail = said(st, &l);
@@ -83,7 +96,7 @@ pub fn draw(ui: &mut Ui, mut a: Rect) {
         names.cut_right(8.0);
         let (top, low) = (rect(names.x, names.y + 3.0, names.w, 18.0), rect(names.x, names.y + 21.0, names.w, 16.0));
         ui.text(l.name, top, 13.0, 600, c.text);
-        ui.text(l.of, low, 11.5, 400, c.dim);
+        ui.text(&l.of, low, 11.5, 400, c.dim);
         let Some(row) = l.row else {
             ui.text(waits(l.stage), rect(r.x, r.y + 3.0, r.w, 18.0), 12.0, 400, c.dim);
             continue;
@@ -160,6 +173,8 @@ mod tests {
         assert_eq!(height(&st), HEAD + 3.0 * ROW);
         st.limits.of[1].stage = Stage::Failed;
         assert_eq!(of(&st)[2], "Codex||Did not answer");
+        // On a small screen those that fit.
+        assert_eq!([fit(&st, 1000.0), fit(&st, HEAD + 2.5 * ROW), fit(&st, HEAD + 10.0)], [HEAD + 3.0 * ROW, HEAD + 2.0 * ROW, 0.0]);
         st.cfg.alerts.limits = false;
         assert_eq!(height(&st), 0.0);
     }

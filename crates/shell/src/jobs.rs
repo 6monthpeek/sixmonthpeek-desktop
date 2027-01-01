@@ -57,6 +57,8 @@ pub enum Msg {
     Connect(crate::connect::News),
     /// Of the limits of their plans.
     Limits(smooth_core::limits::Who, crate::limits::News),
+    /// Of those that Hermes Agent knows, and when it has written them down.
+    HermesLimits(Option<(i64, Vec<smooth_core::limits::Account>)>),
     /// Of File Pilot and RustWTM.
     Guests(crate::guests::News),
     /// Permanent mode was switched, or not.

@@ -69,3 +69,6 @@ starts over {} = {}에 초기화
 Asked when the panel of the agents opens: {} = 에이전트 패널을 열 때 확인: {}
 A button for every window = 창마다 단추 표시
 Otherwise the windows of an app share one = 끄면 한 앱의 창들이 단추 하나를 함께 씁니다
+All accounts in Hermes Agent = Hermes Agent의 모든 계정
+Their usage limits are in the panel of the agents = 사용 한도는 에이전트 패널에 있습니다
+The plugin Quota Board shows their usage limits, there and here = Quota Board 플러그인이 사용 한도를 Hermes와 여기에 보여 줍니다

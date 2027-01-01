@@ -69,3 +69,6 @@ starts over {} = beginnt neu: {}
 Asked when the panel of the agents opens: {} = Gefragt beim Öffnen der Agenten: {}
 A button for every window = Eine Schaltfläche für jedes Fenster
 Otherwise the windows of an app share one = Sonst teilen sich die Fenster einer App eine
+All accounts in Hermes Agent = Alle Konten in Hermes Agent
+Their usage limits are in the panel of the agents = Ihre Nutzungslimits stehen im Fenster der Agenten
+The plugin Quota Board shows their usage limits, there and here = Das Plugin Quota Board zeigt ihre Nutzungslimits, dort und hier

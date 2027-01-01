@@ -4,11 +4,11 @@ use crate::app::App;
 use crate::connect::knows;
 use crate::jobs::Msg;
 use crate::views::topic;
-use smooth_core::limits::{read, Answer, Asking, Row, Who, GIVE_UP};
+use smooth_core::limits::{read, recent, shared, told, Account, Answer, Asking, Row, Who, GIVE_UP, SHARED};
 use smooth_platform::util;
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -32,6 +32,8 @@ pub enum Stage {
 pub struct Known {
     asking: Asking,
     pub of: [Seen; 3],
+    /// What Hermes Agent knows of its accounts, and when it was written down. `None`: nobody there tells.
+    hermes: Option<(i64, Vec<Account>)>,
 }
 pub enum News {
     /// It is on this computer, and has been asked.
@@ -41,6 +43,19 @@ pub enum News {
     Told(Answer),
 }
 impl Known {
+    /// The accounts in Hermes Agent that no program here has told of itself.
+    pub fn in_hermes(&self, now: i64) -> impl Iterator<Item = &Account> {
+        let all = self.hermes.as_ref().filter(|(at, _)| recent(*at, now)).map_or(&[][..], |(_, all)| all);
+        let there: Vec<_> = Who::ALL.iter().zip(&self.of).filter_map(|(who, s)| told(all, *who, &s.rows)).collect();
+        all.iter().enumerate().filter(move |(i, _)| !there.contains(i)).map(|(_, a)| a)
+    }
+    /// For pictures.
+    pub fn hermes_wrote(&mut self, text: &str) {
+        self.hermes = shared(text);
+    }
+    pub fn hermes_tells(&self) -> bool {
+        self.hermes.is_some()
+    }
     fn begin(&mut self, now: i64) -> bool {
         let wanted = self.asking.wanted(now);
         if wanted {
@@ -62,6 +77,18 @@ impl Known {
             self.asking.done(now, self.of.iter().all(|s| s.stage == Stage::Idle));
         }
     }
+}
+
+/// The newest of the files that plugins in the app of Hermes Agent keep for others, each in a folder of its own.
+fn from_hermes(data: &Path) -> Option<(i64, Vec<Account>)> {
+    let small = |p: &Path| p.metadata().is_ok_and(|m| m.len() < 64 * 1024);
+    let files = std::fs::read_dir(data).ok()?.flatten().map(|e| e.path().join(SHARED)).filter(|p| small(p));
+    files.filter_map(|p| shared(&std::fs::read_to_string(p).ok()?)).max_by_key(|f| f.0)
+}
+/// Where that app keeps them.
+fn hermes_data() -> PathBuf {
+    let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    var("HERMES_DESKTOP_USER_DATA_DIR").unwrap_or_else(|| var("APPDATA").unwrap_or_default().join("Hermes")).join(r"plugin-files\data")
 }
 
 /// What it answers to this. It is ended if it has not done so in time, with all it has started.
@@ -107,9 +134,8 @@ fn family(pid: u32, all: &[(u32, u32, String)]) -> Vec<u32> {
 impl App {
     /// Somebody is going to look at them.
     pub(crate) fn ask_limits(&mut self) {
-        // A test asks nobody, unless that is what it is about.
-        let may = !self.run.hands_off || std::env::var_os("SMOOTH_LIMITS").is_some();
-        if !may || !self.st.cfg.alerts.limits || !self.st.limits.begin(util::now()) {
+        self.look_in_hermes();
+        if !self.may_ask() || !self.st.cfg.alerts.limits || !self.st.limits.begin(util::now()) {
             return;
         }
         for who in Who::ALL {
@@ -122,6 +148,23 @@ impl App {
             });
         }
         self.dirty |= topic::AGENTS;
+    }
+    /// A test asks nobody, unless that is what it is about.
+    fn may_ask(&self) -> bool {
+        !self.run.hands_off || std::env::var_os("SMOOTH_LIMITS").is_some()
+    }
+    /// A small file, so it is read each time somebody is going to look.
+    pub(crate) fn look_in_hermes(&self) {
+        if self.may_ask() {
+            let link = self.link.clone();
+            util::thread("limits", move || link.send(Msg::HermesLimits(from_hermes(&hermes_data()))));
+        }
+    }
+    pub(crate) fn hermes_limits(&mut self, now: Option<(i64, Vec<Account>)>) {
+        if self.st.limits.hermes != now {
+            self.st.limits.hermes = now;
+            self.dirty |= topic::AGENTS | topic::VIEW;
+        }
     }
     pub(crate) fn limits_news(&mut self, who: Who, news: News) {
         self.st.limits.hear(who, news, util::now());
@@ -153,6 +196,28 @@ mod tests {
         k.hear(Who::Codex, News::Away, 1012);
         k.hear(Who::Antigravity, News::Told(Some(vec![])), 1012);
         assert!(!k.begin(1013), "all is well");
+    }
+    #[test]
+    fn what_hermes_keeps_for_others() {
+        let dir = std::env::temp_dir().join(format!("smooth-shared-{}", std::process::id()));
+        assert_eq!(from_hermes(&dir), None);
+        let put = |plugin: &str, text: String| {
+            std::fs::create_dir_all(dir.join(plugin)).unwrap();
+            std::fs::write(dir.join(plugin).join(SHARED), text).unwrap();
+        };
+        let file = |at: i64, name: &str, resets: i64| format!(r#"{{"format":"usage-limits","version":1,"at":{at},"accounts":[{{"provider":"openai-codex","name":"{name}","windows":[{{"minutes":10080,"used":5,"resets":{resets}}}]}}]}}"#);
+        put("a", file(100, "Old", 9000));
+        put("b", file(200, "New", 9000));
+        put("c", "not for us".into());
+        put("d", " ".repeat(70_000) + &file(300, "Huge", 9000));
+        std::fs::create_dir_all(dir.join("e")).unwrap();
+        let mut k = Known { hermes: from_hermes(&dir), ..Default::default() };
+        let names = |k: &Known, now| k.in_hermes(now).map(|a| a.name.clone()).collect::<Vec<_>>();
+        assert!(k.hermes_tells() && names(&k, 250) == ["New"] && names(&k, 50_000).is_empty());
+        // The one that is signed in at Codex is there already.
+        k.of[1].rows = from_hermes(&dir).unwrap().1.into_iter().map(|a| a.row).collect();
+        assert!(names(&k, 250).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn whom_it_has_started() {

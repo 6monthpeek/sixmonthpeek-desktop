@@ -37,6 +37,8 @@
 - The panel of the agents shows how much of your plans is used in Claude Code, Codex and Antigravity: of the hours and of the week, and when each starts over. The programs are asked themselves when you open the panel, at most every five minutes, which uses nothing of the plans. No key and no session is read and nothing is written down. Settings, Notifications, *Usage limits* switches it off. After Hull, #66.
 - Quick search can look in Qwant, too. After Hull, #78.
 - Choices in the settings are no longer cut where there is room beside them.
+- The limits of all accounts in Hermes Agent are in the panel of the agents, too, when the plugin [Quota Board](https://github.com/6monthpeek/hermes-quota-board) is there. It keeps percentages and times in a small file, which is read when you open the panel: no addresses and no keys. An account that Claude Code or Codex has told of itself is there once. Settings, Notifications, Agents offers the plugin, and Hermes asks before it installs it.
+- On a small screen the panel of the agents shows as many of the limits as fit. It used to leave out all of them.
 - A button for every window, if you like (Settings, Bar, Apps): named after the window, in the order in which they were opened, and closing one closes only that. An app with a single window looks as before. After Hull, #47.
 
 What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.

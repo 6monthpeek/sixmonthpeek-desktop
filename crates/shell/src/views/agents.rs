@@ -101,9 +101,9 @@ pub fn draw(ui: &mut Ui) {
         ui.button(r.center(r.w, 28.0), None, tr("Clear finished"), Kind::Quiet, Act::AgentsClear);
     }
     ui.text(tr("Agents"), head, 15.0, 600, c.text);
-    let limits = super::limits::height(st);
     // On a small screen the agents go first.
-    if limits > 0.0 && a.h >= limits + ROW {
+    let limits = super::limits::fit(st, a.h - ROW);
+    if limits > 0.0 {
         super::limits::draw(ui, a.cut_bottom(limits));
     }
     if !all.is_empty() {
