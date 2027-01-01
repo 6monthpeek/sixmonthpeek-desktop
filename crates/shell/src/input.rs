@@ -16,6 +16,7 @@ use smooth_core::i18n::tr;
 use smooth_core::config::move_key;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::start::{Drag, Target, Tile};
+use smooth_core::tasks::{app_of, places};
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -414,7 +415,7 @@ impl App {
         let calling = self.revealed.is_some() && self.screens.iter().any(|s| self.at_edge(s));
         let rest = if calling { 1000 } else { 450 };
         let windows = match &spot {
-            Some((Act::App(id), _)) if self.st.cfg.bar.previews && matches!(hit, Some((_, Slot::Bar(_), _))) => self.st.tasks.iter().find(|t| t.id == *id).filter(|t| !t.windows.is_empty()).map(|t| t.id.clone()),
+            Some((Act::App(id), _)) if self.st.cfg.bar.previews && matches!(hit, Some((_, Slot::Bar(_), _))) => self.has_window(id).then(|| id.clone()),
             _ => None,
         };
         if self.soft {
@@ -445,6 +446,10 @@ impl App {
             self.dirty |= topic::VIEW;
         }
     }
+    /// Has this app on the bar a window?
+    fn has_window(&self, id: &str) -> bool {
+        self.st.tasks.iter().any(|t| t.id == app_of(id) && !t.windows.is_empty())
+    }
     /// The pointer has rested on something long enough.
     pub fn show_tip(&mut self) {
         let Some((win, slot, Some(place))) = self.hover else { return };
@@ -455,7 +460,7 @@ impl App {
         let Some((s, r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
         let mon = self.screens[n].m.id;
         if let (Act::App(id), Slot::Bar(_)) = (&s.act, slot) {
-            if self.st.cfg.bar.previews && self.st.tasks.iter().any(|t| t.id == *id && !t.windows.is_empty()) {
+            if self.st.cfg.bar.previews && self.has_window(id) {
                 if self.soft || self.shown.panel.is_none() {
                     self.open_soft(What::Windows(id.clone()), mon, r);
                 }
@@ -903,17 +908,20 @@ impl App {
         let id = id.clone();
         let (scale, edge) = (self.screens[n].scale, self.screens[n].edge);
         let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| {
-            s.page.held = Some(id.clone());
-            s.page.carry(edge, &id, x - edge.turn((s.rect.x, s.rect.y)).0, scale)
+            let Some(key) = s.page.button(&id).and_then(|b| b.pic.clone()) else { return Ok(()) };
+            s.page.held = Some(key.clone());
+            s.page.carry(edge, &key, x - edge.turn((s.rect.x, s.rect.y)).0, scale)
         });
         // The others make room.
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
         let centres: Vec<(String, f32)> = s.page.out.spots.iter().filter_map(|p| Some((p.drag.clone()?, edge.turn(p.r.offset(s.rect.x, s.rect.y).center_point()).0))).collect();
+        // All the windows of an app go with it.
+        let (centres, id) = (places(&centres), app_of(&id));
         let Some(from) = centres.iter().position(|c| c.0 == id) else { return };
         let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, x);
         if to != from {
             let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
-            if let (Some(a), Some(b)) = (place(&self.st, &id), place(&self.st, &centres[to].0)) {
+            if let (Some(a), Some(b)) = (place(&self.st, id), place(&self.st, centres[to].0)) {
                 move_item(&mut self.st.order, a, b);
                 self.windows();
             }
@@ -2046,7 +2054,7 @@ impl App {
                     Act::App(id) => Some((edge.turn(p.r.offset(on.rect.x, on.rect.y).center_point()).0, id)),
                     _ => None,
                 });
-                Some(PinTo::Bar(next.filter(|n| n.0 > along).min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| n.1.clone())))
+                Some(PinTo::Bar(next.filter(|n| n.0 > along).min_by(|a, b| a.0.total_cmp(&b.0)).map(|n| app_of(n.1).to_string())))
             }
             _ => None,
         }

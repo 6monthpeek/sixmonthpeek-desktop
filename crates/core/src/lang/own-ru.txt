@@ -67,3 +67,5 @@ Asking… = Запрос…
 Did not answer = Нет ответа
 starts over {} = обновится: {}
 Asked when the panel of the agents opens: {} = Запрос при открытии панели агентов: {}
+A button for every window = Отдельная кнопка для каждого окна
+Otherwise the windows of an app share one = Иначе у окон одного приложения одна общая

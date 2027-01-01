@@ -67,3 +67,5 @@ Asking… = Richiesta in corso…
 Did not answer = Nessuna risposta
 starts over {} = si azzera: {}
 Asked when the panel of the agents opens: {} = Chiesti all’apertura degli agenti: {}
+A button for every window = Un pulsante per ogni finestra
+Otherwise the windows of an app share one = Altrimenti le finestre di un’app ne condividono uno

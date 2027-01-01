@@ -67,3 +67,5 @@ Asking… = Consultando…
 Did not answer = Sin respuesta
 starts over {} = se reinicia: {}
 Asked when the panel of the agents opens: {} = Se consulta al abrir el panel de agentes: {}
+A button for every window = Un botón para cada ventana
+Otherwise the windows of an app share one = Si no, las ventanas de una aplicación comparten uno

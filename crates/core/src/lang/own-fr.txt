@@ -67,3 +67,5 @@ Asking… = Interrogation…
 Did not answer = Pas de réponse
 starts over {} = réinitialisation : {}
 Asked when the panel of the agents opens: {} = Interrogés à l’ouverture des agents : {}
+A button for every window = Un bouton pour chaque fenêtre
+Otherwise the windows of an app share one = Sinon, les fenêtres d’une application en partagent un

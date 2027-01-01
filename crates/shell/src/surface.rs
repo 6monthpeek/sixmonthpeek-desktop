@@ -713,6 +713,12 @@ impl Page {
         Ok(())
     }
 
+    /// The button of an app. With several of them that of the window `id` names, or else the first.
+    pub fn button(&self, id: &str) -> Option<&Spot> {
+        use smooth_core::tasks::app_of;
+        let find = |fits: &dyn Fn(&str) -> bool| self.out.spots.iter().find(|s| matches!(&s.act, Act::App(a) if fits(a)));
+        find(&|a| a == id).or_else(|| find(&|a| app_of(a) == app_of(id)))
+    }
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
         let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };

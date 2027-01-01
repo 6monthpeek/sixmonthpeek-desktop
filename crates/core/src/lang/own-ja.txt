@@ -67,3 +67,5 @@ Asking… = 確認中…
 Did not answer = 応答なし
 starts over {} = {} にリセット
 Asked when the panel of the agents opens: {} = エージェントのパネルを開くと確認: {}
+A button for every window = ウィンドウごとにボタンを表示
+Otherwise the windows of an app share one = オフの場合、同じアプリのウィンドウは 1 つにまとめます

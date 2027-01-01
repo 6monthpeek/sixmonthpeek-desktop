@@ -49,6 +49,55 @@ pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Tas
     own.filter(|t| !t.windows.is_empty() || pins && t.pinned).collect()
 }
 
+/// Between the id of an app and the window a button of its own stands for. No id has it.
+const OF: char = '\u{1f}';
+
+/// The app of a button, which may stand for one of its windows only.
+pub fn app_of(id: &str) -> &str {
+    id.split(OF).next().unwrap_or(id)
+}
+/// The window a button stands for, if that is not all there are of the app.
+pub fn window_of(id: &str) -> Option<isize> {
+    id.split_once(OF)?.1.parse().ok()
+}
+/// The button of a window, where each has its own.
+pub fn button(app: &str, window: isize) -> String {
+    format!("{app}{OF}{window}")
+}
+/// Keeps the windows in the order in which they came. `windows` are front to back.
+pub fn came(order: &mut Vec<isize>, windows: &[isize]) {
+    order.retain(|w| windows.contains(w));
+    // Older windows are at the back.
+    for w in windows.iter().rev() {
+        if !order.contains(w) {
+            order.push(*w);
+        }
+    }
+}
+/// A button for every window, in the order in which they came. An app with one window, or none, stays as it is.
+pub fn apart(tasks: Vec<Task>, came: &[isize]) -> Vec<Task> {
+    let one = |t: &Task, w: isize| Task { id: button(&t.id, w), windows: vec![w], pinned: t.pinned };
+    let each = |mut t: Task| {
+        if t.windows.len() < 2 {
+            return vec![t];
+        }
+        t.windows.sort_by_key(|w| came.iter().position(|c| c == w));
+        t.windows.iter().map(|w| one(&t, *w)).collect()
+    };
+    tasks.into_iter().flat_map(each).collect()
+}
+/// What the picture of the button at `i` goes by. The first of an app keeps the picture of the app, so that nothing moves
+/// when a second window opens.
+pub fn picture(tasks: &[Task], i: usize) -> &str {
+    let (id, before) = (tasks[i].id.as_str(), i.checked_sub(1).map(|b| app_of(&tasks[b].id)));
+    if before == Some(app_of(id)) { id } else { app_of(id) }
+}
+/// Where the apps stand whose buttons stand there, each once. Those of one app are beside each other.
+pub fn places(buttons: &[(String, f32)]) -> Vec<(&str, f32)> {
+    let groups = buttons.chunk_by(|a, b| app_of(&a.0) == app_of(&b.0));
+    groups.map(|g| (app_of(&g[0].0), g.iter().map(|b| b.1).sum::<f32>() / g.len() as f32)).collect()
+}
+
 /// Pins first and in their order, then the rest as it was. For when the pins become known after the open windows.
 pub fn pins_first(order: &mut [String], pins: &[String]) {
     order.sort_by_key(|id| pins.iter().position(|p| p == id).unwrap_or(pins.len()));
@@ -268,6 +317,36 @@ mod tests {
         assert_eq!(there[0].windows, [4], "not the one on the other screen");
         let main = only(&all, true, |h| h == 1);
         assert_eq!((ids(&main).as_str(), main[1].windows.len()), ("abx", 0), "pins stay, without a mark");
+    }
+    #[test]
+    fn a_button_for_every_window() {
+        let w = [(7, "x".to_string()), (2, "b".into()), (3, "x".into()), (5, "x".into())];
+        let all = arrange(&mut vec![], &s(&["a", "b"]), &w, &[]);
+        let mut order = vec![];
+        came(&mut order, &[7, 2, 3, 5]);
+        assert_eq!(order, [5, 3, 2, 7], "who is at the back was there first");
+        let t = apart(all.clone(), &order);
+        let of = |t: &[Task]| t.iter().map(|t| format!("{}{:?}{:?}", app_of(&t.id), window_of(&t.id), t.windows)).collect::<Vec<_>>().join(" ");
+        assert_eq!(of(&t), "aNone[] bNone[2] xSome(5)[5] xSome(3)[3] xSome(7)[7]");
+        assert_eq!(t[2].id, button("x", 5));
+        assert!(t[0].pinned && t[1].pinned && !t[3].pinned);
+        // Another one comes to the front, one closes and a new one opens: nobody changes places.
+        came(&mut order, &[3, 9, 7, 2]);
+        assert_eq!(order, [3, 2, 7, 9]);
+        let now = arrange(&mut vec![], &s(&["a", "b"]), &[(3, "x".into()), (9, "x".into()), (7, "x".into()), (2, "b".into())], &[]);
+        assert_eq!(of(&apart(now, &order)), "aNone[] bNone[2] xSome(3)[3] xSome(7)[7] xSome(9)[9]");
+        // The first has the picture of the app, also once it is another one.
+        assert_eq!((picture(&t, 0), picture(&t, 2)), ("a", "x"));
+        assert!(picture(&t, 3) == t[3].id && picture(&t, 4) == t[4].id && t[3].id != t[4].id);
+        assert_eq!(picture(&all, 2), "x");
+        assert_eq!((app_of(r"C:\a b.exe"), window_of(r"C:\a b.exe")), (r"C:\a b.exe", None));
+    }
+    #[test]
+    fn buttons_of_one_app_are_dragged_together() {
+        let b = |id: &str, n: isize, x: f32| (format!("{id}{OF}{n}"), x);
+        let all = [("a".to_string(), 10.0), b("x", 1, 20.0), b("x", 2, 30.0), b("x", 3, 40.0), ("b".into(), 50.0)];
+        assert_eq!(places(&all), [("a", 10.0), ("x", 30.0), ("b", 50.0)]);
+        assert_eq!(places(&[]), []);
     }
     #[test]
     fn a_helper_belongs_to_its_app() {

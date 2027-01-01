@@ -67,3 +67,5 @@ Asking… = Wird abgefragt…
 Did not answer = Keine Antwort
 starts over {} = beginnt neu: {}
 Asked when the panel of the agents opens: {} = Gefragt beim Öffnen der Agenten: {}
+A button for every window = Eine Schaltfläche für jedes Fenster
+Otherwise the windows of an app share one = Sonst teilen sich die Fenster einer App eine

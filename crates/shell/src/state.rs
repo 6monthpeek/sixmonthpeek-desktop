@@ -11,7 +11,7 @@ use smooth_core::ics::Event;
 use smooth_core::listing::Entry;
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
-use smooth_core::tasks::Task;
+use smooth_core::tasks::{app_of, window_of, Task};
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::RefCell;
@@ -405,6 +405,8 @@ pub struct State {
     pub badges: HashMap<isize, Rc<Bitmap>>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
+    /// The windows, in the order in which they came.
+    pub came: Vec<isize>,
     /// While an icon of the tray is dragged: how they stand at the moment. See `Bar::tray_order`.
     pub tray_drag: Option<Vec<String>>,
     pub taskbar_pins: Vec<String>,
@@ -576,6 +578,7 @@ impl State {
             limits: Default::default(),
             tasks: vec![],
             order: vec![],
+            came: vec![],
             tray_drag: None,
             taskbar_pins: vec![],
             shortcuts: vec![],
@@ -715,10 +718,16 @@ impl State {
         self.apps = order.into_iter().filter_map(|i| apps[i].take()).collect();
     }
     pub fn app_name(&self, id: &str) -> String {
+        let id = app_of(id);
         if let Some(a) = self.app(id) {
             return a.name.clone();
         }
         self.names.get(id).cloned().unwrap_or_else(|| os::util::file_stem(id))
+    }
+    /// What the button of an app is called: with one for every window the title of that.
+    pub fn button_name(&self, id: &str) -> String {
+        let title = window_of(id).and_then(|one| self.wins.iter().find(|w| w.hwnd == one)).map(|w| &w.title);
+        title.filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| self.app_name(id))
     }
     /// The app that starts this file, given only by its name.
     pub fn program(&self, name: &str) -> Option<String> {
@@ -749,10 +758,12 @@ impl State {
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {
-        if !self.own_only(monitor) {
-            return self.tasks.clone();
-        }
-        smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+        let all = if self.own_only(monitor) {
+            smooth_core::tasks::only(&self.tasks, monitor == self.main, |h| self.wins.iter().any(|w| w.hwnd == h && w.monitor == monitor))
+        } else {
+            self.tasks.clone()
+        };
+        if self.cfg.bar.apart { smooth_core::tasks::apart(all, &self.came) } else { all }
     }
     /// Whether an island is shown on a screen, where each has its own.
     pub fn shows_on(&self, monitor: isize, i: smooth_core::config::Island) -> bool {
@@ -821,6 +832,9 @@ impl State {
     }
     /// The windows an app button of that screen stands for, front to back. If they are all elsewhere, those.
     pub fn windows_on(&self, id: &str, monitor: isize) -> Vec<&os::wins::Win> {
+        if let Some(one) = window_of(id) {
+            return self.wins.iter().filter(|w| w.hwnd == one).collect();
+        }
         let all: Vec<_> = self.wins.iter().filter(|w| self.owner.get(&w.hwnd).is_some_and(|o| o == id)).collect();
         let own: Vec<_> = all.iter().copied().filter(|w| w.monitor == monitor).collect();
         if own.is_empty() || !self.own_only(monitor) {
@@ -906,7 +920,7 @@ impl State {
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.agents.iter().flatten().filter(|a| a.phase.waits()).any(|a| self.known.window(&a.id).is_some_and(|w| t.windows.contains(&w)) || crate::told::home(&a.id, &self.apps).1.is_some_and(|app| app.id == t.id))
+        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.agents.iter().flatten().filter(|a| a.phase.waits()).any(|a| self.known.window(&a.id).is_some_and(|w| t.windows.contains(&w)) || crate::told::home(&a.id, &self.apps).1.is_some_and(|app| app.id == app_of(&t.id)))
     }
     /// The badge of the first of its windows that has one.
     pub fn badge(&self, t: &Task) -> Option<Rc<Bitmap>> {
@@ -1054,6 +1068,16 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+        // A button for every window: it is about that one alone, and about its app where the app is meant.
+        (st.cfg.bar.apart, st.came) = (true, vec![11, 12, 10]);
+        let t = st.tasks_on(1);
+        assert_eq!(t.iter().map(|t| t.windows.clone()).collect::<Vec<_>>(), [vec![], vec![11], vec![10], vec![12]]);
+        assert_eq!((windows(&st, &t[2].id, 1), windows(&st, "a", 1)), (vec![10], vec![10, 11]));
+        assert_eq!(st.app_name(&t[2].id), st.app_name("a"));
+        st.attention.insert(10);
+        assert_eq!(t.iter().map(|t| st.alert(t)).collect::<Vec<_>>(), [false, false, true, false]);
+        st.cfg.bar.all_screens = true;
+        assert_eq!(st.tasks_on(2).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["a"], "the only one there");
     }
     #[test]
     fn a_holiday_lasts_all_day() {

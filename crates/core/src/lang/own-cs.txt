@@ -67,3 +67,5 @@ Asking… = Zjišťuji…
 Did not answer = Neodpovídá
 starts over {} = obnoví se {}
 Asked when the panel of the agents opens: {} = Zjistí se při otevření panelu agentů: {}
+A button for every window = Tlačítko pro každé okno
+Otherwise the windows of an app share one = Jinak mají okna jedné aplikace společné

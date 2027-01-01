@@ -310,6 +310,8 @@ pub struct Bar {
     pub wheel_reversed: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
+    /// Every window has a button of its own.
+    pub apart: bool,
     /// Open panels beside the bar without moving its islands. See `floats`.
     pub floating_panels: bool,
     /// The islands stay where they are: the pill does not move, and one that grows moves only those outside of it.
@@ -608,6 +610,7 @@ impl Default for Bar {
             app_volume: true,
             wheel_reversed: false,
             apps_on: AppsOn::Everywhere,
+            apart: false,
             floating_panels: false,
             same_height: false,
             extra_height: 0,

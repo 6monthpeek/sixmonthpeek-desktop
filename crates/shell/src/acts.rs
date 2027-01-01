@@ -13,6 +13,7 @@ use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
+use smooth_core::tasks::{app_of, button, window_of};
 use smooth_core::toast::Click;
 use smooth_core::{quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, keys, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
@@ -101,7 +102,7 @@ impl App {
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
             Act::Launch(id) => self.launch(id, false),
             Act::Admin(id) => self.launch(id, true),
-            Act::NewWindow(id) => self.launch(id, false),
+            Act::NewWindow(id) => self.launch(app_of(&id).to_string(), false),
             Act::Pin(id) => {
                 let mut v = self.st.pins().to_vec();
                 if !v.contains(&id) {
@@ -167,7 +168,8 @@ impl App {
                 }
             }
             Act::EndTask(id) => {
-                let mut pids: Vec<u32> = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd) == Some(&id)).map(|w| w.pid).collect();
+                let its = |h: isize| window_of(&id).map_or_else(|| self.st.owner.get(&h) == Some(&id), |one| one == h);
+                let mut pids: Vec<u32> = self.st.wins.iter().filter(|w| its(w.hwnd)).map(|w| w.pid).collect();
                 pids.sort_unstable();
                 pids.dedup();
                 let failed = pids.into_iter().filter(|p| !wins::end_task(*p)).count();
@@ -630,7 +632,7 @@ impl App {
             return;
         }
         let Some(s) = self.row(self.st.monitor, rows::carrier(&self.st, self.st.monitor)).or(self.screens.first()) else { return };
-        let Some(r) = s.buttons().into_iter().find(|b| b.0 == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill)) else { return };
+        let Some(r) = s.buttons().into_iter().rfind(|b| app_of(&b.0) == id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill)) else { return };
         let at = |v: f32| (v * s.scale).round() as i32;
         let place = RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) };
         self.opening_out = Some(crate::goals::Start { place: (place, s.show), until: Instant::now() + Duration::from_secs(12) });
@@ -656,7 +658,8 @@ impl App {
         let windows = self.st.wins.iter().filter_map(|w| {
             let (s, buttons) = places.iter().find(|p| p.0.m.id == w.monitor).or(places.first())?;
             let id = self.st.owner.get(&w.hwnd)?;
-            let r = buttons.iter().find(|b| b.0 == *id).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill))?;
+            let own = button(id, w.hwnd);
+            let r = buttons.iter().find(|b| b.0 == own).or_else(|| buttons.iter().find(|b| app_of(&b.0) == id)).map(|b| b.1).or_else(|| s.island(Island::Apps)).or_else(|| s.island(Island::Pill))?;
             let at = |v: f32| (v * s.scale).round() as i32;
             Some((w.hwnd, (RECT { left: s.m.x + at(r.x), top: s.m.y + at(r.y), right: s.m.x + at(r.right()), bottom: s.m.y + at(r.bottom()) }, s.show)))
         });
@@ -729,7 +732,7 @@ impl App {
             return self.launch(id.to_string(), false);
         };
         self.close(false);
-        self.poke(id, Poke::Hop(STEP));
+        self.poke(&button(id, w), Poke::Hop(STEP));
         wins::activate(w);
     }
     /// Bring forward the window that the music or film comes from.

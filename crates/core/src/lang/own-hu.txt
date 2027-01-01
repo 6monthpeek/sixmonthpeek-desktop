@@ -67,3 +67,5 @@ Asking… = Lekérdezés…
 Did not answer = Nem válaszolt
 starts over {} = újraindul: {}
 Asked when the panel of the agents opens: {} = Az ügynökök megnyitásakor kérdezi: {}
+A button for every window = Külön gomb minden ablaknak
+Otherwise the windows of an app share one = Különben egy alkalmazás ablakai osztoznak egyen

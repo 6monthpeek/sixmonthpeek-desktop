@@ -67,3 +67,5 @@ Asking… = 正在查詢…
 Did not answer = 沒有回應
 starts over {} = {} 重設
 Asked when the panel of the agents opens: {} = 開啟代理面板時查詢：{}
+A button for every window = 每個視窗各有一個按鈕
+Otherwise the windows of an app share one = 否則同一應用程式的視窗共用一個按鈕

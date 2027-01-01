@@ -1203,7 +1203,10 @@ impl App {
     /// Let the icon of an app feel something, wherever it can be seen.
     pub fn poke(&mut self, id: &str, p: Poke) {
         for s in self.screens.iter_mut().filter(|s| s.side == Side::Here) {
-            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
+            let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| {
+                let Some(key) = s.page.button(id).and_then(|b| b.pic.clone()) else { return Ok(()) };
+                s.page.poke(cx, &key, p)
+            });
         }
     }
     /// The icon hops until the app has a new window, or it takes too long.
@@ -2005,6 +2008,7 @@ impl App {
             self.pins_were.clone_from(&pins);
         }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
+        smooth_core::tasks::came(&mut st.came, &pairs.iter().map(|p| p.0).collect::<Vec<_>>());
         for id in owner.values() {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
                 st.names.insert(id.clone(), util::file_stem(id));
@@ -2029,7 +2033,8 @@ impl App {
         self.tune();
         self.activated();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
-        if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
+        let gone = |id: &str| smooth_core::tasks::window_of(id).map_or_else(|| !self.st.owner.values().any(|o| o == id), |w| !self.st.owner.contains_key(&w));
+        if matches!(self.panel(), Some(What::Windows(id)) if gone(id)) {
             self.close(!self.soft);
         }
         if let Some(p) = &self.passing {

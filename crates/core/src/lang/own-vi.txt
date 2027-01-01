@@ -67,3 +67,5 @@ Asking… = Đang hỏi…
 Did not answer = Không trả lời
 starts over {} = đặt lại lúc {}
 Asked when the panel of the agents opens: {} = Hỏi khi mở bảng tác nhân: {}
+A button for every window = Mỗi cửa sổ một nút
+Otherwise the windows of an app share one = Nếu không, các cửa sổ của một ứng dụng dùng chung một nút

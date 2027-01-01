@@ -94,3 +94,5 @@ Asking… = Soruluyor…
 Did not answer = Yanıt vermedi
 starts over {} = yenilenme {}
 Asked when the panel of the agents opens: {} = Ajan paneli açılınca sorulur: {}
+A button for every window = Her pencereye ayrı simge
+Otherwise the windows of an app share one = Kapalıyken bir uygulamanın pencereleri tek simgede durur

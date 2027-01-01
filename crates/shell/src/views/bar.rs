@@ -10,6 +10,7 @@ use smooth_core::config::{BatteryLook, DiskShows, Edge, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
+use smooth_core::tasks::{app_of, picture};
 use smooth_core::{rect, Rect};
 
 pub const H: f32 = 40.0;
@@ -779,23 +780,29 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if show_start && st.cfg.start_first() { start(f); }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
-    for t in &tasks[..n] {
+    for (i, t) in tasks[..n].iter().enumerate() {
         f.add(SLOT, |ui, r| {
-            let name = st.app_name(&t.id);
+            let (name, called, app, pic) = (st.app_name(&t.id), st.button_name(&t.id), app_of(&t.id), picture(&tasks, i));
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
-            let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
+            let open = if t.windows.is_empty() {
+                String::new()
+            } else if called != name {
+                // One of its windows, by its title.
+                format!(", {called}")
+            } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows"))
+            };
             let s = ui.spot(cell(r, edge, 38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.glow = s.glow.filter(|_| st.cfg.bar.app_glow);
-            s.tip = Some(name.clone());
+            s.tip = Some(called);
             s.drag = Some(t.id.clone());
-            s.pic = s.drag.clone();
+            s.pic = Some(pic.into());
             // A little away from the mark below it. On an upright bar it stands in line with all the others, unless it is
             // so large that it would lie on the mark.
             let (dx, dy) = if edge.upright() { edge.inward((7.0 - (low(st) - icon) / 2.0).max(0.0)) } else { (0.0, -1.0) };
             let icon = rect(r.cx() - icon / 2.0 + dx, r.cy() - icon / 2.0 + dy, icon, icon);
-            let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
+            let key = st.cfg.bar.icons.get(app).map_or(app, String::as_str);
             let draw = match ui.st.icon(key) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
@@ -804,7 +811,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(badge) => Drawn::Badged(Box::new(draw), badge),
                 None => draw,
             };
-            ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
+            ui.out.sprites.push(Sprite { key: pic.into(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
                     16.0
@@ -820,7 +827,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: mark(r, edge, w), draw: Drawn::Dot(col), magnify: false });
+                ui.out.sprites.push(Sprite { key: format!("dot:{pic}"), r: mark(r, edge, w), draw: Drawn::Dot(col), magnify: false });
             }
         });
     }

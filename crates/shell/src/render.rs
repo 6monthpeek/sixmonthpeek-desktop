@@ -359,6 +359,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 });
                 What::Widget(Island::Agents)
             }
+            // The bar with a button for every window.
+            Some(("bar", "apart")) => {
+                st.cfg.bar.apart = true;
+                st.came = st.wins.iter().map(|w| w.hwnd).collect();
+                return Some(vec![]);
+            }
             Some(("limits", how)) => {
                 st.links[0].on = true;
                 st.agents = Some(agents(2));
