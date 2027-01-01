@@ -1142,6 +1142,15 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const COMMAND: u32 = 12;
+        if code == COMMAND {
+            // Where Explorer is the shell it does this, and hears of it as well (Smooth #89).
+            let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
+            if let Some(c) = media::key(h, playing).filter(|_| self.st.permanent.active) {
+                let _ = self.to.media.send(c);
+            }
+            return;
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
