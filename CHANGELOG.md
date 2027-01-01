@@ -4,6 +4,7 @@
 
 - Keys of your own for the home panel, the one that opens from the pill (Settings, Shortcuts, Smooth #102). There are none until you choose some. The same keys close it.
 - The home panel opens with the list you chose last, be it what you copied, your to-dos or the notifications, and still does after a restart. Win+N and a file dragged to the pill show another one only for that time.
+- The signs beside the clock for a microphone and a camera in use can be switched off, each on its own (Settings, Bar, Smooth #98). Both are on at first.
 
 ## 0.2.2
 

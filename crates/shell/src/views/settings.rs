@@ -560,6 +560,8 @@ fn rows(l: &mut List, p: Page) {
                 l.section(tr("Islands"));
             }
             l.toggle(tr("Keyboard layout"), tr("Beside the clock. A click switches to the next one"), cfg.bar.layout, |c| c.bar.layout ^= true);
+            l.toggle(tr("Microphone in use"), tr("A sign beside the clock while a program uses it"), cfg.bar.mic_sign, |c| c.bar.mic_sign ^= true);
+            l.toggle(tr("Camera in use"), tr("A sign beside the clock while a program uses it"), cfg.bar.camera_sign, |c| c.bar.camera_sign ^= true);
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
             l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));

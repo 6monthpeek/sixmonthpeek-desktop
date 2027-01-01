@@ -79,3 +79,6 @@ Like all panels = Jako všechny panely
 What is left = Co zbývá
 The Windows key alone opens Start there, too. = Samotná klávesa Windows otevře Start i tam.
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Animace jsou ve Windows vypnuté, proto se ikony pod ukazatelem rozsvítí a nezvětší.
+Microphone in use = Mikrofon se používá
+Camera in use = Kamera se používá
+A sign beside the clock while a program uses it = Značka vedle hodin, když je používá nějaký program

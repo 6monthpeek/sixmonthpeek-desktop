@@ -79,3 +79,6 @@ Like all panels = Như mọi bảng
 What is left = Lượng còn lại
 The Windows key alone opens Start there, too. = Riêng phím Windows vẫn mở Start ở đó.
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Hiệu ứng hoạt ảnh đang tắt trong Windows nên biểu tượng sẽ sáng lên dưới con trỏ thay vì phóng to.
+Microphone in use = Micrô đang được dùng
+Camera in use = Camera đang được dùng
+A sign beside the clock while a program uses it = Dấu hiệu bên cạnh đồng hồ khi có chương trình đang dùng

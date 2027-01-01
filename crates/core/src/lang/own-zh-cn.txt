@@ -79,3 +79,6 @@ Like all panels = 与所有面板相同
 What is left = 剩余用量
 The Windows key alone opens Start there, too. = 此时单按 Windows 键仍可打开“开始”。
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Windows 已关闭动画效果，因此指向图标时会高亮显示，而不会放大。
+Microphone in use = 麦克风使用中
+Camera in use = 摄像头使用中
+A sign beside the clock while a program uses it = 有程序使用时在时钟旁显示标记

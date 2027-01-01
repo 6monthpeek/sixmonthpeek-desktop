@@ -79,3 +79,6 @@ Like all panels = Como todos os painéis
 What is left = O que resta
 The Windows key alone opens Start there, too. = A tecla Windows sozinha abre o Iniciar também aí.
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Os efeitos de animação estão desligados no Windows, por isso os ícones acendem sob o ponteiro em vez de crescer.
+Microphone in use = Microfone em uso
+Camera in use = Câmera em uso
+A sign beside the clock while a program uses it = Um sinal ao lado do relógio enquanto um programa usa

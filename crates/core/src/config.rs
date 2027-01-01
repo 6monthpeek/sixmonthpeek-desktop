@@ -348,6 +348,9 @@ pub struct Bar {
     pub battery: BatteryLook,
     /// The keyboard layout stands beside the clock.
     pub layout: bool,
+    /// A sign beside the clock while a program uses the microphone, and one for the camera.
+    pub mic_sign: bool,
+    pub camera_sign: bool,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -639,6 +642,8 @@ impl Default for Bar {
             labels: true,
             battery: BatteryLook::Classic,
             layout: false,
+            mic_sign: true,
+            camera_sign: true,
             stands: [Status, Agents, ShowDesktop].map(|i| (i, Stand::End)).into(),
             disk: DiskShows::Free,
             pins: None,

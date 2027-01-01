@@ -402,6 +402,11 @@ pub fn battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery) {
     }
 }
 
+/// Whether there is a sign for the microphone and for the camera: a program uses it, and the sign is wanted.
+fn in_use(st: &State) -> (bool, bool) {
+    (st.cfg.bar.mic_sign && !st.in_use.microphone.is_empty(), st.cfg.bar.camera_sign && !st.in_use.camera.is_empty())
+}
+
 /// The pinned icons, and how many of them have room on the bar.
 fn room_for_tray(st: &State, ctx: Ctx) -> (Vec<usize>, usize) {
     let mut pins: Vec<_> = st.pinned_tray().into_iter().map(|p| p.0).collect();
@@ -503,11 +508,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             let now = format!("{}, {}", connections(st).replace(" · ", ", "), percent(st.sound.volume));
             chunk(f, tr("Quick settings"), now, Act::Toggle(What::Quick(Quick::Main)), &mut |f| {
-                if !st.in_use.microphone.is_empty() {
+                let (mic, camera) = in_use(st);
+                if mic {
                     f.icon(g::MIC, 13.0, c.warn);
                     f.gap(7.0);
                 }
-                if !st.in_use.camera.is_empty() {
+                if camera {
                     f.icon(g::CAMERA, 13.0, c.good);
                     f.gap(7.0);
                 }
@@ -1366,6 +1372,21 @@ mod tests {
         // How full it is stands on the bar already.
         st.battery = battery(None);
         assert_eq!(connections(&st), "Home · Speakers");
+    }
+
+    #[test]
+    fn the_signs_for_microphone_and_camera_can_be_left_out() {
+        use super::*;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert_eq!(in_use(&st), (false, false), "nobody uses them");
+        st.in_use.microphone.push("chat.exe".into());
+        st.in_use.camera.push("chat.exe".into());
+        assert_eq!(in_use(&st), (true, true), "they are there until somebody does not want them");
+        st.cfg.bar.mic_sign = false;
+        assert_eq!(in_use(&st), (false, true), "one says nothing about the other");
+        st.cfg.bar.camera_sign = false;
+        assert_eq!(in_use(&st), (false, false));
     }
 
     #[test]

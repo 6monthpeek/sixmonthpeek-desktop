@@ -106,3 +106,6 @@ Like all panels = Bütün paneller gibi
 What is left = Kalan kullanım
 The Windows key alone opens Start there, too. = Tek başına Windows tuşu orada da Başlat'ı açar.
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Windows’ta animasyonlar kapalı olduğu için simgeler üzerine gelince büyümez, aydınlanır.
+Microphone in use = Mikrofon kullanımda
+Camera in use = Kamera kullanımda
+A sign beside the clock while a program uses it = Bir program kullanırken saatin yanında işaret görünür

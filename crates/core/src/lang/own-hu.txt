@@ -79,3 +79,6 @@ Like all panels = Mint minden panel
 What is left = Ennyi maradt
 The Windows key alone opens Start there, too. = A Windows billentyű önmagában ott is megnyitja a Start menüt.
 Animation effects are switched off in Windows, so icons light up under the pointer and do not grow. = Az animációk ki vannak kapcsolva a Windowsban, ezért az ikonok a mutató alatt felfénylenek, és nem nőnek meg.
+Microphone in use = Mikrofon használatban
+Camera in use = Kamera használatban
+A sign beside the clock while a program uses it = Jel az óra mellett, amíg egy program használja

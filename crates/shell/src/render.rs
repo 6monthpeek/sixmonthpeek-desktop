@@ -165,6 +165,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             return Some(vec![]);
         }
+        "bar-in-use" => {
+            (st.in_use.microphone, st.in_use.camera) = (vec!["chat.exe".into()], vec!["chat.exe".into()]);
+            return Some(vec![]);
+        }
         "clock" => {
             st.now += 35;
             What::Island(Island::Status)
