@@ -17,6 +17,19 @@ pub fn dark_title(h: HWND) {
     }
 }
 
+/// The title bar of a small window that asks something, and glass where that was chosen. `fields` are its edit controls.
+pub fn asks(h: HWND, fields: &[HWND]) {
+    dark_title(h);
+    winrust_common::frost::ask(h);
+    if winrust_common::frost::on(h) {
+        for f in fields { winrust_common::frost::sheer(*f, true, 255, Some(pill())); }
+    }
+}
+/// The finished picture of such a window, before it is put on the screen.
+pub(crate) unsafe fn asked(h: HWND, dc: HDC, r: RECT) {
+    if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, r, &[pal().bg], winrust_common::frost::ASKS); }
+}
+
 /// Shows a new window with `show`, but on screen only once it is painted: Windows puts a window up at once, and until its
 /// first WM_PAINT what it had at its first size is plain white (#2552). Painting right after `show` is still too late now and
 /// then; a cloaked window counts as visible, so it can paint before anyone sees it. Of its opening animation Windows then only

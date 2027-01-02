@@ -15,13 +15,22 @@ pub(crate) unsafe fn margin_dirty(list: HWND) {
 /// Item and selection counts, along the bottom edge.
 pub unsafe fn paint_status(h: HWND) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
-    let dc = BeginPaint(h, &mut ps);
+    let window = BeginPaint(h, &mut ps);
     let cr = crate::split::client(h);
+    // With glass behind it, all of it is put together apart: half done it would be seen through, as a flash.
+    thread_local!(static APART: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
+    let whole = crate::split::gap().map_or(cr.right, |g| g.right.max(cr.right));
+    let apart = if winrust_common::frost::on(h) { APART.with(|b| b.get(window, whole, cr.bottom)) } else { ptr::null_mut() };
+    let dc = if apart.is_null() { window } else { apart };
+    let put = |r: RECT, through: &[u32], kept: u32| if !apart.is_null() {
+        winrust_common::frost::retouch(dc, r, through, kept);
+        BitBlt(window, r.left, r.top, r.right - r.left, r.bottom - r.top, dc, r.left, r.top, SRCCOPY);
+    };
     if let Some(g) = crate::split::gap() {
         fill(dc, g, pal().bg, 0);
         let mid = (g.left + g.right) / 2;
         fill(dc, rc(mid, g.top, mid + 1, g.bottom), pal().line, 0);
-        if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, g, &[pal().bg], winrust_common::frost::KEPT); }
+        put(g, &[pal().bg], winrust_common::frost::KEPT);
     }
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
     let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(status_h()));
@@ -53,16 +62,11 @@ pub unsafe fn paint_status(h: HWND) {
             draw_marquee(dc, rc(nw, top, right, bottom), m);
         }
         // as much of it as of the list beside it
-        if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::LIST.into()); }
+        put(rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::LIST.into());
     }
 
     let choosing = crate::chooser::on() && !crate::split::is_half();
     let strip = rc(if choosing { nw } else { 0 }, cr.bottom - sc(status_h()), cr.right, cr.bottom);
-    // With glass behind it, it is put together apart: half done it would be seen through.
-    thread_local!(static STRIP: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
-    let (window, glass) = (dc, winrust_common::frost::on(h));
-    let apart = if glass { STRIP.with(|b| b.get(window, cr.right, cr.bottom)) } else { ptr::null_mut() };
-    let dc = if apart.is_null() { window } else { apart };
     let bg = CreateSolidBrush(pal().bg);
     FillRect(dc, &strip, bg);
     DeleteObject(bg);
@@ -98,10 +102,7 @@ pub unsafe fn paint_status(h: HWND) {
         SelectObject(dc, of);
         DeleteObject(f);
     }
-    if !apart.is_null() {
-        winrust_common::frost::retouch(dc, strip, &[pal().bg], winrust_common::frost::KEPT);
-        BitBlt(window, strip.left, strip.top, strip.right - strip.left, strip.bottom - strip.top, dc, strip.left, strip.top, SRCCOPY);
-    }
+    put(strip, &[pal().bg], winrust_common::frost::KEPT);
     EndPaint(h, &ps);
 }
 

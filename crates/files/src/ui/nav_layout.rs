@@ -48,8 +48,9 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     // Where a file is chosen, the pane goes down to the bottom, and the strip with the buttons stands beside it.
     let nav_h = if crate::chooser::on() && !crate::split::is_half() { h + status } else { h };
     see_through(GetParent(nav));
-    if winrust_common::frost::on(nav) { winrust_common::frost::clear(GetParent(nav), rc(nw, top, cw, top + h)); }
     let lx = nw + sc(LIST_MARGIN);
+    // Not the strip before the list: that is painted by the window itself, and would be seen bare until then.
+    if winrust_common::frost::on(nav) { winrust_common::frost::clear(GetParent(nav), rc(lx, top, cw, top + h)); }
     let side = crate::details::window();
     let dw = crate::details::pane_w((cw - sc(LIST_MARGIN)).max(0), nw);
     let new_list_w = (cw - lx - dw).max(0);

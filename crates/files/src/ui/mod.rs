@@ -40,7 +40,8 @@ pub(crate) mod fitted;
 #[cfg(test)]
 mod tests;
 
-pub use frame::{dark_mode, dark_title, show_painted, restyle, style_browser_list, style_list};
+pub(crate) use frame::asked;
+pub use frame::{asks, dark_mode, dark_title, show_painted, restyle, style_browser_list, style_list};
 pub use thumb_rename::{DETAILS_ROW_H, ROW_H, begin_rename, clamp_rename_pos, end_rename, row_height};
 pub(crate) use thumb_rename::*;
 pub use list_draw::{list_draw};
@@ -293,6 +294,17 @@ pub(crate) fn press_t(key: i32) -> f32 {
 }
 
 /// Starts a paint pass of another child window that shares the hover / press easing (details pane).
+/// `on` for a moment already: what the pointer only passes does not light up. Asked with every frame.
+pub(crate) fn rested(key: i32, on: bool) -> bool {
+    const MS: u64 = 140;
+    thread_local!(static SINCE: RefCell<HashMap<i32, u64>> = RefCell::new(HashMap::new()));
+    SINCE.with_borrow_mut(|s| {
+        if !on { s.remove(&key); return false; }
+        let there = now().saturating_sub(*s.entry(key).or_insert_with(now)) >= MS;
+        if !there { BUSY.set(true); }
+        there
+    })
+}
 pub(crate) fn frame_begin() { BUSY.set(false); }
 /// Ends such a pass: another frame while something still eases.
 pub(crate) fn frame_end(h: HWND) { unsafe { if BUSY.get() { winrust_common::frames::next(h, 4); } else { KillTimer(h, 4); } } }

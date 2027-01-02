@@ -23,7 +23,7 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     draw_nav(dc, cr);
     FOLD.with_borrow_mut(|f| if f.as_ref().is_some_and(|f| !fold_step(f, dc, &cr)) { *f = None; });
     nav_bar::paint(dc, &cr);
-    let grip = hv(4999, NAV_DRAG.get().is_some() || NAV_GRIP_HOT.get());
+    let grip = hv(4999, NAV_DRAG.get().is_some() || rested(4999, NAV_GRIP_HOT.get()));
     let gw = if grip > 0.05 { sc(2).max(2) } else { 1 };
     fill(dc, rc(cr.right - gw, 0, cr.right, cr.bottom), mix(pal().line, pal().accent, grip), 0); // hairline/splitter between the pane and the list
     if winrust_common::frost::on(hwnd) { winrust_common::frost::retouch(dc, cr, &[pal().bg, listbg()], winrust_common::frost::KEPT); }

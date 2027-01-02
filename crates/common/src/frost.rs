@@ -1,9 +1,9 @@
 //! Acrylic behind a window of ours. DWM shows its blur wherever a pixel's alpha says so.
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{HWND, RECT};
-use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow, DwmSetWindowAttribute};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Graphics::Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::Win32::UI::{Controls::MARGINS, Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass}, WindowsAndMessaging::*};
 
 /// How much of a background colour stays over the blur, of 255.
 pub const KEPT: u32 = 138;
@@ -44,6 +44,36 @@ pub fn frame(h: HWND) {
         }
         // in the half beside this folder, too
         if glass != was { RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN); }
+    }
+}
+
+/// How much of its ground a small window asking something keeps: its title bar, which Windows paints, is nothing but glass.
+pub const ASKS: u32 = 0;
+
+/// Glass for a small window that keeps the title bar of Windows: that one, too, and all of it the same. Paint it with
+/// `retouch` and `ASKS`. Call it before the window is shown.
+pub fn ask(h: HWND) {
+    if !crate::home::look().is_some_and(|l| l.clear) || root(h) != h { return; }
+    unsafe {
+        let set = |what: u32, to: i32| DwmSetWindowAttribute(h, what, (&raw const to).cast(), 4) >= 0;
+        if !set(38, 3) { return; }
+        let all = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
+        if DwmExtendFrameIntoClientArea(h, &all) < 0 { set(38, 1); return; }
+        set(35, -1); // no colour of its own for the title bar
+        set(34, -2); // and no line around it
+        SetPropW(h, MARK.as_ptr(), 1 as _);
+        SetWindowSubclass(h, Some(asking), 0x5346, 0);
+        // The fields in it are layers, and what is under them is painted by the window.
+        SetWindowLongW(h, GWL_STYLE, (GetWindowLongW(h, GWL_STYLE) as u32 & !WS_CLIPCHILDREN) as i32);
+    }
+}
+unsafe extern "system" fn asking(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
+    unsafe {
+        match m {
+            WM_NCDESTROY => { RemoveWindowSubclass(h, Some(asking), 0x5346); RemovePropW(h, MARK.as_ptr()); DefSubclassProc(h, m, w, l) }
+            WM_NCACTIVATE => DefSubclassProc(h, m, 1, l), // the glass stays when another window is in front
+            _ => DefSubclassProc(h, m, w, l),
+        }
     }
 }
 
