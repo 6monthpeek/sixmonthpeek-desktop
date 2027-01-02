@@ -42,6 +42,8 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
         nw = nw.min(max_nw);
     }
     let h = (ch - top - status).max(0);
+    // Where a file is chosen, the pane goes down to the bottom, and the strip with the buttons stands beside it.
+    let nav_h = if crate::chooser::on() && !crate::split::is_half() { h + status } else { h };
     see_through(GetParent(nav));
     if winrust_common::frost::on(nav) { winrust_common::frost::clear(GetParent(nav), rc(nw, top, cw, top + h)); }
     let lx = nw + sc(LIST_MARGIN);
@@ -66,7 +68,7 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     let count = 1 + (!main_list.is_null() as i32) + (!glist.is_null() as i32) + (!side.is_null() as i32);
     let mut hdwp = BeginDeferWindowPos(count);
     if !hdwp.is_null() {
-        hdwp = DeferWindowPos(hdwp, nav, ptr::null_mut(), 0, top, nw, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        hdwp = DeferWindowPos(hdwp, nav, ptr::null_mut(), 0, top, nw, nav_h, SWP_NOZORDER | SWP_NOACTIVATE);
         if !hdwp.is_null() && !side.is_null() {
             hdwp = DeferWindowPos(hdwp, side, ptr::null_mut(), cw - dw, top, dw, h, SWP_NOZORDER | SWP_NOACTIVATE | if live { SWP_NOCOPYBITS } else { 0 });
         }
@@ -78,7 +80,7 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
         }
         if !hdwp.is_null() { EndDeferWindowPos(hdwp); }
     } else {
-        MoveWindow(nav, 0, top, nw, h, 1);
+        MoveWindow(nav, 0, top, nw, nav_h, 1);
         if !side.is_null() { MoveWindow(side, cw - dw, top, dw, h, 1); }
         if !main_list.is_null() { MoveWindow(main_list, lx, top, new_list_w, h, 1); }
         if !glist.is_null() { MoveWindow(glist, lx, top, new_list_w, h, 1); }

@@ -8,7 +8,7 @@ use windows_sys::Win32::Graphics::Gdi::{DT_CENTER, DT_LEFT, DeleteObject, GetDC,
 
 const FLAG: &str = "--pick";
 /// How high the strip with the buttons is (DIP).
-pub(crate) const STRIP: i32 = 56;
+pub(crate) const STRIP: i32 = 46;
 const WATCH: usize = 0x5043;
 const FRAME: usize = 0x5044;
 
@@ -104,10 +104,10 @@ enum Part { Kind, Cancel, Open }
 /// Where they are in a strip of that size, and the field with the name before them. `kind`: how wide the field for the kind of
 /// files is, or 0.
 fn parts(strip: RECT, kind: i32) -> ([(Part, RECT); 3], RECT) {
-    let (top, tall) = ((strip.top + strip.bottom - sc(36)) / 2, sc(36));
+    let (top, tall) = ((strip.top + strip.bottom + 1 - sc(30)) / 2, sc(30));
     let mut right = strip.right - sc(12);
-    let mut next = |w: i32| { let r = rc(right - w, top, right, top + tall); right -= w + sc(8); r };
-    let (open, cancel) = (next(sc(112)), next(sc(96)));
+    let mut next = |w: i32| { let r = rc(right - w, top, right, top + tall); right -= w + sc(6); r };
+    let (open, cancel) = (next(sc(84)), next(sc(76)));
     let kind = if kind > 0 { next(kind.min((strip.right - strip.left) / 3)) } else { rc(0, 0, 0, 0) };
     ([(Part::Open, open), (Part::Cancel, cancel), (Part::Kind, kind)], rc(strip.left + sc(12), top, right, top + tall))
 }
@@ -124,14 +124,16 @@ fn kind_width() -> i32 {
         SelectObject(dc, old);
         DeleteObject(f);
         ReleaseDC(ptr::null_mut(), dc);
-        (wide + sc(48)).clamp(sc(128), sc(240))
+        (wide + sc(44)).clamp(sc(96), sc(220))
     };
     WIDE.set((sc(96), wide));
     wide
 }
 unsafe fn strip(h: HWND) -> RECT {
-    let c = split::client(h);
-    rc(0, c.bottom - sc(STRIP), c.right, c.bottom)
+    let (c, nav, mut r) = (split::client(h), ui::NAVWND.get() as HWND, std::mem::zeroed::<RECT>());
+    // beside the pane, if there is one
+    if !nav.is_null() && GetWindowRect(nav, &mut r) != 0 { MapWindowPoints(ptr::null_mut(), h, &mut r as *mut RECT as *mut POINT, 2); }
+    rc(r.right.max(0), c.bottom - sc(STRIP), c.right, c.bottom)
 }
 unsafe fn part_at(h: HWND, lp: LPARAM) -> Option<Part> {
     let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
@@ -143,25 +145,27 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
     let Some(how) = &*HOW else { return };
     ui::frame_begin();
     let make = |size, face: &str| ui::font(size, 400, face) as HFONT;
-    let (body, signs, arrow) = (make(13, winrust_common::style::ui_face()), make(16, winrust_common::style::icon_face()), make(10, winrust_common::style::icon_face()));
+    let (body, signs, arrow) = (make(13, winrust_common::style::ui_face()), make(14, winrust_common::style::icon_face()), make(9, winrust_common::style::icon_face()));
     let old = SelectObject(dc, body);
     SetBkMode(dc, TRANSPARENT as i32);
     let (chosen, folders) = (answer(), picked().1);
     let (all, name) = parts(strip, kind_width());
-    let round = sc(10);
+    let round = sc(8);
+    // as calm as the tab in front, which has the same colour
+    let calm = ui::mix(pal().bg, pal().accent, 0.5);
     for (key, (part, r)) in (3100..).zip(all) {
         if r.right <= r.left { continue; }
         let can = part != Part::Open || !chosen.is_empty() || !folders.is_empty();
-        let base = match part { Part::Open if can => pal().accent, Part::Kind => ui::pill(), _ => ui::mix(pal().bg, pal().text, 0.07) };
-        ui::fill(dc, r, base, round);
-        if can { ui::glow(dc, key, r, base, ui::mix(base, pal().text, if part == Part::Open { 0.16 } else { 0.08 }), round, HOT.get() == Some(part)); }
-        let ink = match part { Part::Open if can => winrust_common::style::on_accent(), _ if can => pal().text, _ => ui::off() };
+        let base = match part { Part::Open if can => calm, Part::Cancel => pal().bg, _ => ui::pill() };
+        if part != Part::Cancel { ui::fill(dc, r, base, round); }
+        if can { ui::glow(dc, key, r, base, ui::mix(base, pal().text, if part == Part::Open { 0.14 } else { 0.08 }), round, HOT.get() == Some(part)); }
+        let ink = if can { pal().text } else { ui::off() };
         let label = match part {
             Part::Kind => {
                 SelectObject(dc, arrow);
-                ui::text(dc, "\u{E70D}", rc(r.right - sc(30), r.top, r.right - sc(8), r.bottom), pal().dim, DT_CENTER);
+                ui::text(dc, "\u{E70D}", rc(r.right - sc(26), r.top, r.right - sc(6), r.bottom), pal().dim, DT_CENTER);
                 SelectObject(dc, body);
-                ui::text(dc, &how.kinds[KIND.load(Relaxed).min(how.kinds.len() - 1)].0, rc(r.left + sc(14), r.top, r.right - sc(32), r.bottom), ink, DT_LEFT);
+                ui::text(dc, &how.kinds[KIND.load(Relaxed).min(how.kinds.len() - 1)].0, rc(r.left + sc(12), r.top, r.right - sc(28), r.bottom), ink, DT_LEFT);
                 continue;
             }
             Part::Cancel => t!("Отмена", "Cancel", ar: "إلغاء الأمر", ja: "キャンセル", pt: "Cancelar", zh: "取消", es: "Cancelar", tw: "取消", uk: "Скасувати", de: "Abbrechen", fr: "Annuler", tr: "İptal", pl: "Anuluj"),
@@ -172,14 +176,14 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
     }
     ui::fill(dc, name, ui::pill(), round);
     SelectObject(dc, signs);
-    ui::text(dc, if how.folder { "\u{E8B7}" } else { "\u{E8A5}" }, rc(name.left + sc(10), name.top, name.left + sc(38), name.bottom), if chosen.is_empty() { pal().dim } else { pal().accent }, DT_CENTER);
+    ui::text(dc, if how.folder { "\u{E8B7}" } else { "\u{E8A5}" }, rc(name.left + sc(8), name.top, name.left + sc(32), name.bottom), if chosen.is_empty() { pal().dim } else { pal().accent }, DT_CENTER);
     SelectObject(dc, body);
     let what = match &chosen[..] {
         [] => if how.folder { t!("Выберите папку", "Choose a folder", ar: "اختر مجلدًا", ja: "フォルダーを選択", pt: "Escolha uma pasta", zh: "请选择文件夹", es: "Elige una carpeta", tw: "請選擇資料夾", uk: "Виберіть папку", de: "Ordner auswählen", fr: "Choisissez un dossier", tr: "Klasör seçin", pl: "Wybierz folder") } else { t!("Выберите файл", "Choose a file", ar: "اختر ملفًا", ja: "ファイルを選択", pt: "Escolha um arquivo", zh: "请选择文件", es: "Elige un archivo", tw: "請選擇檔案", uk: "Виберіть файл", de: "Datei auswählen", fr: "Choisissez un fichier", tr: "Dosya seçin", pl: "Wybierz plik") }.to_string(),
         [one] => one.file_name().map_or_else(|| one.to_string_lossy().into(), |n| n.to_string_lossy().into_owned()),
         many => format!("{}:  {}", ui::items_text(many.len()), many.iter().take(12).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy()).collect::<Vec<_>>().join(", ")),
     };
-    ui::text(dc, &what, rc(name.left + sc(44), name.top, name.right - sc(14), name.bottom), if chosen.is_empty() { pal().dim } else { pal().text }, DT_LEFT);
+    ui::text(dc, &what, rc(name.left + sc(38), name.top, name.right - sc(14), name.bottom), if chosen.is_empty() { pal().dim } else { pal().text }, DT_LEFT);
     SelectObject(dc, old);
     for f in [body, signs, arrow] { DeleteObject(f); }
     if ui::BUSY.get() { winrust_common::frames::next(h, FRAME); } else { KillTimer(h, FRAME); }

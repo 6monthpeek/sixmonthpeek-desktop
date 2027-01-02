@@ -56,7 +56,8 @@ pub unsafe fn paint_status(h: HWND) {
         if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::LIST.into()); }
     }
 
-    let strip = rc(0, cr.bottom - sc(status_h()), cr.right, cr.bottom);
+    let choosing = crate::chooser::on() && !crate::split::is_half();
+    let strip = rc(if choosing { nw } else { 0 }, cr.bottom - sc(status_h()), cr.right, cr.bottom);
     // With glass behind it, it is put together apart: half done it would be seen through.
     thread_local!(static STRIP: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
     let (window, glass) = (dc, winrust_common::frost::on(h));
@@ -66,7 +67,7 @@ pub unsafe fn paint_status(h: HWND) {
     FillRect(dc, &strip, bg);
     DeleteObject(bg);
     winrust_common::style::backdrop(dc, strip, sc(100) as f32 / 100.0);
-    fill(dc, rc(0, strip.top, cr.right, strip.top + 1), pal().line, 0); // hairline above the status line
+    fill(dc, rc(strip.left, strip.top, cr.right, strip.top + 1), pal().line, 0); // hairline above the status line
     let snap = ST.with(|c| {
         c.try_borrow().ok().map(|s| {
             // selected count and the total size of the selected files
@@ -81,7 +82,7 @@ pub unsafe fn paint_status(h: HWND) {
             (total, n, bytes)
         })
     });
-    if crate::chooser::on() && !crate::split::is_half() { crate::chooser::paint(h, dc, strip); }
+    if choosing { crate::chooser::paint(h, dc, strip); }
     else if let Some((n, sel, bytes)) = snap {
         let selected = |s: usize| tf!("выбрано: {}", "{} selected", ar: "تم تحديد {}", ja: "{} 個選択", pt: "{} selecionado(s)", zh: "已选择 {} 项", es: "{} seleccionados", de: "{} ausgewählt", fr: "{} élément(s) sélectionné(s)", tr: "{} seçili", tw: "已選取 {} 個項目", uk: "вибрано: {}", pl: "zaznaczono: {}", s);
         let left = match (sel, bytes) {
