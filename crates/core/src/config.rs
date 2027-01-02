@@ -47,7 +47,7 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, DuckDuckGo, Bing, Brave, Startpage, Own });
 choice!(
     /// Where the quick search appears.
     FindAt { Upper, Middle, Top, Bottom, Left, Right, Pointer }
@@ -67,7 +67,7 @@ choice!(Repeat { Never, Daily, Weekly });
 choice!(
     /// Where the bar starts to come in from behind its edge, and where it leaves last. Left and right are the top and the bottom
     /// of an upright one.
-    ComesFrom { Middle, Left, Right, Pointer }
+    ComesFrom { Auto, Middle, Left, Right, Pointer }
 );
 
 impl FindSize {
@@ -119,22 +119,62 @@ impl Size {
     }
 }
 
+impl ComesFrom {
+    /// Not chosen, a bar that hides comes to the pointer, which called it. One that always stays comes out of its middle.
+    pub fn for_bar(self, hide: Hide) -> ComesFrom {
+        match (self, hide) {
+            (ComesFrom::Auto, Hide::Never) => ComesFrom::Middle,
+            (ComesFrom::Auto, _) => ComesFrom::Pointer,
+            (chosen, _) => chosen,
+        }
+    }
+}
+
+impl SearchCfg {
+    /// Where the chosen search engine looks for `q`. In an address of one's own `%s` is what was typed; without it that comes last.
+    pub fn web(&self, q: &str) -> String {
+        let q = crate::search::encode(q);
+        match self.engine {
+            Engine::Own if !self.engine_url.is_empty() => if self.engine_url.contains("%s") { self.engine_url.replace("%s", &q) } else { format!("{}{q}", self.engine_url) },
+            e => e.base().to_string() + &q,
+        }
+    }
+    pub fn engine_name(&self) -> String {
+        match self.engine {
+            Engine::Own => Self::site(&self.engine_url).unwrap_or(Engine::Google.name()).to_string(),
+            e => e.name().to_string(),
+        }
+    }
+    /// `https://www.example.com/find?q=%s` is `example.com`.
+    fn site(url: &str) -> Option<&str> {
+        let s = url.split_once("://")?.1.split(['/', '?', ':']).next()?;
+        Some(s.strip_prefix("www.").unwrap_or(s)).filter(|s| !s.is_empty())
+    }
+    /// What was typed as an address of a search engine. Nothing but the web is opened with it.
+    pub fn own_engine(typed: &str) -> String {
+        let t = typed.trim();
+        let low = t.to_ascii_lowercase();
+        if t.is_empty() || low.starts_with("https://") || low.starts_with("http://") { t.into() } else if low.contains("://") { String::new() } else { format!("https://{t}") }
+    }
+}
+
 impl Engine {
-    pub fn url(self, q: &str) -> String {
-        let base = match self {
-            Engine::Google => "https://www.google.com/search?q=",
+    fn base(self) -> &'static str {
+        match self {
+            Engine::Google | Engine::Own => "https://www.google.com/search?q=",
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
-        };
-        format!("{base}{}", crate::search::encode(q))
+            Engine::Startpage => "https://www.startpage.com/sp/search?query=",
+        }
     }
     pub fn name(self) -> &'static str {
         match self {
-            Engine::Google => "Google",
+            Engine::Google | Engine::Own => "Google",
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
+            Engine::Startpage => "Startpage",
         }
     }
 }
@@ -224,6 +264,11 @@ pub struct General {
     pub terminal: bool,
     /// Win+R opens the Run window in here.
     pub run_window: bool,
+    /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
+    /// that of Windows anyway.
+    pub choose_files: Option<bool>,
+    /// The bar takes the same share of each screen as of the main one, whatever their resolutions are.
+    pub same_share: bool,
     /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
     pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
@@ -369,6 +414,7 @@ pub struct Bar {
     /// Each screen hides its bar in its own way: those in `hides`, by the place of the screen, and the others as `hide` says.
     pub hide_apart: bool,
     pub hides: BTreeMap<String, Hide>,
+    #[serde(rename = "comes_out_of")]
     pub comes_from: ComesFrom,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -526,6 +572,8 @@ pub struct WeatherCfg {
 #[serde(default)]
 pub struct SearchCfg {
     pub engine: Engine,
+    /// The address of a search engine of one's own.
+    pub engine_url: String,
     pub files: bool,
     /// Ask Everything for them, where it runs.
     pub everything: bool,
@@ -596,6 +644,8 @@ impl Default for General {
             own_tasks: true,
             terminal: false,
             run_window: false,
+            choose_files: None,
+            same_share: false,
             tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
@@ -716,7 +766,7 @@ impl Default for Bar {
             hide: Hide::Never,
             hide_apart: false,
             hides: BTreeMap::new(),
-            comes_from: ComesFrom::Middle,
+            comes_from: ComesFrom::Auto,
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,
@@ -761,7 +811,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, letters: false, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, engine_url: String::new(), files: true, everything: false, recent: true, all_apps: true, letters: false, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -893,6 +943,18 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_search_engine_of_ones_own() {
+        let mut s = SearchCfg { engine: Engine::Startpage, ..Default::default() };
+        assert_eq!(s.web("a b"), "https://www.startpage.com/sp/search?query=a%20b");
+        s.engine = Engine::Own;
+        assert!(s.web("x").starts_with("https://www.google.com/") && s.engine_name() == "Google", "none was given yet");
+        s.engine_url = SearchCfg::own_engine(" www.example.com/find?q=%s&safe=1 ");
+        assert_eq!((s.web("a&b").as_str(), s.engine_name().as_str()), ("https://www.example.com/find?q=a%26b&safe=1", "example.com"));
+        s.engine_url = "https://example.org/?q=".into();
+        assert_eq!(s.web("x"), "https://example.org/?q=x");
+        assert_eq!((SearchCfg::own_engine("file://c/x"), SearchCfg::own_engine("")), (String::new(), String::new()));
+    }
     #[test]
     fn everything_as_at_first_but_what_is_ones_own() {
         let mut c = Config::default();

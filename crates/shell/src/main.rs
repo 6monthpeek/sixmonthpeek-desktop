@@ -2,6 +2,7 @@
 mod acts;
 mod app;
 mod autostart;
+mod choose;
 mod clips;
 mod drop;
 mod gentle;

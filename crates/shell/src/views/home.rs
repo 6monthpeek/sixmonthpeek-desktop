@@ -338,7 +338,7 @@ fn rows(st: &State, t: Tab) -> usize {
 fn row_height(t: Tab) -> f32 {
     match t {
         Tab::Stash => 46.0,
-        Tab::Todo => 36.0,
+        Tab::Todo => TODO_ROW,
         Tab::Notes => 62.0,
     }
 }
@@ -350,6 +350,42 @@ pub fn ago(st: &State, utc: i64) -> String {
         3600..=86399 => format!("{} {}", s / 3600, tr("h")),
         _ => smooth_core::i18n::plural((s / 86400) as u64, "day", "days"),
     }
+}
+
+/// How high a to-do is in the list.
+pub const TODO_ROW: f32 = 36.0;
+/// What is on the row of a to-do.
+pub fn todo_row(ui: &mut Ui, mut r: Rect, i: usize) {
+    let (st, c) = (ui.st, ui.c);
+    let (t, today) = (&st.todos[i], st.today());
+    r.cut_left(8.0);
+    let b = r.cut_left(20.0).center(18.0, 18.0);
+    if t.done {
+        ui.p.fill(b, 6.0, c.accent);
+        ui.p.icon(g::CHECK, b, 11.0, c.on_accent);
+    } else {
+        ui.p.stroke(b, 6.0, 1.6, c.faint);
+    }
+    r.cut_left(10.0);
+    ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
+    if t.star {
+        ui.p.icon_mid(g::STAR, r.cut_right(20.0), 12.0, c.accent);
+    }
+    if t.repeat != smooth_core::config::Repeat::Never {
+        ui.p.icon_mid(g::RESTART, r.cut_right(18.0), 11.0, c.faint);
+    }
+    if let Some(d) = t.due {
+        let says = match d.days() - today.days() {
+            0 => tr("Today").to_string(),
+            1 => tr("Tomorrow").to_string(),
+            2..=6 => smooth_core::i18n::weekday(d.weekday()).to_string(),
+            _ => format!("{}.{:02}", d.d, d.m),
+        };
+        let w = ui.p.measure(&says, 11.5, 400) + 10.0;
+        ui.right(&says, r.cut_right(w), 11.5, 400, if t.late(today) { c.warn } else { c.faint });
+    }
+    r.cut_right(6.0);
+    ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
 }
 
 pub fn body(ui: &mut Ui) {
@@ -386,10 +422,9 @@ pub fn body(ui: &mut Ui) {
             }
         }
         Tab::Todo => {
-            let today = st.today();
             for i in smooth_core::todo::order(&st.todos, st.cfg.home.todo_sort) {
                 let t = &st.todos[i];
-                let mut r = a.cut_top(h);
+                let r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 2.0, r.w, h - 4.0);
                 if st.todo_edit == Some(i) && st.field == Some(Field::TodoName) {
                     ui.field(hit, Field::TodoName, tr("Add a to-do"), Some(g::EDIT), 13.0);
@@ -398,34 +433,10 @@ pub fn body(ui: &mut Ui) {
                 let s = ui.spot(hit, &t.text, 10.0, Act::TodoDone(i));
                 s.role = Role::Toggle(t.done);
                 s.alt = Act::Open(What::Menu(Menu::Todo(i)));
-                r.cut_left(8.0);
-                let b = r.cut_left(20.0).center(18.0, 18.0);
-                if t.done {
-                    ui.p.fill(b, 6.0, c.accent);
-                    ui.p.icon(g::CHECK, b, 11.0, c.on_accent);
-                } else {
-                    ui.p.stroke(b, 6.0, 1.6, c.faint);
+                // While one is moved each is a picture of its own, see `Body::moving_rows`.
+                if st.todo_drag.is_none() {
+                    todo_row(ui, r, i);
                 }
-                r.cut_left(10.0);
-                ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
-                if t.star {
-                    ui.p.icon_mid(g::STAR, r.cut_right(20.0), 12.0, c.accent);
-                }
-                if t.repeat != smooth_core::config::Repeat::Never {
-                    ui.p.icon_mid(g::RESTART, r.cut_right(18.0), 11.0, c.faint);
-                }
-                if let Some(d) = t.due {
-                    let says = match d.days() - today.days() {
-                        0 => tr("Today").to_string(),
-                        1 => tr("Tomorrow").to_string(),
-                        2..=6 => smooth_core::i18n::weekday(d.weekday()).to_string(),
-                        _ => format!("{}.{:02}", d.d, d.m),
-                    };
-                    let w = ui.p.measure(&says, 11.5, 400) + 10.0;
-                    ui.right(&says, r.cut_right(w), 11.5, 400, if t.late(today) { c.warn } else { c.faint });
-                }
-                r.cut_right(6.0);
-                ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
             }
         }
         Tab::Notes => {

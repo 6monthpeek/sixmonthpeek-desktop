@@ -964,7 +964,7 @@ impl App {
                     });
                 }
             }
-            Field::Name | Field::ClockFormat | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::ClockFormat | Field::Font | Field::Github | Field::Engine => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -992,6 +992,11 @@ impl App {
                 self.set(|c| c.general.clock_format = format.into());
             }
             Field::Font => self.set(|c| c.look.font = t),
+            Field::Engine => {
+                let url = smooth_core::config::SearchCfg::own_engine(&t);
+                self.st.drafts.insert(f, TextBox::new(&url));
+                self.set(|c| c.search.engine_url = url);
+            }
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

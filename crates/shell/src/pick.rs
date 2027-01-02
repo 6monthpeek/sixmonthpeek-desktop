@@ -14,15 +14,16 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Blocks, so call it on its own thread.
 pub fn picture() -> Option<String> {
-    file(&[(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))])
+    crate::choose::one(&[(tr("Picture"), "*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp")]).unwrap_or_else(|| file(&[(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))]))
 }
 pub fn program() -> Option<String> {
-    file(&[(tr("App"), w!("*.exe"))])
+    crate::choose::one(&[(tr("App"), "*.exe")]).unwrap_or_else(|| file(&[(tr("App"), w!("*.exe"))]))
 }
 /// Programs first, and everything else on request.
 pub fn anything() -> Option<String> {
-    file(&[(tr("Apps"), w!("*.exe;*.com;*.bat;*.cmd;*.msc;*.cpl;*.lnk")), (tr("Files"), w!("*.*"))])
+    crate::choose::anything().unwrap_or_else(|| file(&[(tr("Apps"), w!("*.exe;*.com;*.bat;*.cmd;*.msc;*.cpl;*.lnk")), (tr("Files"), w!("*.*"))]))
 }
+/// The window of Windows, should our file manager not start.
 fn file(kinds: &[(&str, PCWSTR)]) -> Option<String> {
     unsafe {
         CoUninitialize();

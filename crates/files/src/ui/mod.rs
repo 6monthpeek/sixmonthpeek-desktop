@@ -88,7 +88,8 @@ pub fn pill() -> u32 { if own_bg() { mix(pal().bg, pal().text, 0.06) } else if w
 pub fn off() -> u32 { mix(pal().dim, pal().bg, 0.45) }
 
 pub const CHROME_H: i32 = 88;
-pub const STATUS_H: i32 = 26;
+/// Of the line below the files, or of the strip with the buttons when one is to be chosen.
+pub fn status_h() -> i32 { if crate::chooser::on() && !crate::split::is_half() { crate::chooser::STRIP } else { 26 } }
 pub(crate) const LIST_MARGIN: i32 = 2; // before Name and at the right edge of grouped icon views
 
 pub(crate) const WM_MOUSELEAVE: u32 = 0x02A3; // not exported under the enabled features

@@ -21,10 +21,10 @@ pub unsafe fn paint_status(h: HWND) {
         fill(dc, g, pal().bg, 0);
         let mid = (g.left + g.right) / 2;
         fill(dc, rc(mid, g.top, mid + 1, g.bottom), pal().line, 0);
-        if winrust_common::frost::on(h) { winrust_common::frost::retouch(h, dc, g, &[pal().bg]); }
+        if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, g, &[pal().bg], winrust_common::frost::KEPT); }
     }
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
-    let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(STATUS_H));
+    let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(status_h()));
     let nav = NAVWND.get() as HWND;
     let mut nw = if super::nav_layout::nav_fits(cr.right) { sc(clamp_nav_w(nav_w_vis().round() as i32, cr.right, SCALE.get())) } else { 0 };
     if !nav.is_null() {
@@ -52,9 +52,11 @@ pub unsafe fn paint_status(h: HWND) {
             MapWindowPoints(list, h, &mut m as *mut RECT as *mut POINT, 2);
             draw_marquee(dc, rc(nw, top, right, bottom), m);
         }
+        // as much of it as of the list beside it
+        if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, rc(nw, top, right, bottom), &[listbg(), pal().bg], winrust_common::frost::LIST.into()); }
     }
 
-    let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
+    let strip = rc(0, cr.bottom - sc(status_h()), cr.right, cr.bottom);
     // With glass behind it, it is put together apart: half done it would be seen through.
     thread_local!(static STRIP: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
     let (window, glass) = (dc, winrust_common::frost::on(h));
@@ -79,7 +81,8 @@ pub unsafe fn paint_status(h: HWND) {
             (total, n, bytes)
         })
     });
-    if let Some((n, sel, bytes)) = snap {
+    if crate::chooser::on() && !crate::split::is_half() { crate::chooser::paint(h, dc, strip); }
+    else if let Some((n, sel, bytes)) = snap {
         let selected = |s: usize| tf!("выбрано: {}", "{} selected", ar: "تم تحديد {}", ja: "{} 個選択", pt: "{} selecionado(s)", zh: "已选择 {} 项", es: "{} seleccionados", de: "{} ausgewählt", fr: "{} élément(s) sélectionné(s)", tr: "{} seçili", tw: "已選取 {} 個項目", uk: "вибрано: {}", pl: "zaznaczono: {}", s);
         let left = match (sel, bytes) {
             (0, _) => items_text(n),
@@ -95,7 +98,7 @@ pub unsafe fn paint_status(h: HWND) {
         DeleteObject(f);
     }
     if !apart.is_null() {
-        winrust_common::frost::retouch(h, dc, strip, &[pal().bg]);
+        winrust_common::frost::retouch(dc, strip, &[pal().bg], winrust_common::frost::KEPT);
         BitBlt(window, strip.left, strip.top, strip.right - strip.left, strip.bottom - strip.top, dc, strip.left, strip.top, SRCCOPY);
     }
     EndPaint(h, &ps);
@@ -103,7 +106,7 @@ pub unsafe fn paint_status(h: HWND) {
 
 pub unsafe fn status_dirty(h: HWND) {
     let cr = crate::split::client(h);
-    let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
+    let strip = rc(0, cr.bottom - sc(status_h()), cr.right, cr.bottom);
     InvalidateRect(h, &strip, 0);
     if checks::on() { // the box over the list tells whether all are selected
         let hdr = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |st| put(st.list, LVM_GETHEADER, 0, 0) as HWND));

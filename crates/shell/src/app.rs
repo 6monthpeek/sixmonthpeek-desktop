@@ -55,6 +55,8 @@ pub enum Tick {
     Snipped,
     /// A pin of Start rests on another one.
     StartGroup,
+    /// A to-do that was moved has arrived.
+    TodoDrop,
     Minute,
     BarClock,
     /// The brightness in the pill is on its way.
@@ -824,6 +826,10 @@ impl App {
             Tick::HandBack => self.hand_back(),
             Tick::Record => self.recorded(None),
             Tick::StartGroup => self.arm_start_group(),
+            Tick::TodoDrop => {
+                self.st.todo_drag = None;
+                self.dirty |= topic::LISTS;
+            }
             Tick::Snip => crate::snip::start(self),
             Tick::MediaKey => self.media_key(),
             Tick::DragStrip => {
@@ -1412,6 +1418,7 @@ impl App {
                 self.look_under();
                 self.after(Tick::Look, 60);
             }
+            Msg::Windows(wins::Change::Dialog(h)) => crate::choose::instead(h),
             Msg::Windows(wins::Change::Bubble(h)) => {
                 self.bubble.0 = h;
                 let now = Instant::now();
@@ -1870,6 +1877,7 @@ impl App {
         keys::TASKS.store(on && g.own_tasks, Relaxed);
         keys::TERMINAL.store(on && g.terminal, Relaxed);
         keys::RUN.store(on && g.run_window, Relaxed);
+        wins::DIALOGS.store(g.choose_files.unwrap_or(on && g.own_files), Relaxed);
         keys::FIND.store(on && g.find_key && g.find_chord == 0, Relaxed);
         // The permanent list handles WM_CONTEXTMENU and Space itself.
         let explorer_desk = on && g.own_desktop && !self.st.permanent.active;
@@ -2445,7 +2453,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::ClockFormat, &c.general.clock_format), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::ClockFormat, &c.general.clock_format), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Engine, &c.search.engine_url)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -2914,7 +2922,7 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size || was.general.same_share != now.general.same_share || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
@@ -2924,7 +2932,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.terminal, g.run_window, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
+            ((g.own_files, g.own_tasks, g.terminal, (g.run_window, g.choose_files), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();

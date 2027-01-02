@@ -8,30 +8,24 @@ pub(crate) fn nav_fits(cw: i32) -> bool {
     cw > sc(if crate::split::on() && !crate::split::is_half() { 520 } else { 760 })
 }
 
-/// Glass behind the bars of the window, where that was chosen. The field for addresses and names is a window of Windows that
-/// knows nothing of it: as a layer of its own it stays solid.
-pub(crate) unsafe fn see_through(h: HWND, left: i32, top: i32, bottom: i32) {
+/// Glass behind the window, where that was chosen. The lists and the field for addresses and names are windows of Windows that
+/// know nothing of it: each lies on it as a layer. Of the field only the text does, the rest is what the bar paints there.
+unsafe fn see_through(h: HWND) {
     use winrust_common::frost;
-    thread_local!(static SOLID: Cell<bool> = const { Cell::new(false) });
-    frost::frame(h, left, top, bottom);
-    solid_field(SOLID.with(|s| s.replace(frost::on(h))) != frost::on(h), frost::on(h));
-}
-/// `changed`: the glass has come or gone since this was done last.
-unsafe fn solid_field(changed: bool, glass: bool) {
-    if changed {
-        let edit = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.edit));
-        if edit.is_null() { return; }
-        let ex = GetWindowLongPtrW(edit, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize);
-        SetWindowLongPtrW(edit, GWL_EXSTYLE, ex | if glass { WS_EX_LAYERED as isize } else { 0 });
-        if glass { SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA); }
-    }
+    thread_local!(static WAS: Cell<bool> = const { Cell::new(false) });
+    frost::frame(h);
+    let glass = frost::on(h);
+    if !WAS.replace(glass) && !glass { return; }
+    let (edit, lists) = ST.with(|c| c.try_borrow().map_or((ptr::null_mut(), [ptr::null_mut(); 2]), |s| (s.edit, [s.main_list, s.glist])));
+    if !edit.is_null() { frost::sheer(edit, glass, 255, Some(pill())); }
+    for l in lists.into_iter().chain([crate::details::window()]).filter(|l| !l.is_null()) { frost::sheer(l, glass, frost::LIST, None); }
 }
 
 /// Moves only `nav` and the file list views atomically (used during sidebar drag without repainting `chrome`).
 pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     let (active_list, main_list, glist) = ST.with(|c| c.try_borrow().map_or((ptr::null_mut(), ptr::null_mut(), ptr::null_mut()), |s| (s.list, s.main_list, s.glist)));
     let nav = NAVWND.get() as HWND;
-    let (top, status) = (bar_height(nav) + chrome_height(cw), sc(STATUS_H));
+    let (top, status) = (bar_height(nav) + chrome_height(cw), sc(status_h()));
     let (mut nc_w, mut rest, mut old_client_w) = (0, 0, 0);
     if !main_list.is_null() {
         let mut wr: RECT = std::mem::zeroed();
@@ -48,7 +42,8 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
         nw = nw.min(max_nw);
     }
     let h = (ch - top - status).max(0);
-    see_through(GetParent(nav), nw, top, status);
+    see_through(GetParent(nav));
+    if winrust_common::frost::on(nav) { winrust_common::frost::clear(GetParent(nav), rc(nw, top, cw, top + h)); }
     let lx = nw + sc(LIST_MARGIN);
     let side = crate::details::window();
     let dw = crate::details::pane_w((cw - sc(LIST_MARGIN)).max(0), nw);

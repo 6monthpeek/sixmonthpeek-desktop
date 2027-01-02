@@ -119,6 +119,8 @@ pub enum Field {
     Name,
     ClockFormat,
     Font,
+    /// The address of a search engine of one's own.
+    Engine,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -390,6 +392,19 @@ impl Pill {
     }
 }
 
+/// A to-do on its way to another place in the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TodoDrag {
+    /// Which ones they were when it began, in the order they have now.
+    pub ids: Vec<usize>,
+    /// The one that is moved, as it was numbered then.
+    pub id: usize,
+    /// Its top in the list, and where the pointer took it.
+    pub y: f32,
+    pub grip: f32,
+    /// The pointer still has it.
+    pub held: bool,
+}
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -471,6 +486,7 @@ pub struct State {
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
     pub todo_edit: Option<usize>,
+    pub todo_drag: Option<TodoDrag>,
     pub stash: Stash,
     pub screen: ScreenTime,
     pub github: Vec<(Date, u8, u32)>,
@@ -618,6 +634,7 @@ impl State {
             own: vec![],
             todos: vec![],
             todo_edit: None,
+            todo_drag: None,
             stash: Default::default(),
             screen: Default::default(),
             github: vec![],

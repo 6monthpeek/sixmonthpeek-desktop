@@ -236,6 +236,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Menu(m) => menu::draw(ui, m),
         What::Tip(t) => {
             let mut a = ui.p.area();
+            // It may lie on a panel, whose text would be read through it.
+            ui.p.fill(a, 11.0, ui.c.solid.alpha(0.9));
             if let Some(c) = swatch(t) {
                 a.cut_left(9.0);
                 ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), 5.0, c);

@@ -31,6 +31,7 @@ mod zipx; // our own ZIP engine (deflate, inflate, container)
 mod jobs; // our own copier, ZIP packer, ZIP/7z unpacker (background, progress in the status line)
 mod in_use; mod exact; // exact: files whose name an ordinary path cannot say
 mod ask_box; // our questions and notices, in place of the white boxes of Windows
+mod chooser;
 mod progress; // the Windows 11 style file-operation dialog: percentage, speed, remaining time, Pause / Resume and Cancel
 mod shellwin; // registers the window as a shell window: "Show in folder" from other apps selects the file
 mod classic; // the desktop hands Explorer's own folder windows (explorer.exe /select) over to us (#342)
@@ -282,6 +283,7 @@ pub fn run() {
                     }
                 }
             }
+            if chooser::escape(browser, &msg) { continue; }
             if wndproc::dispatch_loop_key(&msg, list) { continue; }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

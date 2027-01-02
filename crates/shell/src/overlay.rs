@@ -92,6 +92,13 @@ pub fn tile(w: &What) -> bool {
 fn springs(st: &State, w: &What) -> bool {
     tile(w) || *w == What::Run || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
 }
+/// How much larger or smaller all is on this screen, so that it takes the same share of it as of the main one. What Windows
+/// was told about the scale of each is in there already: this is for what is left.
+fn share(m: &Monitor, all: &[Monitor]) -> f32 {
+    let room = |m: &Monitor| m.w.min(m.h) as f32 / m.scale;
+    let main = all.iter().find(|m| m.primary).unwrap_or(m);
+    (room(m) / room(main)).clamp(0.6, 1.8)
+}
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
 }
@@ -277,7 +284,8 @@ impl Overlay {
         })
     }
     fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize) -> Result<Overlay> {
-        let scale = m.scale * st.cfg.general.size.factor();
+        let share = if st.cfg.general.same_share { share(m, &smooth_platform::util::monitors()) } else { 1.0 };
+        let scale = m.scale * st.cfg.general.size.factor() * share;
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
         let target = unsafe { c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(smooth_platform::util::hwnd(show), false)? };
@@ -1090,7 +1098,7 @@ impl Overlay {
     /// on this screen.
     fn origin(&self, st: &State, pointer: Option<f32>) -> f32 {
         let ends = self.bar.iter().map(|b| self.seat(b.1.rect)).fold((f32::MAX, f32::MIN), |a, s| (a.0.min(s.at), a.1.max(s.end())));
-        origin(st.cfg.bar.comes_from, ends, self.edge.turn((self.ctx.w, self.ctx.h)).0, pointer)
+        origin(st.cfg.bar.comes_from.for_bar(st.cfg.bar.hide_on(&self.m.place())), ends, self.edge.turn((self.ctx.w, self.ctx.h)).0, pointer)
     }
     /// Send islands over the edge (`false`) or bring them back (`true`), in a wave that starts at
     /// `from`, a place along the bar, or ends there. Returns how long the last one is on its way.
@@ -1476,7 +1484,9 @@ mod tests {
     fn the_bar_comes_from_where_it_was_told_and_not_from_the_pointer() {
         let corner = Some(1900.0); // where a window was closed
         let of = |from, pointer| origin(from, (300.0, 1910.0), 1920.0, pointer);
-        assert_eq!(smooth_core::config::Bar::default().comes_from, ComesFrom::Middle);
+        let usual = smooth_core::config::Bar::default().comes_from;
+        assert_eq!((usual.for_bar(Hide::Never), usual.for_bar(Hide::Always), usual.for_bar(Hide::Covered)), (ComesFrom::Middle, ComesFrom::Pointer, ComesFrom::Pointer));
+        assert_eq!(ComesFrom::Middle.for_bar(Hide::Always), ComesFrom::Middle, "what was chosen stays");
         assert_eq!((of(ComesFrom::Middle, corner), of(ComesFrom::Left, corner), of(ComesFrom::Right, corner)), (960.0, 300.0, 1910.0));
         assert_eq!((of(ComesFrom::Pointer, corner), of(ComesFrom::Pointer, None)), (1900.0, 960.0));
         // All of them at one end, and none yet.

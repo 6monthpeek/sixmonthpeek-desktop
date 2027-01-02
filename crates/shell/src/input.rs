@@ -180,12 +180,30 @@ impl App {
                 let (slot, place) = (*slot, *place);
                 let Some(i) = self.todo_at(n, slot, Some(place)) else { return };
                 self.feel(n, slot, place, None);
+                let row = smooth_core::todo::order(&self.st.todos, self.st.cfg.home.todo_sort).iter().position(|n| *n == i).unwrap_or(0);
+                let top = row as f32 * crate::views::home::TODO_ROW;
+                self.point(n, None);
+                self.cancel(Tick::TodoDrop);
+                self.st.todo_drag = Some(TodoDrag { ids: (0..self.st.todos.len()).collect(), id: i, y: top, grip: y - top, held: true });
                 self.grab = Grab::Todo(i);
+                self.dirty |= topic::LISTS;
             }
             &Grab::Todo(i) => {
-                let to = self.screens[n].hit(x, y).and_then(|(slot, place)| self.todo_at(n, slot, place));
+                let under = self.screens[n].hit(x, y);
+                let last = self.st.todos.len().saturating_sub(1) as f32 * crate::views::home::TODO_ROW;
+                if let Some(d) = &mut self.st.todo_drag {
+                    d.y = (y - d.grip).clamp(-8.0, last + 8.0);
+                }
+                if let Some((slot, _)) = under {
+                    self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.carry_todo(cx));
+                }
+                let to = under.and_then(|(slot, place)| self.todo_at(n, slot, place));
                 if let Some(to) = to.filter(|to| *to != i) {
                     if smooth_core::todo::shift(&mut self.st.todos, i, to) {
+                        if let Some(d) = &mut self.st.todo_drag {
+                            let id = d.ids.remove(i);
+                            d.ids.insert(to, id);
+                        }
                         self.grab = Grab::Todo(to);
                         self.todos_changed();
                     }
@@ -705,6 +723,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
+            Grab::Todo(_) => self.drop_todo(),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -745,7 +764,8 @@ impl App {
                     self.point(n, None);
                 }
             }
-            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) | Grab::Todo(_) => {}
+            Grab::Todo(_) => self.drop_todo(),
+            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) => {}
         }
     }
 
@@ -819,6 +839,14 @@ impl App {
         .map(|id| Tile::App(id.clone()))
     }
     /// The to-do at that place.
+    /// It glides into its place, and then the list is one picture again.
+    fn drop_todo(&mut self) {
+        if let Some(d) = &mut self.st.todo_drag {
+            d.held = false;
+        }
+        self.after(Tick::TodoDrop, 260);
+        self.dirty |= topic::LISTS;
+    }
     fn todo_at(&self, n: usize, slot: Slot, place: Option<Place>) -> Option<usize> {
         match self.screens[n].spot(slot, place?)?.0.act {
             Act::TodoDone(i) => Some(i),

@@ -9,17 +9,22 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - Quick search: choose where it opens, how large and how wide it is, and how many results are seen at once (Settings, Start and search; #21).
 - Start as a grid, a list or close together, in three sizes, and with groups of apps under names of your own (Settings, Start and search; #7).
 - Stretch the islands of the bar: drag an end to make one wider (Settings, Bar).
-- The file manager is made of glass, in the colours of the bar, with softer corners. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
+- The file manager is made of glass, all of it, in the colours of the bar, with softer corners. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
+- Choose files with our file manager, in browsers and other programs, too, where Windows would open a window of its own. On where it replaces File Explorer. Hold Shift to get the one of Windows (Settings, General).
+- Startpage, or any search engine you have the address of (Settings, Start and search; #104).
+- The same share of every screen: for two screens of different resolution (Settings, General).
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
 - Badges on the icons of the bar, such as how many messages wait in Discord (Settings, Bar; #80, by vrobot-2).
 - Letters in the list of all apps in Start: click one to get there (Settings, Start and search; #101).
 - Hide the bar on some screens only (Settings, Bar; #99).
 - Keys that open the home panel (Settings, Shortcuts; #102).
-- To-dos can have a day, a star and come back daily or weekly. Rename them with F2, drag them into order, or have them sorted by name or day (#100).
+- To-dos can have a day, a star and come back daily or weekly. Rename them with F2, drag them into order, where the others make room, or have them sorted by name or day (#100).
 
-- The bar comes in from its middle, also after something in full screen. It used to start wherever the pointer was, mostly in a corner. Left, right and the pointer can be chosen (Settings, Bar).
+- The bar comes in from its middle, also after something in full screen. It used to start wherever the pointer was, mostly in a corner. One that hides comes to the pointer. Anything else can be chosen (Settings, Bar).
 - The settings are in shorter groups with clearer headings. Nothing was taken out.
+- Sizes and gaps of the bar are shown in percent: how many pixels they are is another number on every screen.
+- The preview under Space grows out of its file and goes back into it, where you can see it.
 - Smooth Terminal scrolls, opens tabs and lights up what is under the pointer smoothly.
 
 Gone:
@@ -28,6 +33,7 @@ Gone:
 
 Mended:
 
+- Icons in the task manager are in the exact middle of their highlight.
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
 - The pill that comes out over a film has the colours of the film and not those of the desktop.
 - The islands beside an open panel keep one shade. A strip of them next to it used to be darker or lighter (#79).

@@ -92,6 +92,11 @@ pub fn finding(st: &State) -> bool {
     !st.draft(Field::Find).trim().is_empty()
 }
 
+/// Of its usual size. Not in pixels: how many those are is another number on every screen.
+fn share(now: f32, usual: f32) -> String {
+    format!("{} %", (now / usual.max(1.0) * 100.0).round() as i32)
+}
+
 struct List<'u, 'a, 'p> {
     ui: &'u mut Ui<'a, 'p>,
     a: Rect,
@@ -298,8 +303,7 @@ impl List<'_, '_, '_> {
         q.cut_right(12.0);
         let slider = rect(q.right() - 152.0, q.cy() - 14.0, 152.0, 28.0);
         self.ui.slider(slider, f32::from(gap) / f32::from(Bar::GAP_MAX), None, title, action);
-        let pixels = (f32::from(gap) * self.ui.p.scale).round() as u32;
-        self.ui.right(&format!("{pixels} px"), value, 12.5, 400, self.ui.c.text);
+        self.ui.right(&share(f32::from(gap), f32::from(Bar::default().edge_gap)), value, 12.5, 400, self.ui.c.text);
     }
 
     fn note(&mut self, s: &str) {
@@ -362,6 +366,7 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.toggle(tr("Account picture"), tr("Shown in Start instead of the first letter"), cfg.general.account_picture, |c| c.general.account_picture ^= true);
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
+            l.toggle(tr("Same share of every screen"), tr("Evens out screens of different resolution. The main one stays as it is"), cfg.general.same_share, |c| c.general.same_share ^= true);
             l.section(tr("Clock"));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
@@ -399,6 +404,8 @@ fn rows(l: &mut List, p: Page) {
             if !p.fixed() {
                 l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
+            let choose = cfg.general.choose_files.unwrap_or(st.general().own_files);
+            l.toggle(tr("Choose files with it"), tr("Instead of the window of Windows, in browsers and other programs, too"), choose, if choose { |c| c.general.choose_files = Some(false) } else { |c| c.general.choose_files = Some(true) });
             l.toggle(tr("Old file manager"), tr("Solid, as before version 1.0.14. The terminal, too"), cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.general().own_files {
                 l.pick(tr("Typing in a folder"), "", picks!(cfg.general.typing_filters, general.typing_filters; tr("Jumps to the name") => false, tr("Filters the folder") => true));
@@ -426,6 +433,7 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
             l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
+            l.toggle(tr("Run window"), tr("Win+R opens ours instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
                 if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
@@ -522,11 +530,11 @@ fn rows(l: &mut List, p: Page) {
                 }
             }
             let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
-            l.pick(
+            l.wide(
                 tr("The bar comes in from"),
-                tr("Also after something in full screen"),
-                picks!(cfg.bar.comes_from, bar.comes_from; tr("Middle") => ComesFrom::Middle, first => ComesFrom::Left, last => ComesFrom::Right, tr("Pointer") => ComesFrom::Pointer),
+                picks!(cfg.bar.comes_from, bar.comes_from; tr("Auto") => ComesFrom::Auto, tr("Middle") => ComesFrom::Middle, first => ComesFrom::Left, last => ComesFrom::Right, tr("Pointer") => ComesFrom::Pointer),
             );
+            l.note(tr("Automatic: the middle, or the pointer if the bar hides"));
             match cfg.bar.hide {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
@@ -539,7 +547,7 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.slider(slider, f32::from(extra) / f32::from(Bar::HEIGHT_MAX), None, tr("Bar height"), Slide::BarHeight);
                 let color = l.ui.c.text;
                 let base = if cfg.bar.same_height { crate::views::bar::H } else { crate::views::bar::PILL_H };
-                l.ui.right(&format!("{} px", base as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                l.ui.right(&share(base + f32::from(extra), base), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
             l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
             if !cfg.bar.edge.upright() {
@@ -632,7 +640,7 @@ fn rows(l: &mut List, p: Page) {
                 let range = Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN;
                 l.ui.slider(slider, (size - Bar::ICON_SIZE_MIN) / range, None, tr("App icon size"), Slide::IconSize);
                 let color = l.ui.c.text;
-                l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                l.ui.right(&share(size, Bar::default().icon_size), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
@@ -670,11 +678,13 @@ fn rows(l: &mut List, p: Page) {
         Page::Search => {
             l.section(tr("Search"));
             l.toggle(&format!("{} ({})", tr("Quick search"), st.chord(0)), "", cfg.general.find_key, |c| c.general.find_key ^= true);
-            l.pick(
+            l.wide(
                 tr("Search the web with"),
-                "",
-                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
+                picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave, "Startpage" => Engine::Startpage, tr("Own") => Engine::Own),
             );
+            if cfg.search.engine == Engine::Own {
+                l.field(tr("Address of the search engine"), tr("%s stands for what you look for"), Field::Engine, "https://example.com/search?q=%s");
+            }
             l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
             if cfg.search.files {
                 let there = !cfg.search.everything || smooth_platform::everything::runs();
@@ -755,7 +765,6 @@ fn rows(l: &mut List, p: Page) {
             );
             l.button(tr("Touchpad window switching"), tr("Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S"), tr("Open touchpad settings"), Act::Url("ms-settings:devices-touchpad".into()));
             l.toggle(&st.chord(0), tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
-            l.toggle("Win+R", tr("Our Run window instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(tr("Brightness"), tr("The pill shows it when it changes"), cfg.general.brightness, |c| c.general.brightness ^= true);
             l.toggle(
