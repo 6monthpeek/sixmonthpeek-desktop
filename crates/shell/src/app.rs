@@ -1848,7 +1848,7 @@ impl App {
         let win = g.win_key;
         let win_only = !self.run.trial && self.game && win;
         let snip = on && g.smooth_snip.unwrap_or(self.st.permanent.active);
-        let own = [g.find_chord * g.find_key as u16, g.settings_chord, g.clips_chord * (g.clips_key && self.st.cfg.feeds.clipboard) as u16, g.snip_chord];
+        let own = [g.find_chord * g.find_key as u16, g.settings_chord, g.clips_chord * (g.clips_key && self.st.cfg.feeds.clipboard) as u16, g.snip_chord, g.home_chord];
         for (now, new) in keys::CHORDS.iter().zip(own) {
             now.store(if on { new as u32 } else { 0 }, Relaxed);
         }
@@ -1879,7 +1879,7 @@ impl App {
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
             util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
         }
-        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.terminal || g.run_window || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
+        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.terminal || g.run_window || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0 || g.home_chord != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -1933,8 +1933,8 @@ impl App {
     fn reserve(&mut self) {
         let c = &self.st.cfg;
         // Live glass shows the wallpaper while nothing else is behind the bar, so it has to know at once when something is.
-        wins::DRAGS.store(c.bar.hide == Hide::Never && c.look.glass == Glass::Live, Relaxed);
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::DRAGS.store(c.bar.hides_like(Hide::Never) && c.look.glass == Glass::Live, Relaxed);
+        wins::FOLLOW.store(c.bar.hides_like(Hide::Covered), Relaxed);
         let on = self.st.general().replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2064,7 +2064,7 @@ impl App {
         let reached = std::mem::take(&mut self.reached);
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
+            if self.st.cfg.bar.hide_on(&s.m.place()) == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
@@ -2150,7 +2150,7 @@ impl App {
             let full = self.off() || self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.st.cfg.bar.hide_on(&s.m.place()) == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
@@ -2924,7 +2924,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.terminal, g.run_window, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.terminal, g.run_window, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();

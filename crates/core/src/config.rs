@@ -232,6 +232,8 @@ pub struct General {
     pub clips_chord: u16,
     /// Besides Win+Shift+S.
     pub snip_chord: u16,
+    /// Opens the home panel where it was left. None until it is chosen.
+    pub home_chord: u16,
     pub clock: Clock,
     pub show_seconds: bool,
     pub uniform_clock_style: bool,
@@ -359,6 +361,9 @@ pub struct Bar {
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
+    /// Each screen hides its bar in its own way: those in `hides`, by the place of the screen, and the others as `hide` says.
+    pub hide_apart: bool,
+    pub hides: BTreeMap<String, Hide>,
     pub comes_from: ComesFrom,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -371,6 +376,8 @@ pub struct Bar {
     pub magnify: bool,
     /// An app lights up under the pointer, as everything else does.
     pub app_glow: bool,
+    /// The badges programs put on their buttons, such as the number of unread messages.
+    pub badges: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
@@ -465,6 +472,14 @@ impl Bar {
     pub const GAP_MAX: u8 = 32;
     pub const HEIGHT_MAX: u8 = 24;
     pub const WIDER_MAX: f32 = 320.0;
+    /// How the bar of the screen at `place` hides.
+    pub fn hide_on(&self, place: &str) -> Hide {
+        self.hides.get(place).copied().filter(|_| self.hide_apart && self.all_screens).unwrap_or(self.hide)
+    }
+    /// Does the bar of any screen hide like that?
+    pub fn hides_like(&self, how: Hide) -> bool {
+        self.hide == how || self.hide_apart && self.all_screens && self.hides.values().any(|h| *h == how)
+    }
     /// How much wider an island is than what is in it. An upright bar is as wide as it is.
     pub fn wider(&self, i: Island) -> f32 {
         if !self.widen || self.edge.upright() { 0.0 } else { self.widths.get(&i).map_or(0.0, |w| f32::from(*w).min(Self::WIDER_MAX)) }
@@ -581,6 +596,7 @@ impl Default for General {
             settings_chord: 0,
             clips_chord: 0,
             snip_chord: 0,
+            home_chord: 0,
             clock: Clock::Auto,
             show_seconds: false,
             uniform_clock_style: false,
@@ -690,6 +706,8 @@ impl Default for Bar {
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
+            hide_apart: false,
+            hides: BTreeMap::new(),
             comes_from: ComesFrom::Middle,
             reserve_space: true,
             work_area_gap: 8,
@@ -698,6 +716,7 @@ impl Default for Bar {
             icon_size: 26.0,
             magnify: true,
             app_glow: false,
+            badges: false,
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
@@ -983,6 +1002,19 @@ mod tests {
         assert_eq!(b.wider(Island::Cpu), Bar::WIDER_MAX);
         b.set_wider(Island::Cpu, -3.0);
         assert!(b.widths.is_empty());
+    }
+
+    #[test]
+    fn a_screen_can_hide_its_bar_alone() {
+        let mut b = Bar { hide: Hide::Never, hide_apart: true, ..Bar::default() };
+        b.hides.insert("0,0".into(), Hide::Always);
+        assert_eq!((b.hide_on("0,0"), b.hide_on("-1920,0")), (Hide::Always, Hide::Never));
+        assert!(b.hides_like(Hide::Always) && !b.hides_like(Hide::Covered));
+        // With one bar there is only one way, and a choice that is switched off counts for nothing.
+        b.all_screens = false;
+        assert_eq!(b.hide_on("0,0"), Hide::Never);
+        (b.all_screens, b.hide_apart) = (true, false);
+        assert!(b.hide_on("0,0") == Hide::Never && !b.hides_like(Hide::Always));
     }
 
     #[test]

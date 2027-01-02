@@ -451,7 +451,7 @@ impl Overlay {
         let bar = &st.cfg.bar;
         let px = |v: f32| (v * self.scale).round() as i32;
         let gap = if bar.gap_around { px(f32::from(bar.work_area_gap)) } else { 0 };
-        (if bar.reserve_space && bar.hide == Hide::Never { px(layout::reserved_depth(st)) } else { gap }, gap)
+        (if bar.reserve_space && bar.hide_on(&self.m.place()) == Hide::Never { px(layout::reserved_depth(st)) } else { gap }, gap)
     }
     /// Re-apply the reserved strip if Explorer dropped it from this screen's work area.
     pub fn check_strip(&mut self, st: &State) {
@@ -594,7 +594,7 @@ impl Overlay {
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
         // Windows keep off a bar that never hides, so mostly only the wallpaper is behind it.
-        let clear = st.cfg.bar.hide == Hide::Never && self.side == Side::Here && !self.alone;
+        let clear = st.cfg.bar.hide_on(&self.m.place()) == Hide::Never && self.side == Side::Here && !self.alone;
         let (under, corner, k) = (self.under.clone(), (self.m.x, self.m.y), self.scale);
         let calm = |w: &What, r: Rect| clear && matches!(w, What::Island(_)) && !covers(&under, corner, k, r);
         let unseen = std::mem::take(&mut self.unseen);

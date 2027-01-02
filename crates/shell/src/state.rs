@@ -757,11 +757,12 @@ impl State {
     /// The keys of a shortcut, see `recording`.
     pub fn chord(&self, i: usize) -> String {
         let g = &self.cfg.general;
-        match ([g.find_chord, g.settings_chord, g.clips_chord, g.snip_chord][i], i, g.settings_key) {
+        match ([g.find_chord, g.settings_chord, g.clips_chord, g.snip_chord, g.home_chord][i], i, g.settings_key) {
             (0, 0, _) => "Alt+Space".into(),
             (0, 1, 0) => smooth_core::i18n::tr("Off").into(),
             (0, 1, k) => (if k == 1 { "Win+I" } else { "Win+Shift+I" }).into(),
             (0, 3, _) => "Win+Shift+S".into(),
+            (0, 4, _) => smooth_core::i18n::tr("Off").into(),
             (0, ..) => "Win+V".into(),
             (c, ..) => os::keys::chord_name(c),
         }
@@ -855,7 +856,7 @@ impl State {
     }
     /// The badge of the first of its windows that has one.
     pub fn badge(&self, t: &Task) -> Option<Rc<Bitmap>> {
-        t.windows.iter().find_map(|w| self.badges.get(w)).cloned()
+        t.windows.iter().filter(|_| self.cfg.bar.badges).find_map(|w| self.badges.get(w)).cloned()
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

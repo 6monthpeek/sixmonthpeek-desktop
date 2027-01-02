@@ -49,6 +49,8 @@ pub enum Key {
     Terminal,
     /// Win+R.
     Run,
+    /// The home panel, as it was left. Only with keys that somebody has chosen.
+    Home,
     /// A right click on the desktop, at this point of the screen.
     DeskMenu(i32, i32),
     /// The pointer has come to the desktop: its menu may be wanted soon.
@@ -88,8 +90,10 @@ pub const ALT: u16 = 0x200;
 pub const SHIFT: u16 = 0x400;
 pub const WIN_KEY: u16 = 0x800;
 /// Keys of the user's own for the quick search, the settings, what was copied and a screenshot, as in `Key::Chord`; 0 for none.
-pub static CHORDS: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
-const OF_CHORDS: [Key; 4] = [Key::Find, Key::Settings, Key::Clips, Key::Native(VK_S.0, true)];
+pub static CHORDS: [AtomicU32; 5] = [const { AtomicU32::new(0) }; 5];
+const OF_CHORDS: [Key; 5] = [Key::Find, Key::Settings, Key::Clips, Key::Native(VK_S.0, true), Key::Home];
+/// As many of them fit into the first note for the helper, next to everything else. The others have one of their own.
+const FIRST: usize = 4;
 /// The next keys are not a wish but a new shortcut.
 pub static RECORD: AtomicBool = AtomicBool::new(false);
 /// Whether these keys can be one: a letter alone could not be typed any more.
@@ -580,15 +584,18 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 // rights. A small helper that has them watches for those moments and passes on what the shell answers.
 
 const NOTE: PCWSTR = w!("SmoothKeys");
+const MORE: PCWSTR = w!("SmoothMoreKeys");
 fn window(h: isize) -> HWND {
     HWND(h as _)
 }
 fn share(on: bool) {
     let h = HOST.load(Relaxed);
     if h != 0 {
-        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS.iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | [&LAYOUTS, &TERMINAL, &RUN].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << (60 + i)).sum::<usize>() } else { 0usize };
+        let bits: usize = if on { ((SETTINGS_KEY.load(Relaxed) as usize & 3) << 10) | [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << i).sum::<usize>() | CHORDS[..FIRST].iter().enumerate().map(|(i, c)| ((c.load(Relaxed) as u64 & 0xfff) << (12 + 12 * i)) as usize).sum::<usize>() | [&LAYOUTS, &TERMINAL, &RUN].iter().enumerate().map(|(i, b)| (b.load(Relaxed) as usize) << (60 + i)).sum::<usize>() } else { 0usize };
         unsafe {
             let _ = SetPropW(window(h), NOTE, Some(HANDLE(bits as _)));
+            let more = if on { CHORDS[FIRST].load(Relaxed) as usize } else { 0 };
+            let _ = SetPropW(window(h), MORE, Some(HANDLE(more as _)));
         }
     }
 }
@@ -615,7 +622,8 @@ fn ours_to_answer() -> bool {
             let bits = GetPropW(window(host), NOTE).0 as usize;
             SETTINGS_KEY.store(((bits >> 10) & 3) as u32, Relaxed);
             [&LAYOUTS, &TERMINAL, &RUN].iter().enumerate().for_each(|(i, b)| b.store(bits >> (60 + i) & 1 != 0, Relaxed));
-            CHORDS.iter().enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
+            CHORDS[..FIRST].iter().enumerate().for_each(|(i, c)| c.store((bits as u64 >> (12 + 12 * i) & 0xfff) as u32, Relaxed));
+            CHORDS[FIRST].store(GetPropW(window(host), MORE).0 as usize as u32 & 0xfff, Relaxed);
             for (i, b) in [&WIN, &ALT_TAB, &VOLUME, &CLIPS, &NOTES, &WIN_ONLY, &FILES, &FIND, &TASKS, &SMOOTH_SNIP].iter().enumerate() {
                 b.store(bits >> i & 1 != 0, Relaxed);
             }
@@ -672,6 +680,7 @@ impl Key {
             Key::Find => (18, 0),
             Key::Terminal => (20, 0),
             Key::Run => (22, 0),
+            Key::Home => (23, 0),
             Key::SwitchOpen(back) => (19, back as isize),
             Key::Settings => (21, 0),
             Key::Native(k, shift) => (15, (k as isize) << 1 | shift as isize),
@@ -700,6 +709,7 @@ impl Key {
             18 => Key::Find,
             20 => Key::Terminal,
             22 => Key::Run,
+            23 => Key::Home,
             19 => Key::SwitchOpen(b != 0),
             _ => return None,
         })
@@ -1100,7 +1110,7 @@ mod tests {
     }
     #[test]
     fn keys_survive_the_way_to_the_shell() {
-        for k in [Key::Win, Key::App(8, true), Key::App(0, false), Key::Quick, Key::Tray, Key::Search, Key::Clips, Key::Switch(true), Key::Switch(false), Key::SwitchDone, Key::SwitchKey(0x31), Key::VolumeUp, Key::VolumeDown, Key::Mute, Key::Notifications, Key::Sound, Key::Files, Key::Tasks, Key::Terminal, Key::Run, Key::Native(0x53, true)] {
+        for k in [Key::Win, Key::App(8, true), Key::App(0, false), Key::Quick, Key::Tray, Key::Search, Key::Clips, Key::Switch(true), Key::Switch(false), Key::SwitchDone, Key::SwitchKey(0x31), Key::VolumeUp, Key::VolumeDown, Key::Mute, Key::Notifications, Key::Sound, Key::Files, Key::Tasks, Key::Terminal, Key::Run, Key::Home, Key::Native(0x53, true)] {
             let (a, b) = k.pack();
             assert_eq!(Key::unpack(a, b), Some(k));
         }

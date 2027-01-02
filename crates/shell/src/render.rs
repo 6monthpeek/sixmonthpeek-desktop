@@ -146,6 +146,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bar" => return Some(vec![]),
         // With a badge on the first open app.
         "bar-badge" => {
+            st.cfg.bar.badges = true;
             if let Some(&w) = st.tasks.iter().find_map(|t| t.windows.first()) {
                 st.badges.insert(w, dot());
             }

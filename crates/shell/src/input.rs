@@ -1624,7 +1624,7 @@ impl App {
                     // From before there were shortcuts of one's own.
                     g.settings_key = 0;
                 }
-                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord, &mut g.snip_chord];
+                let all = [&mut g.find_chord, &mut g.settings_chord, &mut g.clips_chord, &mut g.snip_chord, &mut g.home_chord];
                 // The same keys cannot mean two things.
                 for (n, k) in all.into_iter().enumerate() {
                     if n == i { *k = c } else if *k == c { *k = 0 }
@@ -1678,6 +1678,7 @@ impl App {
             Key::DeskLook(None) => crate::parts::on_desktop(4, 0, 0),
             Key::DeskLook(Some(held)) => crate::parts::on_desktop(5, held, 0),
             Key::DeskPaste => crate::parts::on_desktop(3, 0, 0),
+            Key::Home => toggle(self, What::Home, false),
             Key::Notifications => {
                 if self.panel() == Some(&What::Home) && self.st.tab != Tab::Notes {
                     self.set_field(None);

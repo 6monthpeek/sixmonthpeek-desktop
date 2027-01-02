@@ -508,6 +508,19 @@ fn rows(l: &mut List, p: Page) {
                 tr("Touch the screen edge to bring it back"),
                 picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
             );
+            if cfg.bar.all_screens && st.places.len() > 1 {
+                l.toggle(tr("Differently on each screen"), tr("The bar can stay on one and hide on another"), cfg.bar.hide_apart, |c| c.bar.hide_apart ^= true);
+                for (n, (id, place)) in st.places.iter().enumerate().filter(|_| cfg.bar.hide_apart) {
+                    let name = tr("Screen {}").replace("{}", &(n + 1).to_string());
+                    let name = if *id == st.main { format!("{name} · {}", tr("Main screen")) } else { name };
+                    let now = cfg.bar.hide_on(place);
+                    let items: Vec<_> = [(tr("Never"), Hide::Never), (tr("When in the way"), Hide::Covered), (tr("Always"), Hide::Always)].into_iter().map(|(t, h)| {
+                        let place = place.clone();
+                        (t.to_string(), h == now, Act::Set(Rc::new(move |c| { c.bar.hides.insert(place.clone(), h); })))
+                    }).collect();
+                    l.choose(&name, "", &items);
+                }
+            }
             let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
             l.pick(
                 tr("The bar comes in from"),
@@ -624,6 +637,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
             l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
+            l.toggle(tr("Badges on the icons"), tr("The number of unread messages and the like, as programs tell it"), cfg.bar.badges, |c| c.bar.badges ^= true);
             l.toggle(tr("Window previews"), tr("Point at an app to see its windows"), cfg.bar.previews, |c| c.bar.previews ^= true);
             if cfg.bar.previews {
                 l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
@@ -717,7 +731,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Keys => {
             l.section(tr("Your own shortcuts"));
-            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot")].into_iter().enumerate() {
+            for (i, name) in [tr("Quick search"), tr("Settings"), tr("What you copied"), tr("Screenshot"), tr("Home")].into_iter().enumerate() {
                 let keys = if st.recording == Some(i) { tr("Press the new keys…").to_string() } else { st.chord(i) };
                 l.button(name, "", &keys, Act::Record(i));
             }
