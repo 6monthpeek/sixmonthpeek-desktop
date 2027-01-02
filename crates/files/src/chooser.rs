@@ -7,8 +7,11 @@ use ui::{pal, rc, sc};
 use windows_sys::Win32::Graphics::Gdi::{DT_CENTER, DT_LEFT, DeleteObject, GetDC, GetTextExtentPoint32W, HDC, HFONT, MapWindowPoints, ReleaseDC, SelectObject, SetBkMode, TRANSPARENT};
 
 const FLAG: &str = "--pick";
-/// How high the strip with the buttons is (DIP).
-pub(crate) const STRIP: i32 = 46;
+/// The fields and buttons, and the same gap between them and on every side of them (DIP).
+const FIELD: i32 = 30;
+const GAP: i32 = 8;
+/// How high the strip with the buttons is (DIP), with the line above it.
+pub(crate) const STRIP: i32 = FIELD + 2 * GAP + 1;
 const WATCH: usize = 0x5043;
 const FRAME: usize = 0x5044;
 
@@ -104,12 +107,12 @@ enum Part { Kind, Cancel, Open }
 /// Where they are in a strip of that size, and the field with the name before them. `kind`: how wide the field for the kind of
 /// files is, or 0.
 fn parts(strip: RECT, kind: i32) -> ([(Part, RECT); 3], RECT) {
-    let (top, tall) = ((strip.top + strip.bottom + 1 - sc(30)) / 2, sc(30));
-    let mut right = strip.right - sc(12);
-    let mut next = |w: i32| { let r = rc(right - w, top, right, top + tall); right -= w + sc(6); r };
+    let (top, tall) = (strip.bottom - sc(GAP) - sc(FIELD), sc(FIELD));
+    let mut right = strip.right - sc(GAP);
+    let mut next = |w: i32| { let r = rc(right - w, top, right, top + tall); right -= w + sc(GAP); r };
     let (open, cancel) = (next(sc(84)), next(sc(76)));
     let kind = if kind > 0 { next(kind.min((strip.right - strip.left) / 3)) } else { rc(0, 0, 0, 0) };
-    ([(Part::Open, open), (Part::Cancel, cancel), (Part::Kind, kind)], rc(strip.left + sc(12), top, right, top + tall))
+    ([(Part::Open, open), (Part::Cancel, cancel), (Part::Kind, kind)], rc(strip.left + sc(GAP), top, right, top + tall))
 }
 /// As wide as the longest name of a kind, with its arrow.
 fn kind_width() -> i32 {
@@ -156,8 +159,8 @@ pub(crate) unsafe fn paint(h: HWND, dc: HDC, strip: RECT) {
     for (key, (part, r)) in (3100..).zip(all) {
         if r.right <= r.left { continue; }
         let can = part != Part::Open || !chosen.is_empty() || !folders.is_empty();
-        let base = match part { Part::Open if can => calm, Part::Cancel => pal().bg, _ => ui::pill() };
-        if part != Part::Cancel { ui::fill(dc, r, base, round); }
+        let base = match part { Part::Open if can => calm, _ => ui::pill() };
+        ui::fill(dc, r, base, round);
         if can { ui::glow(dc, key, r, base, ui::mix(base, pal().text, if part == Part::Open { 0.14 } else { 0.08 }), round, HOT.get() == Some(part)); }
         let ink = if can { pal().text } else { ui::off() };
         let label = match part {
