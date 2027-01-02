@@ -656,6 +656,9 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Timer and focus"), "", cfg.home.timer, |c| c.home.timer ^= true);
             l.toggle(tr("Stash"), tr("Remembers what you copied"), cfg.home.stash, |c| c.home.stash ^= true);
             l.toggle(tr("To do"), "", cfg.home.todo, |c| c.home.todo ^= true);
+            if cfg.home.todo {
+                l.pick(tr("Order of the to-dos"), tr("Right-click one for its date and more, F2 renames it"), picks!(cfg.home.todo_sort, home.todo_sort; tr("As I put them") => TodoSort::Own, tr("By name") => TodoSort::Name, tr("By date") => TodoSort::Date));
+            }
             l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
             l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
             l.section(tr("Music"));
@@ -695,6 +698,9 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
+            if cfg.search.all_apps {
+                l.toggle(tr("Letters in the list of apps"), tr("Click one beside the list to jump to it"), cfg.search.letters, |c| c.search.letters ^= true);
+            }
             l.section(tr("Shortcuts in Start"));
             l.toggle(tr("File Explorer"), "", cfg.search.explorer, |c| c.search.explorer ^= true);
             l.toggle(tr("Downloads"), "", cfg.search.downloads, |c| c.search.downloads ^= true);

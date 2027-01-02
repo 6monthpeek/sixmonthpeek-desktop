@@ -357,6 +357,18 @@ impl Look {
         // Once the card stands still: the arrows go past a file without a sound of it.
         if plays { SetTimer(self.win, CLOCK, 220, None); }
     }
+    /// Windows has nothing to play it with: the card says so, and is one without controls.
+    fn mute(&mut self) {
+        self.quiet();
+        if let Some(f) = self.file.as_mut() {
+            f.media = None;
+            f.lines.push(t!("Нет кодека в Windows", "Windows has no codec for it", pl: "Windows nie ma kodeka", de: "Windows fehlt der Codec", es: "Windows no tiene el códec", fr: "Codec absent de Windows", pt: "O Windows não tem o codec", tr: "Windows'ta kodek yok", uk: "У Windows немає кодека", ar: "لا يوجد برنامج ترميز في Windows", ja: "Windows にコーデックがありません", zh: "Windows 没有此解码器", tw: "Windows 沒有此解碼器").to_string());
+        }
+        // Where the controls were.
+        self.lay.text.h += LINE;
+        self.paint();
+        self.controls();
+    }
     /// The card as its file needs it, where that file is.
     unsafe fn place(&mut self, first: bool) {
         let Some(f) = self.file.as_mut() else { return };
@@ -519,7 +531,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             DESK => follow(),
             WAIT => with(&mut |l| { KillTimer(h, WAIT); if let Some(f) = l.next.take() { l.take(f); } }),
             CLOCK => with(&mut |l| {
-                if l.player.as_ref().is_some_and(|p| p.failed()) { KillTimer(h, CLOCK); l.quiet(); return l.controls(); }
+                if l.player.as_ref().is_some_and(|p| p.failed()) { return l.mute(); }
                 if l.player.is_none() { return l.start(); }
                 // the first picture is there: before that it would be black
                 if !l.video.is_null() && IsWindowVisible(l.video) == 0 && l.player.as_ref().is_some_and(|p| p.playing() && p.at() > 0.0) { ShowWindow(l.video, SW_SHOWNA); }

@@ -282,11 +282,33 @@ impl App {
                 self.forget_pictures(gone);
             }
             Act::TodoDone(i) => {
+                let today = self.st.today();
                 if let Some(t) = self.st.todos.get_mut(i) {
-                    t.done ^= true;
+                    t.tick(today);
                 }
                 self.todos_changed();
             }
+            Act::TodoRename(i) => {
+                let Some(t) = self.st.todos.get(i) else { return };
+                let mut name = TextBox::new(&t.text);
+                name.select_all();
+                self.st.todo_edit = Some(i);
+                self.st.drafts.insert(Field::TodoName, name);
+                self.set_field(Some(Field::TodoName));
+                self.dirty |= topic::LISTS;
+            }
+            Act::TodoSet(i, f) => {
+                if let Some(t) = self.st.todos.get_mut(i) {
+                    f(t);
+                }
+                self.todos_changed();
+            }
+            Act::TodoMove(from, to) => {
+                if smooth_core::todo::shift(&mut self.st.todos, from, to) {
+                    self.todos_changed();
+                }
+            }
+            Act::Letter(c) => self.to_letter(c),
             Act::TodoDelete(i) => {
                 if i < self.st.todos.len() {
                     self.st.todos.remove(i);
@@ -826,7 +848,16 @@ impl App {
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
-    fn todos_changed(&mut self) {
+    /// The list of Start goes to the apps with that letter.
+    fn to_letter(&mut self, c: char) {
+        let Some(y) = crate::views::start::letter_at(&self.st, c) else { return };
+        let Some((n, slot)) = self.front() else { return };
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let (what, at) = (s.what.clone(), s.page.scrolled());
+            s.page.scroll(cx, &what, y - at)
+        });
+    }
+    pub fn todos_changed(&mut self) {
         self.unsaved.todos = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::LISTS;
@@ -870,7 +901,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::FolderName => self.set_field(None),
+            Field::FolderName | Field::TodoName => self.set_field(None),
             Field::Search | Field::Filter | Field::Clips | Field::Find => {}
             Field::Run => self.act(Act::RunLine(self.st.draft(f).to_string(), false), self.keyboard()),
             Field::Group => {
@@ -890,7 +921,8 @@ impl App {
                 let day = e.day;
                 match (f, e.minutes) {
                     (Field::Todo, None) => {
-                        self.st.todos.push(Todo { text: e.title, done: false, day });
+                        let due = (day != today).then_some(day);
+                        self.st.todos.push(Todo { due, ..Todo::new(e.title, day) });
                         self.todos_changed();
                     }
                     (_, m) => {
@@ -947,6 +979,12 @@ impl App {
                     self.arrange(|p| p.rename(id, &t));
                 }
             }
+            Field::TodoName => {
+                if let Some(todo) = self.st.todo_edit.take().and_then(|i| self.st.todos.get_mut(i)).filter(|_| !t.is_empty()) {
+                    todo.text = t;
+                }
+                self.todos_changed();
+            }
             Field::Name => self.set(|c| c.general.name = t),
             Field::ClockFormat => {
                 let format = smooth_core::bar_clock::pattern(&t);
@@ -981,7 +1019,7 @@ impl App {
     /// To-dos ticked off before today have done their duty.
     pub fn tidy(&mut self) {
         let today = self.st.today();
-        self.st.todos.retain(|t| !(t.done && t.day < today));
+        smooth_core::todo::tidy(&mut self.st.todos, today);
         let old = self.st.now - 90 * 86400;
         self.st.own.retain(|e| e.start > old);
     }

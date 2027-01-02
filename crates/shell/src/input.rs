@@ -55,6 +55,8 @@ pub enum Grab {
     App(String, isize),
     /// An icon of the tray being moved, on the bar or in the list.
     Tray(String, isize, Slot),
+    /// A to-do being put elsewhere in the list.
+    Todo(usize),
     /// How far from its middle it was taken.
     Island(Island, f32),
     /// The end of an island being drawn: where the pointer was, how much wider it was then, and how much it grows with each
@@ -172,6 +174,21 @@ impl App {
                     self.grab = Grab::Start { win: h, slot, icon, tile: pin };
                     self.dirty |= topic::SEARCH;
                     self.drag_pin(n, x, y);
+                }
+            }
+            Grab::Press { slot, place, x: px, y: py, button: Button::Left, .. } if (y - py).abs() > APP_DRAG && self.todo_at(n, *slot, Some(*place)).is_some() && self.st.cfg.home.todo_sort == smooth_core::config::TodoSort::Own => {
+                let (slot, place) = (*slot, *place);
+                let Some(i) = self.todo_at(n, slot, Some(place)) else { return };
+                self.feel(n, slot, place, None);
+                self.grab = Grab::Todo(i);
+            }
+            &Grab::Todo(i) => {
+                let to = self.screens[n].hit(x, y).and_then(|(slot, place)| self.todo_at(n, slot, place));
+                if let Some(to) = to.filter(|to| *to != i) {
+                    if smooth_core::todo::shift(&mut self.st.todos, i, to) {
+                        self.grab = Grab::Todo(to);
+                        self.todos_changed();
+                    }
                 }
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
@@ -728,7 +745,7 @@ impl App {
                     self.point(n, None);
                 }
             }
-            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) => {}
+            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) | Grab::Todo(_) => {}
         }
     }
 
@@ -800,6 +817,13 @@ impl App {
             _ => None,
         }
         .map(|id| Tile::App(id.clone()))
+    }
+    /// The to-do at that place.
+    fn todo_at(&self, n: usize, slot: Slot, place: Option<Place>) -> Option<usize> {
+        match self.screens[n].spot(slot, place?)?.0.act {
+            Act::TodoDone(i) => Some(i),
+            _ => None,
+        }
     }
     /// The island whose left or right end is under the point, and how much wider it gets with each step to the right.
     fn end_of_island(&self, n: usize, x: f32, y: f32) -> Option<(Island, f32)> {
@@ -1296,6 +1320,12 @@ impl App {
                         self.dirty |= topic::EDIT;
                         self.edited(f);
                     }
+                    Some(Field::TodoName) => {
+                        // As it was.
+                        self.st.todo_edit = None;
+                        self.set_field(None);
+                        self.dirty |= topic::LISTS;
+                    }
                     Some(Field::WifiPassword) => {
                         self.set_field(None);
                         self.forget_password();
@@ -1310,6 +1340,14 @@ impl App {
                 self.set_field(Some(Field::Find));
                 self.show_focus(None);
                 self.dirty |= topic::EDIT;
+                return;
+            }
+            // The to-do under the pointer, or the one the keyboard is at.
+            VK_F2 if !menu && self.panel() == Some(&What::Home) => {
+                let at = self.focus.or(self.hover.and_then(|(w, slot, p)| Some((w, slot, p?))));
+                if let Some(i) = at.and_then(|(w, slot, p)| self.todo_at(self.index(w)?, slot, Some(p))) {
+                    self.act(Act::TodoRename(i), self.keyboard());
+                }
                 return;
             }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),

@@ -741,6 +741,9 @@ impl Overlay {
                     let over = matches!(p.what, What::StartFolder(_)) || matches!(p.what, What::Menu(_)) && lower.iter().any(|b| b.x < r.right() && r.x < b.right() && b.y < r.bottom() && r.y < b.bottom());
                     let mut s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, over)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
+                    if !over && !in_the_middle(&p.what) && !matches!(p.what, What::Menu(_) | What::Tip(_)) {
+                        s.glass.cast_under(&self.bars)?;
+                    }
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         w if in_the_middle(w) => (r.cx(), r.cy()),

@@ -62,6 +62,7 @@ pub fn run(args: &[String]) -> Result<()> {
             st.cfg.bar.start_view = StartView::ALL[pick("view", 3)];
             st.cfg.bar.start_size = StartSize::ALL[pick("start", 3)];
             (st.cfg.search.size, st.cfg.search.width) = (FindSize::ALL[pick("size", 5)], FindWidth::ALL[pick("width", 3)]);
+            st.cfg.search.letters = has("letters");
             if has("groups") {
                 st.cfg.bar.start_groups = vec![StartGroup { name: "Work".into(), apps: vec!["Notes".into(), "Code".into()] }, StartGroup { name: "Games".into(), apps: vec![] }];
             }
@@ -774,7 +775,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
-    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
+    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { done: t.1, star: t.0.starts_with('B'), due: t.0.starts_with('S').then(|| day.add(1)), ..Todo::new(t.0.into(), day) }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
     st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];

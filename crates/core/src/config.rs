@@ -60,6 +60,11 @@ choice!(
 );
 choice!(StartSize { Normal, Large, Larger });
 choice!(
+    /// The order of the to-dos.
+    TodoSort { Own, Name, Date }
+);
+choice!(Repeat { Never, Daily, Weekly });
+choice!(
     /// Where the bar starts to come in from behind its edge, and where it leaves last. Left and right are the top and the bottom
     /// of an upright one.
     ComesFrom { Middle, Left, Right, Pointer }
@@ -504,6 +509,7 @@ pub struct Home {
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
+    pub todo_sort: TodoSort,
     pub notifications: bool,
     pub calendar: bool,
     pub focus_minutes: i64,
@@ -526,6 +532,8 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// They stand under their first letter, and beside them are all letters to jump to.
+    pub letters: bool,
     /// Where the quick search stands, how large and how wide it is, and how many results are seen at once.
     pub position: FindAt,
     pub size: FindSize,
@@ -743,7 +751,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, todo_sort: TodoSort::Own, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -753,7 +761,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, letters: false, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {

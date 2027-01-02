@@ -73,6 +73,31 @@ impl Tiles {
         ui.center(name, rect(r.x + 9.0, y.min(r.bottom() - 21.0), r.w - 18.0, 20.0), self.font, 400, c);
     }
 }
+/// The heading of a letter.
+const LETTER: f32 = 26.0;
+/// The listed apps by their first letter. What begins with something else comes first, under one sign.
+fn letters(st: &State) -> Vec<(char, Vec<&smooth_platform::apps::App>)> {
+    let mut v: std::collections::BTreeMap<char, Vec<_>> = Default::default();
+    for a in listed(st) {
+        // An Ł is found under the L.
+        let first = a.name.trim_start().chars().next().map(smooth_core::search::fold).and_then(|c| c.to_uppercase().next());
+        v.entry(first.filter(|c| c.is_alphabetic()).unwrap_or('#')).or_default().push(a);
+    }
+    v.into_iter().collect()
+}
+/// How high the list of all apps is, without its heading.
+fn list_h(st: &State) -> f32 {
+    let t = Tiles::of(st, false);
+    if st.cfg.search.letters { letters(st).iter().map(|l| LETTER + t.height(l.1.len())).sum() } else { t.height(listed(st).len()) }
+}
+/// Where in the scrolled part the apps with that letter begin.
+pub fn letter_at(st: &State, c: char) -> Option<f32> {
+    let t = Tiles::of(st, false);
+    let above = 30.0 + pins_h(st) + groups_h(st) + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 } + 34.0;
+    let all = letters(st);
+    let n = all.iter().position(|l| l.0 == c)?;
+    Some(above + all[..n].iter().map(|l| LETTER + t.height(l.1.len())).sum::<f32>())
+}
 /// The groups somebody has made, with their headings.
 fn groups_h(st: &State) -> f32 {
     st.cfg.bar.start_groups.iter().map(|g| 34.0 + Tiles::of(st, false).height(g.apps.len())).sum()
@@ -121,7 +146,20 @@ pub fn draw(ui: &mut Ui) {
         + pins_h(st)
         + groups_h(st)
         + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
-        + if listed(st).is_empty() { 0.0 } else { 34.0 + Tiles::of(st, false).height(listed(st).len()) };
+        + if listed(st).is_empty() { 0.0 } else { 34.0 + list_h(st) };
+    if st.cfg.search.letters && !listed(st).is_empty() {
+        // All letters there are, one above the other. The list gives them a narrow strip.
+        let strip = a.cut_right(20.0);
+        let all = letters(st);
+        let each = (strip.h / all.len() as f32).min(19.0);
+        let mut y = strip.cy() - each * all.len() as f32 / 2.0;
+        for (c, _) in all {
+            let r = rect(strip.x, y, strip.w, each);
+            ui.spot(r, &c.to_string(), 6.0, Act::Letter(c));
+            ui.center(&c.to_string(), r, (each * 0.62).clamp(7.0, 11.0), 600, ui.c.dim);
+            y += each;
+        }
+    }
     ui.out.body = Some((a, list));
 
     use smooth_platform::util::Folder as F;
@@ -386,7 +424,14 @@ pub fn body(ui: &mut Ui) {
     if !listed(st).is_empty() {
         ui.text(tr("All apps"), a.cut_top(34.0).inset(6.0, 0.0), 13.0, 600, c.dim);
     }
-    row_of(ui, &mut a, listed(st).iter().map(|a| a.id.as_str()));
+    if st.cfg.search.letters {
+        for (c, apps) in letters(st) {
+            ui.text(&c.to_string(), a.cut_top(LETTER).inset(6.0, 0.0), 12.5, 600, ui.c.accent);
+            row_of(ui, &mut a, apps.iter().map(|a| a.id.as_str()));
+        }
+    } else {
+        row_of(ui, &mut a, listed(st).iter().map(|a| a.id.as_str()));
+    }
 }
 
 fn results(ui: &mut Ui, mut a: Rect) {

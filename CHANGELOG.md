@@ -12,8 +12,15 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - The file manager is made of glass, in the colours of the bar, with softer corners. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
+- Badges on the icons of the bar, such as how many messages wait in Discord (Settings, Bar; #80, by vrobot-2).
+- Letters in the list of all apps in Start: click one to get there (Settings, Start and search; #101).
+- Hide the bar on some screens only (Settings, Bar; #99).
+- Keys that open the home panel (Settings, Shortcuts; #102).
+- To-dos can have a day, a star and come back daily or weekly. Rename them with F2, drag them into order, or have them sorted by name or day (#100).
 
 - The bar comes in from its middle, also after something in full screen. It used to start wherever the pointer was, mostly in a corner. Left, right and the pointer can be chosen (Settings, Bar).
+- The settings are in shorter groups with clearer headings. Nothing was taken out.
+- Smooth Terminal scrolls, opens tabs and lights up what is under the pointer smoothly.
 
 Gone:
 
@@ -21,6 +28,10 @@ Gone:
 
 Mended:
 
+- A screenshot no longer brings out the bar that is hidden behind something in full screen.
+- The pill that comes out over a film has the colours of the film and not those of the desktop.
+- The shadow of an open panel no longer falls on the islands beside it (#79).
+- A video that Windows has no codec for says so in the preview under Space. It used to wait forever (#86).
 - "Browse" in the Run window of Windows no longer hangs in Permanent mode.
 - In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.
 - In Permanent mode the Control Panel opens, and so do its pages, such as the installed programs or the network connections.

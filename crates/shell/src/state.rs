@@ -74,6 +74,7 @@ pub enum Menu {
     Language,
     Power,
     Stash(u64),
+    Todo(usize),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
     /// A paired device, by its name.
@@ -125,6 +126,8 @@ pub enum Field {
     Run,
     /// The name of a new group in Start.
     Group,
+    /// The text of a to-do that is being changed.
+    TodoName,
     /// The search in the settings.
     Find,
 }
@@ -224,6 +227,12 @@ pub enum Act {
     Edit(String),
     TodoDone(usize),
     TodoDelete(usize),
+    TodoRename(usize),
+    /// Something about it is changed.
+    TodoSet(usize, Rc<dyn Fn(&mut Todo)>),
+    TodoMove(usize, usize),
+    /// To the first app with that letter.
+    Letter(char),
     NoteOpen(u32),
     /// Show a thread of T3 Code.
     Agent(String),
@@ -461,6 +470,7 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
+    pub todo_edit: Option<usize>,
     pub stash: Stash,
     pub screen: ScreenTime,
     pub github: Vec<(Date, u8, u32)>,
@@ -607,6 +617,7 @@ impl State {
             events: vec![],
             own: vec![],
             todos: vec![],
+            todo_edit: None,
             stash: Default::default(),
             screen: Default::default(),
             github: vec![],

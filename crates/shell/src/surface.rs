@@ -936,6 +936,10 @@ impl Page {
             None => Ok(()),
         }
     }
+    /// How far the list is scrolled.
+    pub fn scrolled(&self) -> f32 {
+        self.body.as_ref().map_or(0.0, |b| b.scroll)
+    }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
     pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
         let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));

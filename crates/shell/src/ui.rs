@@ -31,6 +31,7 @@ pub mod g {
     pub const ADD: char = '\u{E710}';
     pub const DELETE: char = '\u{E74D}';
     pub const PIN: char = '\u{E718}';
+    pub const STAR: char = '\u{E735}';
     pub const UNPIN: char = '\u{E77A}';
     pub const CLOSE: char = '\u{E711}';
     pub const CHECK: char = '\u{E73E}';
