@@ -723,3 +723,5 @@ Width of the islands = 아일랜드 너비
 Install it in the settings, under About. Windows will ask for permission. = 설정의 정보에서 설치하세요. Windows가 권한을 요청합니다.
 Microphone and camera in use = 사용 중인 마이크와 카메라
 A sign beside the clock while a program listens or looks = 프로그램이 사용하는 동안 시계 옆에 표시
+The bar comes in from = 막대가 나타나는 위치
+Also after something in full screen = 전체 화면 뒤에도 같습니다

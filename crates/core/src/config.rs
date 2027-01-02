@@ -59,6 +59,11 @@ choice!(
     StartView { Grid, List, Compact }
 );
 choice!(StartSize { Normal, Large, Larger });
+choice!(
+    /// Where the bar starts to come in from behind its edge, and where it leaves last. Left and right are the top and the bottom
+    /// of an upright one.
+    ComesFrom { Middle, Left, Right, Pointer }
+);
 
 impl FindSize {
     pub fn factor(self) -> f32 {
@@ -353,6 +358,7 @@ pub struct Bar {
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
+    pub comes_from: ComesFrom,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
@@ -685,6 +691,7 @@ impl Default for Bar {
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Never,
+            comes_from: ComesFrom::Middle,
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,

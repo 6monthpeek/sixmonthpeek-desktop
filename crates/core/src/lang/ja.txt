@@ -724,3 +724,5 @@ Width of the islands = アイランドの幅
 Install it in the settings, under About. Windows will ask for permission. = 設定の「バージョン情報」からインストールしてください。Windows が許可を求めます。
 Microphone and camera in use = 使用中のマイクとカメラ
 A sign beside the clock while a program listens or looks = プログラムが使っている間、時計の横に表示
+The bar comes in from = バーが現れる位置
+Also after something in full screen = 全画面表示のあとも同じです

@@ -722,3 +722,5 @@ Width of the islands = Largeur des îlots
 Install it in the settings, under About. Windows will ask for permission. = Installez-la dans les paramètres, sous À propos. Windows demandera l’autorisation.
 Microphone and camera in use = Micro et caméra utilisés
 A sign beside the clock while a program listens or looks = Un signe près de l’horloge tant qu’un programme écoute ou regarde
+The bar comes in from = La barre arrive depuis
+Also after something in full screen = Aussi après un plein écran

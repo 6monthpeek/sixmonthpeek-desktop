@@ -722,3 +722,5 @@ Width of the islands = A szigetek szélessége
 Install it in the settings, under About. Windows will ask for permission. = Telepítsd a beállításokban, a Névjegy alatt. A Windows engedélyt fog kérni.
 Microphone and camera in use = Mikrofon és kamera használatban
 A sign beside the clock while a program listens or looks = Jel az óra mellett, amíg egy program hallgat vagy néz
+The bar comes in from = A sáv innen jön elő
+Also after something in full screen = Teljes képernyő után is

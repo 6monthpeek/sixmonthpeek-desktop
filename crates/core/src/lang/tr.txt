@@ -724,3 +724,5 @@ Width of the islands = Adaların genişliği
 Install it in the settings, under About. Windows will ask for permission. = Ayarlarda Hakkında bölümünden yükleyin. Windows izin isteyecek.
 Microphone and camera in use = Kullanılan mikrofon ve kamera
 A sign beside the clock while a program listens or looks = Bir program dinlerken veya bakarken saatin yanında bir işaret
+The bar comes in from = Çubuk şuradan gelir
+Also after something in full screen = Tam ekrandan sonra da

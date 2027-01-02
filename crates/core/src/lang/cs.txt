@@ -722,3 +722,5 @@ Width of the islands = Šířka ostrůvků
 Install it in the settings, under About. Windows will ask for permission. = Nainstalujte ji v nastavení v části O programu. Windows požádá o svolení.
 Microphone and camera in use = Používaný mikrofon a kamera
 A sign beside the clock while a program listens or looks = Znak u hodin, dokud program poslouchá nebo se dívá
+The bar comes in from = Lišta přijíždí od
+Also after something in full screen = I po něčem na celé obrazovce

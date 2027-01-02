@@ -721,3 +721,5 @@ Width of the islands = Ширина островов
 Install it in the settings, under About. Windows will ask for permission. = Установите её в настройках, в разделе «О программе». Windows спросит разрешения.
 Microphone and camera in use = Микрофон и камера заняты
 A sign beside the clock while a program listens or looks = Знак у часов, пока программа слушает или смотрит
+The bar comes in from = Панель выезжает от
+Also after something in full screen = И после полноэкранного режима

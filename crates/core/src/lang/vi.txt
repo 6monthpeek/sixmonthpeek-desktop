@@ -725,3 +725,5 @@ Width of the islands = Chiều rộng của các đảo
 Install it in the settings, under About. Windows will ask for permission. = Cài đặt trong phần cài đặt, mục Giới thiệu. Windows sẽ hỏi quyền.
 Microphone and camera in use = Micrô và camera đang dùng
 A sign beside the clock while a program listens or looks = Một dấu hiệu cạnh đồng hồ khi có chương trình đang nghe hoặc nhìn
+The bar comes in from = Thanh trượt vào từ
+Also after something in full screen = Cả sau khi xem toàn màn hình

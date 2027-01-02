@@ -725,3 +725,5 @@ Width of the islands = Largura das ilhas
 Install it in the settings, under About. Windows will ask for permission. = Instale nas configurações, em Sobre. O Windows pedirá permissão.
 Microphone and camera in use = Microfone e câmera em uso
 A sign beside the clock while a program listens or looks = Um sinal ao lado do relógio enquanto um programa ouve ou vê
+The bar comes in from = A barra entra a partir de
+Also after something in full screen = Também depois de algo em tela cheia

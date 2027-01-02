@@ -514,6 +514,12 @@ fn rows(l: &mut List, p: Page) {
                 tr("Touch the screen edge to bring it back"),
                 picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
             );
+            let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
+            l.pick(
+                tr("The bar comes in from"),
+                tr("Also after something in full screen"),
+                picks!(cfg.bar.comes_from, bar.comes_from; tr("Middle") => ComesFrom::Middle, first => ComesFrom::Left, last => ComesFrom::Right, tr("Pointer") => ComesFrom::Pointer),
+            );
             match cfg.bar.hide {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),

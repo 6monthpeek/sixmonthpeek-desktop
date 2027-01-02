@@ -9,7 +9,7 @@ use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Coming, Gfx, GlassStyle, Layer, Path, Shape, Thumbs};
-use smooth_core::config::{Edge, Hide, Island, Stand};
+use smooth_core::config::{ComesFrom, Edge, Hide, Island, Stand};
 use smooth_core::layout::Seat;
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -94,6 +94,19 @@ fn springs(st: &State, w: &What) -> bool {
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
+}
+
+/// `ends`: where the islands begin and end on a bar of the length `all`. The middle is that of the screen, as far as there are
+/// islands: a single button in a corner does not move it.
+fn origin(from: ComesFrom, ends: (f32, f32), all: f32, pointer: Option<f32>) -> f32 {
+    let there = ends.0 < ends.1;
+    let middle = if there { (all / 2.0).clamp(ends.0, ends.1) } else { all / 2.0 };
+    match from {
+        ComesFrom::Left if there => ends.0,
+        ComesFrom::Right if there => ends.1,
+        ComesFrom::Pointer => pointer.unwrap_or(middle),
+        _ => middle,
+    }
 }
 
 /// How long an island takes to turn from the picture of the wallpaper to what is really behind it, and back.
@@ -645,7 +658,7 @@ impl Overlay {
         }
 
         if first {
-            self.carry(st, motion, None, |i| self.side.shows(i).then_some(true));
+            self.carry(st, motion, self.origin(st, None), |i| self.side.shows(i).then_some(true));
         }
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
 
@@ -1038,11 +1051,16 @@ impl Overlay {
         self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave())
     }
 
+    /// Where along the bar the wave of the islands starts that comes in, and ends that leaves. `pointer`: where that is, if it is
+    /// on this screen.
+    fn origin(&self, st: &State, pointer: Option<f32>) -> f32 {
+        let ends = self.bar.iter().map(|b| self.seat(b.1.rect)).fold((f32::MAX, f32::MIN), |a, s| (a.0.min(s.at), a.1.max(s.end())));
+        origin(st.cfg.bar.comes_from, ends, self.edge.turn((self.ctx.w, self.ctx.h)).0, pointer)
+    }
     /// Send islands over the edge (`false`) or bring them back (`true`), in a wave that starts at
     /// `from`, a place along the bar, or ends there. Returns how long the last one is on its way.
-    fn carry(&self, st: &State, motion: Motion, from: Option<f32>, which: impl Fn(Island) -> Option<bool>) -> Duration {
+    fn carry(&self, st: &State, motion: Motion, x: f32, which: impl Fn(Island) -> Option<bool>) -> Duration {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
-        let x = from.unwrap_or(self.edge.turn((self.ctx.w, self.ctx.h)).0 / 2.0);
         // Over the edge, `pull` pixels to the side. A pill that lies on an upright bar has further to go.
         let away = |r: Rect, pull: f32, scale: f32| {
             let far = if self.edge.upright() { r.w.max(views::bar::pill_h(st)) + 30.0 } else { 76.0 };
@@ -1089,7 +1107,7 @@ impl Overlay {
         }
         self.clear_frost();
         self.arrived = Instant::now() + ARRIVE;
-        let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
+        let time = self.carry(st, motion, self.origin(st, from), |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
@@ -1114,7 +1132,9 @@ impl Overlay {
         }
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
-    pub fn touched(&mut self, motion: Motion, along: f32) {
+    pub fn touched(&mut self, st: &State, motion: Motion, along: f32) {
+        // The light is where the bar will come from.
+        let along = self.origin(st, Some(along));
         let time = motion.bloom();
         if time.is_zero() || self.side == Side::Here {
             return;
@@ -1390,6 +1410,17 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_bar_comes_from_where_it_was_told_and_not_from_the_pointer() {
+        let corner = Some(1900.0); // where a window was closed
+        let of = |from, pointer| origin(from, (300.0, 1910.0), 1920.0, pointer);
+        assert_eq!(smooth_core::config::Bar::default().comes_from, ComesFrom::Middle);
+        assert_eq!((of(ComesFrom::Middle, corner), of(ComesFrom::Left, corner), of(ComesFrom::Right, corner)), (960.0, 300.0, 1910.0));
+        assert_eq!((of(ComesFrom::Pointer, corner), of(ComesFrom::Pointer, None)), (1900.0, 960.0));
+        // All of them at one end, and none yet.
+        assert_eq!(origin(ComesFrom::Middle, (8.0, 500.0), 1920.0, corner), 500.0);
+        assert_eq!(origin(ComesFrom::Left, (f32::MAX, f32::MIN), 1920.0, None), 960.0);
+    }
     #[test]
     fn the_apps_stay_under_the_pointer() {
         let bar = |pill: f32| {

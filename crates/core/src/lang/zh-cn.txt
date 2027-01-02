@@ -724,3 +724,5 @@ Width of the islands = 岛的宽度
 Install it in the settings, under About. Windows will ask for permission. = 请在设置的“关于”中安装。Windows 会请求许可。
 Microphone and camera in use = 正在使用的麦克风和摄像头
 A sign beside the clock while a program listens or looks = 程序使用时在时钟旁显示标志
+The bar comes in from = 任务栏滑入的起点
+Also after something in full screen = 全屏结束后也一样

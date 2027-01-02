@@ -13,6 +13,8 @@ New, and all of it off or as it was until you choose otherwise (most of it by An
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
 
+- The bar comes in from its middle, also after something in full screen. It used to start wherever the pointer was, mostly in a corner. Left, right and the pointer can be chosen (Settings, Bar).
+
 Gone:
 
 - The bigger picture beside the pointer in the explorer. Space still shows a preview of everything.
