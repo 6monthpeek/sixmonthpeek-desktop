@@ -35,6 +35,7 @@ Gone:
 
 Mended:
 
+- The mark of a chosen row in a menu stands beside its keys and no longer on its icon.
 - Selected pictures in the file manager have the soft highlight of everything else, and no longer the blue square of Windows.
 - In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
 - Icons in the task manager are in the exact middle of their highlight.

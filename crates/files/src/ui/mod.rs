@@ -277,15 +277,17 @@ pub(crate) fn press_amt(key: i32) -> f32 { press_t(key) }
 
 /// `font`, kept for good: for a paint that runs on every frame. Never `DeleteObject` it.
 pub(crate) fn kept_font(px: i32, weight: i32, face: &'static str) -> isize {
-    thread_local!(static KEPT: RefCell<HashMap<(i32, i32, &'static str), isize>> = RefCell::new(HashMap::new()));
+    thread_local!(static KEPT: RefCell<HashMap<(i32, i32, &'static str, u32), isize>> = RefCell::new(HashMap::new()));
     let height = sc(px); // the few sizes of the look, once per scale the window has been at
-    KEPT.with_borrow_mut(|k| *k.entry((height, weight, face)).or_insert_with(|| font_px(height, weight, face)))
+    KEPT.with_borrow_mut(|k| *k.entry((height, weight, face, smoothing())).or_insert_with(|| font_px(height, weight, face)))
 }
 
 pub fn font(px: i32, weight: i32, face: &str) -> isize {
     font_px(sc(px), weight, face)
 }
 
+/// Letters with coloured edges are made for a ground of one colour. What shines through glass would make them rough.
+fn smoothing() -> u32 { if winrust_common::home::look().is_some_and(|l| l.clear) { 4 } else { 5 } } // ANTIALIASED_QUALITY, CLEARTYPE_QUALITY
 pub(super) fn font_px(height: i32, weight: i32, face: &str) -> isize {
-    unsafe { CreateFontW(-height, 0, 0, 0, weight.min(400), 0, 0, 0, 1, 0, 0, 5, 0, w(face).as_ptr()) as isize }
+    unsafe { CreateFontW(-height, 0, 0, 0, weight.min(400), 0, 0, 0, 1, 0, 0, smoothing(), 0, w(face).as_ptr()) as isize }
 }

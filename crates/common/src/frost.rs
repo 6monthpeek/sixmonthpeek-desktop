@@ -87,8 +87,9 @@ pub fn set_kept(h: HWND, kept: u8) {
 /// pixel is from them, the more solid it is: text has no fringes that way, and what is marked lies on the glass as a tint.
 /// GDI leaves alpha at zero, so every pixel has to be set.
 pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
-    /// Colours this far apart have nothing to do with each other.
-    const FAR: u32 = 96;
+    /// Colours this far apart have nothing to do with each other: about as far as a text is from its ground. Nearer, and the
+    /// edges of letters would be solid while they are still dark, which is seen as a rough seam around them.
+    const FAR: u32 = 200;
     let bgra = |c: u32| (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
     let part = |c: u32, s: u32| c >> s & 0xFF;
     let apart = |a: u32, b: u32| [16, 8, 0].into_iter().map(|s| part(a, s).abs_diff(part(b, s))).max().unwrap_or(0);

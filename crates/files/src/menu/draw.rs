@@ -13,7 +13,8 @@ const SEP_H: i32 = 7;
 const EDGE: i32 = 12;
 const ICON_SLOT: i32 = 24;
 const SIDE: i32 = 7; // of the arrow and the check mark, to the right edge
-const RIGHT: i32 = 26; // kept free after the label: the arrow of a submenu stands there
+const RIGHT: i32 = 36; // kept free after the label: the arrow of a submenu or the mark stands there
+const GAP: i32 = 6; // between the icon and the label, more than what the slot of the icon leaves free
 const ICON_PX: i32 = 14;
 const GLYPH_PX: i32 = 14; // symbol glyphs follow DPI only, not text scale
 pub(super) const PAD: i32 = 4;
@@ -159,7 +160,7 @@ unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
         SelectObject(dc, old);
         DeleteObject(f);
         ReleaseDC(h, dc);
-        (mi.itemWidth, mi.itemHeight) = ((width + sc(EDGE + RIGHT - 4 + if e.bare { 12 } else { ICON_SLOT } + if e.checked { 8 } else { 0 })) as u32, sc(MROW) as u32);
+        (mi.itemWidth, mi.itemHeight) = ((width + sc(EDGE + RIGHT - 4 + if e.bare { 12 } else { ICON_SLOT + GAP } + if e.checked { 8 } else { 0 })) as u32, sc(MROW) as u32);
         return true;
     }
     let di = &*(lp as *const DRAWITEMSTRUCT);
@@ -206,7 +207,7 @@ unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     if e.sub { text(dc, "\u{E76C}", right, pal().dim, DT_CENTER); }
 
     SelectObject(dc, f_txt);
-    let mut bounds = RECT { left: r.left + sc(EDGE + if e.bare { 0 } else { ICON_SLOT }), right: r.right - sc(RIGHT), ..r };
+    let mut bounds = RECT { left: r.left + sc(EDGE + if e.bare { 0 } else { ICON_SLOT + GAP }), right: r.right - sc(RIGHT), ..r };
     if !shortcut.is_empty() {
         let sr = bounds;
         draw_text(dc, shortcut, sr, pal().dim, DT_RIGHT | DT_NOPREFIX);
