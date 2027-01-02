@@ -178,7 +178,7 @@ unsafe fn paint(h: HWND) {
             }
             let mut text = [0u16; 512];
             let n = GetWindowTextW(h, text.as_mut_ptr(), 512);
-            let f = font("Segoe UI", px(h, 12), if crate::frost::on(h) { ANTIALIASED_QUALITY } else { CLEARTYPE_QUALITY } as u32);
+            let f = font("Segoe UI", px(h, 12), CLEARTYPE_QUALITY as u32);
             let before = SelectObject(mem, f as HGDIOBJ);
             SetTextColor(mem, ink);
             let mut r = RECT { left: x, top: mid - px(h, 12), right: all[0].1.left - px(h, 8), bottom: mid + px(h, 12) };
