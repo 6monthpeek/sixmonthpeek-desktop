@@ -762,3 +762,5 @@ Win+R opens ours instead of the one of Windows = Win+R で Windows のものの�
 QR code = QR コード
 One strip of glass = 一枚のガラスの帯
 When maximised = 最大化時
+Glow at the edge = 端の光
+Where you touch it to bring the bar back = バーを戻すために触れた場所

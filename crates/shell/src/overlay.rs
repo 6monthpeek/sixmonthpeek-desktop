@@ -1258,7 +1258,7 @@ impl Overlay {
         // The light is where the bar will come from.
         let along = self.origin(st, Some(along));
         let time = motion.bloom();
-        if time.is_zero() || self.side == Side::Here {
+        if time.is_zero() || self.side == Side::Here || !st.cfg.bar.edge_glow {
             return;
         }
         if self.side == Side::Gone {

@@ -763,3 +763,5 @@ Win+R opens ours instead of the one of Windows = Win+R mở cửa sổ của ch�
 QR code = Mã QR
 One strip of glass = Một dải kính liền
 When maximised = Khi phóng to
+Glow at the edge = Ánh sáng ở mép
+Where you touch it to bring the bar back = Nơi bạn chạm để gọi thanh trở lại

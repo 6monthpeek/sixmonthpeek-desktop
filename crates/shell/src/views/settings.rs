@@ -535,6 +535,9 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.bar.comes_from, bar.comes_from; tr("Auto") => ComesFrom::Auto, tr("Middle") => ComesFrom::Middle, first => ComesFrom::Left, last => ComesFrom::Right, tr("Pointer") => ComesFrom::Pointer),
             );
             l.note(tr("Automatic: the middle, or the pointer if the bar hides"));
+            if cfg.bar.hide != Hide::Never || cfg.bar.hide_apart {
+                l.toggle(tr("Glow at the edge"), tr("Where you touch it to bring the bar back"), cfg.bar.edge_glow, |c| c.bar.edge_glow ^= true);
+            }
             match cfg.bar.hide {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),

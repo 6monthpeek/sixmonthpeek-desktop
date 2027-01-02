@@ -119,7 +119,10 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             }
             WM_SIZE => {
                 let list = ST.with_borrow(|st| st.list);
-                let (cw, ch) = ((lp & 0xFFFF) as i32, ((lp >> 16) & 0xFFFF) as i32);
+                // Shown for the first time a window is told of the size it would have with the border of Windows, which ours has not.
+                let mut c = RECT::default();
+                GetClientRect(h, &mut c);
+                let (cw, ch) = (c.right, c.bottom);
                 if desk() {
                     if wp == SIZE_MINIMIZED as usize { ShowWindow(h, SW_SHOWNOACTIVATE); return 0; } // else a lone "rs-desktop" title bar (#3423)
                     place_desk_list(list);

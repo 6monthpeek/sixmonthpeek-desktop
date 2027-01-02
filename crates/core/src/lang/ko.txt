@@ -761,3 +761,5 @@ Win+R opens ours instead of the one of Windows = Win+R이 Windows 창 대신 우
 QR code = QR 코드
 One strip of glass = 하나의 유리 띠
 When maximised = 최대화할 때
+Glow at the edge = 가장자리 빛
+Where you touch it to bring the bar back = 막대를 다시 불러오려고 닿은 곳

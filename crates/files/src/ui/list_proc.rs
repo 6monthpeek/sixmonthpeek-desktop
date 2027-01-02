@@ -281,10 +281,10 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     if (goes || matches!(m, WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_HSCROLL | LVM_SCROLL | LVM_ENSUREVISIBLE)) && EDIT_ROW.get() < 0 && !desk()
         && IsWindowVisible(h) != 0 && SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_LIST as isize
     {
-        DefWindowProcW(h, WM_SETREDRAW, 0, 0);
-        let taken = if m == WM_KEYDOWN { range_sel::on_key_down(h, wp, lp) } else { None };
-        let result = taken.unwrap_or_else(|| DefSubclassProc(h, m, wp, lp));
-        DefWindowProcW(h, WM_SETREDRAW, 1, 0);
+        let result = slide::unseen(h, || {
+            let taken = if m == WM_KEYDOWN { range_sel::on_key_down(h, wp, lp) } else { None };
+            taken.unwrap_or_else(|| DefSubclassProc(h, m, wp, lp))
+        });
         RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_NOERASE);
         return result;
     }

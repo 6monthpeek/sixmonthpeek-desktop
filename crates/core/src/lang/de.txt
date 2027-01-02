@@ -760,3 +760,5 @@ Win+R opens ours instead of the one of Windows = Win+R öffnet unseres statt dem
 QR code = QR-Code
 One strip of glass = Ein Streifen aus Glas
 When maximised = Bei maximiertem Fenster
+Glow at the edge = Leuchten am Rand
+Where you touch it to bring the bar back = Wo Sie ihn berühren, um die Leiste zurückzuholen

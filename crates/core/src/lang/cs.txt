@@ -760,3 +760,5 @@ Win+R opens ours instead of the one of Windows = Win+R otevře naše místo okna
 QR code = QR kód
 One strip of glass = Jeden pás skla
 When maximised = Při maximalizaci
+Glow at the edge = Záře na okraji
+Where you touch it to bring the bar back = Tam, kde se ho dotknete, aby se lišta vrátila

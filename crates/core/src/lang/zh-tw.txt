@@ -762,3 +762,5 @@ Win+R opens ours instead of the one of Windows = Win+R 開啟我們的視窗，�
 QR code = QR 碼
 One strip of glass = 一整條玻璃
 When maximised = 視窗最大化時
+Glow at the edge = 邊緣光暈
+Where you touch it to bring the bar back = 在您觸碰邊緣以喚回工作列的位置

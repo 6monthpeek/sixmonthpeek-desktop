@@ -421,6 +421,8 @@ pub struct Bar {
     pub backing: Backing,
     #[serde(rename = "comes_out_of")]
     pub comes_from: ComesFrom,
+    /// The edge lights up where the pointer touches it to bring the bar back.
+    pub edge_glow: bool,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
@@ -773,6 +775,7 @@ impl Default for Bar {
             hides: BTreeMap::new(),
             backing: Backing::Off,
             comes_from: ComesFrom::Auto,
+            edge_glow: true,
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,

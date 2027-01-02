@@ -762,3 +762,5 @@ Win+R opens ours instead of the one of Windows = Win+R, Windows’unki yerine bi
 QR code = QR kodu
 One strip of glass = Tek parça cam şerit
 When maximised = Pencere büyütülünce
+Glow at the edge = Kenarda parıltı
+Where you touch it to bring the bar back = Çubuğu geri getirmek için dokunduğunuz yerde
