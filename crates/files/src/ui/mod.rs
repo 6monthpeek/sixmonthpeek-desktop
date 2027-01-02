@@ -83,7 +83,35 @@ pub use winrust_common::style::{pal, ui_face};
 // sunk surfaces: darker than the window on the dark styles, white on the light one
 // a background the user picked is used as is: darkened, a white one turned grey (#355)
 pub(crate) fn own_bg() -> bool { winrust_common::style::custom_colors().is_some_and(|c| c[0] != u32::MAX) }
-pub fn listbg() -> u32 { let light = winrust_common::style::style().light(); if !light && winrust_common::home::look().is_some_and(|l| l.clear) { return mix(pal().bg, pal().text, 0.035); } if light && winrust_common::home::look().is_some_and(|l| l.clear) { winrust_common::style::card() } else if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
+/// The colour Windows gives the track of a dark scrollbar. On glass the list has the same, or the track would be a strip of its own.
+fn gutter() -> Option<u32> {
+    thread_local!(static KNOWN: Option<u32> = unsafe { track() });
+    KNOWN.with(|k| *k)
+}
+unsafe fn track() -> Option<u32> {
+    use windows_sys::Win32::UI::Controls::{CloseThemeData, DrawThemeBackground, OpenThemeData};
+    unsafe {
+        let theme = OpenThemeData(ptr::null_mut(), w("DarkMode_Explorer::ScrollBar").as_ptr());
+        if theme == 0 { return None; }
+        let (dc, r) = (CreateCompatibleDC(ptr::null_mut()), RECT { left: 0, top: 0, right: 17, bottom: 64 });
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: r.right, biHeight: -r.bottom, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        let mut bits = ptr::null_mut();
+        let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
+        let mut found = None;
+        if !bmp.is_null() {
+            let old = SelectObject(dc, bmp as _);
+            const UPPER_TRACK: i32 = 7;
+            if DrawThemeBackground(theme, dc, UPPER_TRACK, 1, &r, ptr::null()) >= 0 { found = Some(GetPixel(dc, 8, 32)).filter(|c| *c != 0xFFFF_FFFF); }
+            SelectObject(dc, old);
+            DeleteObject(bmp as _);
+        }
+        DeleteDC(dc);
+        CloseThemeData(theme);
+        found
+    }
+}
+pub fn listbg() -> u32 { let light = winrust_common::style::style().light(); if !light && winrust_common::home::look().is_some_and(|l| l.clear) { return gutter().unwrap_or_else(|| mix(pal().bg, pal().text, 0.035)); } if light && winrust_common::home::look().is_some_and(|l| l.clear) { winrust_common::style::card() } else if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
 /// Behind the names of the columns. On glass the list is one piece with them.
 pub fn headbg() -> u32 { if winrust_common::home::look().is_some_and(|l| l.clear) { listbg() } else { pal().bg } }
 pub fn pill() -> u32 { if own_bg() { mix(pal().bg, pal().text, 0.06) } else if winrust_common::style::style().light() { mix(pal().bg, pal().text, 0.06) } else { mix(pal().bg, 0, 0.35) } }

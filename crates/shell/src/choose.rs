@@ -147,12 +147,12 @@ impl Dialog {
             [] => self.press(IDCANCEL),
             [one] => {
                 self.say(one);
-                // The one for folders may only go there, and wants to hear once more that this is the one.
+                // The one for folders only goes there, or stays if it is there already. With nothing typed it takes the folder it shows.
                 let since = Instant::now();
                 while self.folder && self.there() {
                     std::thread::sleep(Duration::from_millis(50));
-                    if since.elapsed() > Duration::from_millis(700) {
-                        self.press(IDOK);
+                    if since.elapsed() > Duration::from_millis(600) {
+                        self.say("");
                         break;
                     }
                 }
