@@ -33,6 +33,7 @@ Gone:
 
 Mended:
 
+- In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
 - Icons in the task manager are in the exact middle of their highlight.
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
 - The pill that comes out over a film has the colours of the film and not those of the desktop.

@@ -229,7 +229,9 @@ pub fn place_edit(chrome: HWND) {
         } else {
             sc(16)
         };
-        MoveWindow(edit, p.left + sc(40), (p.top + p.bottom - eh) / 2, (p.right - p.left - sc(40) - right_pad).max(0), eh, 1);
+        // its text begins where that of the path did, so that nothing moves when it is clicked
+        let left = sc(45);
+        MoveWindow(edit, p.left + left, (p.top + p.bottom - eh) / 2, (p.right - p.left - left - right_pad).max(0), eh, 1);
         if GetFocus() != edit { ShowWindow(edit, SW_HIDE); } // the path parts are painted instead until the pill is clicked
     }
 }
