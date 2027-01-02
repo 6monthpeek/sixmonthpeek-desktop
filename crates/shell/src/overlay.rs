@@ -123,6 +123,8 @@ const SETTLE: Duration = Duration::from_millis(500);
 const SPROUT: f32 = 26.0;
 /// How long the islands need at most to come over the edge.
 const ARRIVE: Duration = Duration::from_millis(700);
+/// The pill alone has the shortest way.
+const ALONE: Duration = Duration::from_millis(420);
 /// Does one of these windows lie under an island at `r`, on the screen that begins at `corner`?
 fn covers(wins: &[(i32, i32, i32, i32)], corner: (i32, i32), scale: f32, r: Rect) -> bool {
     let r = px(r, scale).offset(corner.0 as f32, corner.1 as f32);
@@ -1126,7 +1128,10 @@ impl Overlay {
             self.alone = alone;
         }
         self.clear_frost();
-        self.arrived = Instant::now() + ARRIVE;
+        if side == Side::Pill && was == Side::Gone {
+            self.picture_for_pill();
+        }
+        self.arrived = Instant::now() + if side == Side::Pill { ALONE } else { ARRIVE };
         let time = self.carry(st, motion, self.origin(st, from), |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
@@ -1138,6 +1143,19 @@ impl Overlay {
             self.wake();
         }
         self.mask(st);
+    }
+    /// On its way the pill shows a picture of what is behind it: of the film, not of the desktop. Taken while nothing of ours is
+    /// on that screen.
+    fn picture_for_pill(&mut self) {
+        let Some(layer) = self.frame_layer.as_ref().filter(|_| self.style.limited_host) else { return };
+        let (Some(all), Some(r)) = (win::panel_background(self.m.x, self.m.y, self.m.w, self.m.h), self.island(Island::Pill)) else { return };
+        let (long, len) = (self.edge.turn((self.ctx.w, self.ctx.h)).0, self.edge.turn((r.w, r.h)).0);
+        let r = px(self.edge.slide(r, ((long - len) / 2.0).round()), self.scale);
+        let frame = win::behind(&all, self.m.w, [r.x, r.y, r.w, r.h]);
+        let b = Bitmap::new(frame.w, frame.h, frame.bgra);
+        if layer.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(&b, p.area(), 0.0, 1.0)).is_ok() {
+            b.release_upload();
+        }
     }
     fn wake(&mut self) {
         self.hide_at = None;
@@ -1302,7 +1320,8 @@ impl Overlay {
             let of_bar = self.bar.iter().any(|b| std::ptr::eq(&b.1, s)) || s.grown;
             let mut back = false;
             if island && !out {
-                let here = self.side == Side::Here && !self.alone;
+                // The pill alone is there for what is full screen: that is what is behind it, and not the wallpaper.
+                let here = self.side == Side::Here && !self.alone || self.side == Side::Pill && s.what == What::Island(Island::Pill);
                 if here && covers(&self.under, (self.m.x, self.m.y), self.scale, s.rect) {
                     if now < self.arrived {
                         next = Some(next.map_or(self.arrived, |n: Instant| n.min(self.arrived)));
