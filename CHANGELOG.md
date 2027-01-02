@@ -30,7 +30,7 @@ Mended:
 
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
 - The pill that comes out over a film has the colours of the film and not those of the desktop.
-- The shadow of an open panel no longer falls on the islands beside it (#79).
+- The islands beside an open panel keep one shade. A strip of them next to it used to be darker or lighter (#79).
 - A video that Windows has no codec for says so in the preview under Space. It used to wait forever (#86).
 - "Browse" in the Run window of Windows no longer hangs in Permanent mode.
 - In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.

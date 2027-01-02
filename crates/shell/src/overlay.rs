@@ -231,6 +231,8 @@ pub struct Overlay {
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
     pop: Option<Surface>,
+    /// Where the open panel last stood.
+    stood: Option<Rect>,
     sheet: Option<Surface>,
     /// What the panel beside an upright bar came out of, and goes back into.
     origin: Option<Shape>,
@@ -315,6 +317,7 @@ impl Overlay {
             bar: vec![],
             carriers: vec![],
             pop: None,
+            stood: None,
             sheet: None,
             origin: None,
             menu: None,
@@ -599,6 +602,13 @@ impl Overlay {
         let calm = |w: &What, r: Rect| clear && matches!(w, What::Island(_)) && !covers(&under, corner, k, r);
         let unseen = std::mem::take(&mut self.unseen);
 
+        // A panel on its way has what is around it painted anew, and so a strip of the islands beside it, which then has
+        // another shade than the rest of them. So all of each is, until a moment after it has arrived.
+        let stands = panel.as_ref().filter(|p| !in_the_middle(&p.what)).map(|p| match grown {
+            Some((i, _)) => places.iter().find(|p| p.0 == i).map_or_else(|| rect_of(p), |p| p.1),
+            None => rect_of(p),
+        });
+        let stirred = std::mem::replace(&mut self.stood, stands) != stands;
         let mut old = std::mem::take(&mut self.bar);
         for (i, r) in &places {
             let what = panel.as_ref().map(|p| &p.what).filter(|_| grown.is_some_and(|(owner, _)| owner == *i)).cloned().unwrap_or(What::Island(*i));
@@ -627,6 +637,9 @@ impl Overlay {
                     };
                     s.glass.calm(on, time, delay)?;
                     s.glass.wake(!matches!(what, What::Island(_)))?;
+                    if stirred && matches!(what, What::Island(_)) {
+                        s.glass.renew(Duration::from_millis(1200))?;
+                    }
                     s.turning |= opens || closes;
                     if opens || held {
                         s.glass.lift(0.0, motion.feedback())?;
@@ -741,9 +754,6 @@ impl Overlay {
                     let over = matches!(p.what, What::StartFolder(_)) || matches!(p.what, What::Menu(_)) && lower.iter().any(|b| b.x < r.right() && r.x < b.right() && b.y < r.bottom() && r.y < b.bottom());
                     let mut s = Surface::new(&cx, &self.style, size, &p.what, r, anchor, over)?;
                     self.panels.Children()?.InsertAtTop(&s.glass.root)?;
-                    if !over && !in_the_middle(&p.what) && !matches!(p.what, What::Menu(_) | What::Tip(_)) {
-                        s.glass.cast_under(&self.bars)?;
-                    }
                     let at = match &p.what {
                         What::Menu(_) => (p.from.x, p.from.y),
                         w if in_the_middle(w) => (r.cx(), r.cy()),

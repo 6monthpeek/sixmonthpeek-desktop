@@ -226,13 +226,6 @@ pub struct Shape {
     pub radius: f32,
 }
 
-impl Drop for Glass {
-    fn drop(&mut self) {
-        if let Some((host, v)) = self.lower.take() {
-            let _ = host.Children().and_then(|c| c.Remove(&v));
-        }
-    }
-}
 pub struct Glass {
     gfx: Rc<Gfx>,
     pub root: ContainerVisual,
@@ -240,8 +233,6 @@ pub struct Glass {
     backdrop: SpriteVisual,
     tint: SpriteVisual,
     shadow: SpriteVisual,
-    /// Where the shadow lies when other glass is to lie between it and this one, and in what, see `cast_under`.
-    lower: RefCell<Option<(ContainerVisual, ContainerVisual)>>,
     rim: SpriteVisual,
     /// Its colours, and its shape: a line of one pixel around the glass.
     line: CompositionMaskBrush,
@@ -389,7 +380,6 @@ impl Glass {
             backdrop,
             tint,
             shadow,
-            lower: RefCell::new(None),
             rim,
             line,
             all: Cell::new(overlay),
@@ -436,30 +426,6 @@ impl Glass {
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
-    }
-    /// Have the shadow fall behind all that is in `host`, which lies under this glass: on what is around it, but not on
-    /// the glass next to it, where it would be seen as a stain.
-    pub fn cast_under(&self, host: &ContainerVisual) -> Result<()> {
-        let v = self.gfx.compositor.CreateContainerVisual()?;
-        // It moves as if it were still a part of it.
-        for what in [h!("Offset"), h!("CenterPoint"), h!("Scale"), h!("Opacity")] {
-            let x = self.gfx.compositor.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("g.{what}")))?;
-            x.SetReferenceParameter(h!("g"), &self.root)?;
-            v.StartAnimation(what, &x)?;
-        }
-        v.SetIsVisible(self.visible())?;
-        self.root.Children()?.Remove(&self.shadow)?;
-        v.Children()?.InsertAtTop(&self.shadow)?;
-        host.Children()?.InsertAtBottom(&v)?;
-        self.lower.replace(Some((host.clone(), v)));
-        Ok(())
-    }
-    /// All of it, with the shadow.
-    fn seen(&self, on: bool) -> Result<()> {
-        if let Some((_, v)) = &*self.lower.borrow() {
-            v.SetIsVisible(on)?;
-        }
-        self.root.SetIsVisible(on)
     }
     /// A formula in which `g` is the shape.
     fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {
@@ -981,7 +947,7 @@ impl Glass {
     pub fn show(&self) -> Result<()> {
         self.visible.set(true);
         self.fade_until.set(None);
-        self.seen(true)?;
+        self.root.SetIsVisible(true)?;
         self.dim(None, 1.0, Duration::ZERO, Duration::ZERO)?;
         self.steady(false)?;
         scale(&self.root, None, 1.0, None, Duration::ZERO)
@@ -990,7 +956,7 @@ impl Glass {
         self.wake(false)?;
         self.visible.set(false);
         self.fade_until.set(None);
-        self.seen(false)
+        self.root.SetIsVisible(false)
     }
     /// Which shadow it casts, `size` times as large as usual. Call it before `style`.
     pub fn cast(&self, cast: Cast, size: f32) {
