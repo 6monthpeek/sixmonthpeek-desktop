@@ -189,6 +189,9 @@ pub unsafe extern "system" fn nav_proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) 
     match m {
         WM_PAINT => paint_nav(h),
         WM_ERASEBKGND => return 1,
+        // The bar beside the rows comes or goes with the height, and they are wider or narrower then: all of it is painted, not
+        // only what is new at the bottom.
+        WM_SIZE => { InvalidateRect(h, ptr::null(), 0); }
         WM_DESTROY => stop_nav_anim(h),
         WM_TIMER if wp == 4 => { InvalidateRect(h, ptr::null(), 0); }
         WM_TIMER if wp == 5 => step_nav_anim(h),

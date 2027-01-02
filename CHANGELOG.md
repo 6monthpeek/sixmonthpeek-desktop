@@ -40,6 +40,7 @@ Mended:
 - The mark of a chosen row in a menu stands beside its keys and no longer on its icon.
 - Selected pictures in the file manager have the soft highlight of everything else, and no longer the blue square of Windows.
 - In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
+- The pane on the left of the file manager is painted anew as a whole when the window gets larger or smaller. The highlight could be cut in half.
 - Icons in the task manager are in the exact middle of their highlight.
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
 - The pill that comes out over a film has the colours of the film and not those of the desktop.
