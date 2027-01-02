@@ -571,6 +571,10 @@ fn rows(l: &mut List, p: Page) {
                 c.bar.edge_gap = defaults.edge_gap;
                 c.bar.work_area_gap = defaults.work_area_gap;
             })));
+            l.wide(
+                tr("One strip of glass"),
+                picks!(cfg.bar.backing, bar.backing; tr("Off") => Backing::Off, tr("When maximised") => Backing::Filled, tr("Always") => Backing::Always),
+            );
             l.section(tr("Islands"));
             if !cfg.bar.locked {
                 l.note(tr("Drag islands along the bar to arrange them."));

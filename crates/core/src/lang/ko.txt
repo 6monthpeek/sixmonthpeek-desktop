@@ -758,3 +758,6 @@ Own = 직접 입력
 Run window = 실행 창
 Same share of every screen = 모든 화면에서 같은 비율
 Win+R opens ours instead of the one of Windows = Win+R이 Windows 창 대신 우리 창을 엽니다
+QR code = QR 코드
+One strip of glass = 하나의 유리 띠
+When maximised = 최대화할 때

@@ -630,6 +630,9 @@ pub fn under_another(h: isize) -> bool {
 }
 
 /// The monitor a window covers completely, taskbar area included.
+pub fn zoomed(h: isize) -> bool {
+    unsafe { IsZoomed(hwnd(h)) }.as_bool()
+}
 pub fn fullscreen(h: isize) -> Option<isize> {
     if is_screenshot_tool(h) {
         return None;
@@ -785,11 +788,7 @@ pub enum Change {
     Taskbar,
     /// A window like the one Windows shows the volume in; which one.
     Bubble(isize),
-    /// A dialog of Windows; which one. Only while `DIALOGS`.
-    Dialog(isize),
 }
-/// Somebody wants to know of the dialogs of other programs.
-pub static DIALOGS: AtomicBool = AtomicBool::new(false);
 
 /// Something was started from the bar, and its window is waited for.
 pub static STARTING: AtomicBool = AtomicBool::new(false);
@@ -859,7 +858,6 @@ pub fn watch(post: Post<Change>) {
             EVENT_OBJECT_SHOW => {
                 match class(h).as_str() {
                     "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
-                    "#32770" if DIALOGS.load(Relaxed) => return tell(Change::Dialog(id(h))),
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
                     _ if STARTING.load(Relaxed) && program(h) => return tell(Change::Opened(id(h))),
                     _ => return,

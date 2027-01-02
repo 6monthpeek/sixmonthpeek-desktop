@@ -115,6 +115,20 @@ unsafe fn shape() {
 
 /// WM_MEASUREITEM / WM_DRAWITEM for our items; false: an extension or the default window proc owns it.
 pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
+    let done = paint(h, msg, lp);
+    if done && msg == WM_DRAWITEM && chrome::glassy() {
+        let di = &*(lp as *const DRAWITEMSTRUCT);
+        let all = SaveDC(di.hDC);
+        SelectClipRgn(di.hDC, ptr::null_mut()); // that of a row with an arrow is empty by now
+        winrust_common::frost::retouch(di.hDC, di.rcItem, &[pal().bg], KEPT);
+        RestoreDC(di.hDC, all);
+    }
+    done
+}
+/// How much of the ground a menu of glass keeps, of 255.
+const KEPT: u32 = 90;
+
+unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     if msg == WM_MEASUREITEM {
         let mi = &mut *(lp as *mut MEASUREITEMSTRUCT);
         let Some(e) = ours(mi.CtlType, mi.itemData) else { return false };

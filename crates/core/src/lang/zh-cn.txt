@@ -759,3 +759,6 @@ Own = 自定义
 Run window = 运行窗口
 Same share of every screen = 在每个屏幕上占相同比例
 Win+R opens ours instead of the one of Windows = Win+R 打开我们的窗口，而不是 Windows 的
+QR code = 二维码
+One strip of glass = 一整条玻璃
+When maximised = 窗口最大化时

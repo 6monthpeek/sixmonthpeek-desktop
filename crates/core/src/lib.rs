@@ -23,6 +23,7 @@ pub mod stash;
 pub mod store;
 pub mod tasks;
 pub mod toast;
+pub mod qr;
 pub mod todo;
 pub mod tray_menu;
 

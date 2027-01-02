@@ -757,3 +757,6 @@ Own = Vlastní
 Run window = Okno Spustit
 Same share of every screen = Stejný podíl na každé obrazovce
 Win+R opens ours instead of the one of Windows = Win+R otevře naše místo okna Windows
+QR code = QR kód
+One strip of glass = Jeden pás skla
+When maximised = Při maximalizaci

@@ -43,7 +43,7 @@ pub unsafe fn paint_status(h: HWND) {
         let mut hr: RECT = std::mem::zeroed();
         if !hdr.is_null() && IsWindowVisible(hdr) != 0 && GetClientRect(hdr, &mut hr) != 0 && hr.bottom > 0 {
             let hg = rc(nw, top, right, (top + hr.bottom).min(bottom));
-            fill(dc, hg, pal().bg, 0);
+            fill(dc, hg, headbg(), 0);
             winrust_common::style::backdrop(dc, hg, sc(100) as f32 / 100.0);
         }
         // the drag box of a margin drag also covers the margin strip between the pane and the list

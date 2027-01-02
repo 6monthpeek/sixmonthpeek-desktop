@@ -6,9 +6,9 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 /// How much of a background colour stays over the blur, of 255.
-pub const KEPT: u32 = 176;
+pub const KEPT: u32 = 138;
 /// The same of a list of files: names are to be read.
-pub const LIST: u8 = 204;
+pub const LIST: u8 = 200;
 const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
 
 /// Glass belongs to a window of its own. What lies in it, also of another process, shows that one's.

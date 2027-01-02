@@ -9,10 +9,12 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - Quick search: choose where it opens, how large and how wide it is, and how many results are seen at once (Settings, Start and search; #21).
 - Start as a grid, a list or close together, in three sizes, and with groups of apps under names of your own (Settings, Start and search; #7).
 - Stretch the islands of the bar: drag an end to make one wider (Settings, Bar).
-- The file manager is made of glass, all of it, in the colours of the bar, with softer corners. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
+- The file manager is made of glass, all of it, in the colours of the bar, with softer corners, and so are its menus and the one of the desktop. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
 - Choose files with our file manager, in browsers and other programs, too, where Windows would open a window of its own. On where it replaces File Explorer. Hold Shift to get the one of Windows (Settings, General).
 - Startpage, or any search engine you have the address of (Settings, Start and search; #104).
 - The same share of every screen: for two screens of different resolution (Settings, General).
+- One strip of glass behind all of the bar, always or only while a window is maximised (Settings, Bar; from Smooth by fursonek).
+- QR codes: a copied link as a code for the camera of your phone, under Win+V or in its menu (from Smooth by fursonek).
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
 - Badges on the icons of the bar, such as how many messages wait in Discord (Settings, Bar; #80, by vrobot-2).

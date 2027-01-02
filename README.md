@@ -72,7 +72,7 @@ most of the work went into what you feel rather than what you can list:
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, GitHub activity, screen time, wallpaper. Drag islands and apps to
 reorder them. Icons grow under the pointer, windows show live previews that can be dragged to where the window should go, a program that wants you turns amber.
 It appears on every screen, at any of its four edges, and can hide by itself, also on some screens only. Icons can show badges, such as how many messages wait.
-It can be taller, its islands can be stretched, and it can take the same share of screens of different resolution. Each island can stay with the others in the middle or stand at either end of the
+It can be taller, lie on one strip of glass from side to side, its islands can be stretched, and it can take the same share of screens of different resolution. Each island can stay with the others in the middle or stand at either end of the
 screen.
 
 **The clock** can show seconds. In *Settings → General*, turn on *Show seconds* for Automatic, 24 h or 12 h.
@@ -122,7 +122,7 @@ Both wait in *Settings → General* until you want them.
 **The task manager** opens with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>: processes, performance with graphs for every disk, network and graphics card, app
 history, startup, users, services, and rules that a program keeps after a restart.
 
-**What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files and pictures. Type to search, and <kbd>Enter</kbd> puts it right where you were typing.
+**What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files and pictures. Type to search, and <kbd>Enter</kbd> puts it right where you were typing. A link becomes a QR code for your phone.
 **A screenshot** flies into the pill and waits there for a few seconds. Drag it straight into a chat or a folder.
 
 **Alt+Tab** shows live windows: type to filter, press a number to jump, <kbd>Delete</kbd> to close. **Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app,

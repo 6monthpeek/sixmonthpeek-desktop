@@ -759,3 +759,6 @@ Own = Kendi
 Run window = Çalıştır penceresi
 Same share of every screen = Her ekranda aynı oran
 Win+R opens ours instead of the one of Windows = Win+R, Windows’unki yerine bizimkini açar
+QR code = QR kodu
+One strip of glass = Tek parça cam şerit
+When maximised = Pencere büyütülünce

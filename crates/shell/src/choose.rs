@@ -5,8 +5,11 @@ use smooth_platform::{util, wins};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING};
@@ -89,8 +92,6 @@ struct Dialog {
     all: Vec<HWND>,
 }
 fn read(h: HWND) -> Option<Dialog> {
-    const NAMES: i32 = 0x47C;
-    const FOLDER: i32 = 0x480;
     let all = inside(h);
     // Both have the view of the file manager of Windows.
     all.iter().find(|c| class(**c) == "DUIViewWndClassName")?;
@@ -127,13 +128,7 @@ impl Dialog {
         names.iter().filter_map(|n| kind(n)).collect::<Vec<_>>().join("|")
     }
     fn hide(&self, on: bool) -> bool {
-        unsafe {
-            let bits = (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as i32;
-            let ex = GetWindowLongW(self.window, GWL_EXSTYLE);
-            SetWindowLongW(self.window, GWL_EXSTYLE, if on { ex | bits } else { ex & !bits });
-            // Of a program with more rights than ours nothing can be changed.
-            !on || SetLayeredWindowAttributes(self.window, COLORREF(0), 0, LWA_ALPHA).is_ok()
-        }
+        hide(self.window, on)
     }
     fn say(&self, t: &str) {
         let t = HSTRING::from(t);
@@ -197,22 +192,85 @@ fn kind(says: &str) -> Option<String> {
     Some(format!("{}|{patterns}", if name.is_empty() { &patterns } else { name }))
 }
 
-/// A window of that class came up in another program. If it is for opening files, ours takes its place. With Shift held it does not.
-pub fn instead(h: isize) {
-    if unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) } < 0 {
+const NAMES: i32 = 0x47C;
+const FOLDER: i32 = 0x480;
+/// Fields that say so are made before their window is shown: then it can go out of sight without ever having been seen.
+unsafe extern "system" fn hook(_: HWINEVENTHOOK, ev: u32, h: HWND, obj: i32, child: i32, _: u32, _: u32) {
+    if obj != OBJID_WINDOW.0 || child != 0 || h.is_invalid() {
         return;
     }
+    if ev == EVENT_OBJECT_SHOW {
+        if class(h) == "#32770" {
+            instead(h);
+        }
+        return;
+    }
+    let what = (unsafe { GetDlgCtrlID(h) }, class(h));
+    if what == (NAMES, "ComboBoxEx32".to_string()) || what == (FOLDER, "Edit".to_string()) {
+        let root = unsafe { GetAncestor(h, GA_ROOT) };
+        if class(root) == "#32770" && !unsafe { IsWindowVisible(root) }.as_bool() && !kept() {
+            hide(root, true);
+        }
+    }
+}
+/// With Shift held the one of Windows is wanted.
+fn kept() -> bool {
+    unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) < 0 }
+}
+/// Look out for such windows of other programs, or not any more.
+pub fn watch(on: bool) {
+    static THREAD: Mutex<Option<u32>> = Mutex::new(None);
+    let mut thread = THREAD.lock().unwrap();
+    if on == thread.is_some() {
+        return;
+    }
+    if let Some(t) = thread.take() {
+        let _ = unsafe { PostThreadMessageW(t, WM_QUIT, WPARAM(0), LPARAM(0)) };
+        return;
+    }
+    let (say, hear) = std::sync::mpsc::channel();
+    util::thread("dialogs", move || unsafe {
+        let hooks = [EVENT_OBJECT_CREATE, EVENT_OBJECT_SHOW].map(|e| SetWinEventHook(e, e, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS));
+        let _ = say.send(GetCurrentThreadId());
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            DispatchMessageW(&m);
+        }
+        hooks.into_iter().for_each(|h| _ = UnhookWinEvent(h));
+    });
+    *thread = hear.recv().ok();
+}
+fn hide(h: HWND, on: bool) -> bool {
+    unsafe {
+        let bits = (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 as i32;
+        let ex = GetWindowLongW(h, GWL_EXSTYLE);
+        SetWindowLongW(h, GWL_EXSTYLE, if on { ex | bits } else { ex & !bits });
+        // Of a program with more rights than ours nothing can be changed.
+        !on || SetLayeredWindowAttributes(h, COLORREF(0), 0, LWA_ALPHA).is_ok()
+    }
+}
+
+/// A window of that class came up in another program. If it is for opening files, ours takes its place.
+fn instead(h: HWND) {
+    let (h, shift) = (h.0 as isize, kept());
     util::thread("choose", move || {
         // What is in it may come a moment after the window itself.
         let since = Instant::now();
         let d = loop {
+            if shift {
+                return;
+            }
             if let Some(d) = read(hwnd(h)) {
                 break d;
             }
-            if since.elapsed() > Duration::from_millis(300) {
+            if since.elapsed() > Duration::from_millis(600) {
+                // Something else with such a field: back with it.
+                if unsafe { GetWindowLongW(hwnd(h), GWL_EXSTYLE) } as u32 & (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 == (WS_EX_LAYERED | WS_EX_TRANSPARENT).0 && unsafe { GetDlgItem(Some(hwnd(h)), NAMES).is_ok() || GetDlgItem(Some(hwnd(h)), FOLDER).is_ok() } {
+                    hide(hwnd(h), false);
+                }
                 return;
             }
-            std::thread::sleep(Duration::from_millis(15));
+            std::thread::sleep(Duration::from_millis(10));
         };
         if !d.hide(true) {
             return;

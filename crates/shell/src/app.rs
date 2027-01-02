@@ -1418,7 +1418,6 @@ impl App {
                 self.look_under();
                 self.after(Tick::Look, 60);
             }
-            Msg::Windows(wins::Change::Dialog(h)) => crate::choose::instead(h),
             Msg::Windows(wins::Change::Bubble(h)) => {
                 self.bubble.0 = h;
                 let now = Instant::now();
@@ -1877,7 +1876,7 @@ impl App {
         keys::TASKS.store(on && g.own_tasks, Relaxed);
         keys::TERMINAL.store(on && g.terminal, Relaxed);
         keys::RUN.store(on && g.run_window, Relaxed);
-        wins::DIALOGS.store(g.choose_files.unwrap_or(on && g.own_files), Relaxed);
+        crate::choose::watch(g.choose_files.unwrap_or(on && g.own_files));
         keys::FIND.store(on && g.find_key && g.find_chord == 0, Relaxed);
         // The permanent list handles WM_CONTEXTMENU and Space itself.
         let explorer_desk = on && g.own_desktop && !self.st.permanent.active;
@@ -1942,7 +1941,7 @@ impl App {
         let c = &self.st.cfg;
         // Live glass shows the wallpaper while nothing else is behind the bar, so it has to know at once when something is.
         wins::DRAGS.store(c.bar.hides_like(Hide::Never) && c.look.glass == Glass::Live, Relaxed);
-        wins::FOLLOW.store(c.bar.hides_like(Hide::Covered), Relaxed);
+        wins::FOLLOW.store(c.bar.hides_like(Hide::Covered) || c.bar.backing == smooth_core::config::Backing::Filled, Relaxed);
         let on = self.st.general().replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -2093,6 +2092,13 @@ impl App {
                 self.after(Tick::Look, 150);
             } else {
                 self.shot_at = None;
+            }
+        }
+        let filling = self.st.cfg.bar.backing == smooth_core::config::Backing::Filled;
+        for s in &mut self.screens {
+            let filled = filling && !covered.contains(&s.m.id) && self.st.wins.iter().any(|w| w.monitor == s.m.id && !w.minimized && wins::zoomed(w.hwnd));
+            if std::mem::replace(&mut s.filled, filled) != filled {
+                self.dirty |= topic::VIEW;
             }
         }
         self.look_under();

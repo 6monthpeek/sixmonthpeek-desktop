@@ -43,6 +43,7 @@ unsafe fn wheel_in_drag(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
 
 /// Column header, drawn by hand: bar colour, white / dim title, a sort arrow on the sorted column. The header reports its
 /// custom draw to its parent, the list, so the hook sits on the list.
+const FRAME_TIMER: usize = 0x5352;
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     if m == WM_PAINT && viewmode::compact_icon() { crate::listing::small_columns(h); } // a new size reset them some messages ago
     if matches!(m, LVM_SETITEMCOUNT | WM_NCHITTEST) && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == h || s.glist == h)) {
@@ -54,6 +55,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         let result = DefSubclassProc(h, m, wp, lp);
         if m == LVM_SETITEMCOUNT {
             crate::listing::small_columns(h); // a new row count resets them
+            if winrust_common::frost::on(h) { SetTimer(h, FRAME_TIMER, 30, None); }
             if SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS as isize { fit_browser_columns(h); } // the new row count may have added or removed the scrollbar
         } else if result == HTCLIENT as isize {
             // Margins do not belong to a row: they pass through to the window, which starts the margin drag or opens
@@ -73,6 +75,15 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     if m == WM_PAINT && list_draw::coming(h) { InvalidateRect(h, ptr::null(), 0); }
     if m == WM_PAINT && (slide::paint(h) || list_draw::fade_paint(h)) { return 0; }
     if m == WM_TIMER && wp == slide::TIMER { slide::tick(h); return 0; }
+    // As a layer on the glass the list keeps whatever was where its scrollbar comes, until that is painted: white at first.
+    if winrust_common::frost::on(h) {
+        if matches!(m, WM_SIZE | WM_SHOWWINDOW | WM_STYLECHANGED) { SetTimer(h, FRAME_TIMER, 30, None); }
+        if m == WM_TIMER && wp == FRAME_TIMER {
+            KillTimer(h, FRAME_TIMER);
+            RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_FRAME | RDW_INVALIDATE | RDW_NOERASE);
+            return 0;
+        }
+    }
     if m == WM_SIZE { slide::cancel(h); }
     if m == WM_DESTROY { list_draw::fade_over(); }
     // The list paints the row under the pointer by itself, where that row will be. What is under it is asked at the end.
@@ -212,14 +223,14 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         if nm.hdr.hwndFrom == hdr && nm.hdr.code == NM_CUSTOMDRAW {
             return match nm.dwDrawStage {
                 CDDS_PREPAINT => {
-                    fill_rect_solid(nm.hdc, &nm.rc, pal().bg); // the bar behind the columns too
+                    fill_rect_solid(nm.hdc, &nm.rc, headbg()); // the bar behind the columns too
                     (CDRF_NOTIFYITEMDRAW | CDRF_NOTIFYPOSTPAINT) as isize
                 }
                 CDDS_POSTPAINT => { // the theme has painted its own colour right of the last column
                     let mut r: RECT = std::mem::zeroed();
                     GetClientRect(hdr, &mut r);
                     r.left = widths_now(h).iter().sum();
-                    fill_rect_solid(nm.hdc, &r, pal().bg);
+                    fill_rect_solid(nm.hdc, &r, headbg());
                     // and the strip above the first row
                     let whole = RECT { left: 0, top: r.bottom - under_header(), ..r };
                     fill_rect_solid(nm.hdc, &whole, SendMessageW(h, LVM_GETBKCOLOR, 0, 0) as u32);
@@ -227,7 +238,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                 }
                 CDDS_ITEMPREPAINT => {
                     let (dc, mut r, i) = (nm.hdc, nm.rc, nm.dwItemSpec);
-                    fill_rect_solid(dc, &r, pal().bg);
+                    fill_rect_solid(dc, &r, headbg());
                     r.bottom -= under_header();
                     let mut client = RECT::default();
                     GetClientRect(h, &mut client);

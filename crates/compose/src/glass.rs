@@ -260,6 +260,7 @@ pub struct Glass {
     visible: Cell<bool>,
     pressed: Cell<bool>,
     lifted: Cell<f32>,
+    bare: Cell<bool>,
     /// Which shadow, and how much larger than usual.
     cast: Cell<(Cast, f32)>,
     /// Those there are, from the style.
@@ -398,6 +399,7 @@ impl Glass {
             visible: Cell::new(false),
             pressed: Cell::new(false),
             lifted: Cell::new(0.0),
+            bare: Cell::new(false),
             cast: Cell::new((Cast::Panel, 1.0)),
             shadows: RefCell::new(None),
             fade_until: Cell::new(None),
@@ -426,6 +428,21 @@ impl Glass {
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
         Ok(())
+    }
+    /// Only what is on it can be seen, because it lies on glass that is there for several.
+    pub fn bare(&self, on: bool) -> Result<()> {
+        if self.bare.replace(on) == on {
+            return Ok(());
+        }
+        // Cut away, whatever else becomes of them in the meantime.
+        let none = self.gfx.compositor.CreateInsetClip()?;
+        none.SetLeftInset(1e6)?;
+        let none: CompositionClip = none.cast()?;
+        let parts: [Visual; 6] = [self.shadow.cast()?, self.backdrop.cast()?, self.still.cast()?, self.tint.cast()?, self.rim.cast()?, self.halo.cast()?];
+        parts.iter().try_for_each(|v| if on { v.SetClip(&none) } else { v.SetClip(None::<&CompositionClip>) })
+    }
+    pub fn is_bare(&self) -> bool {
+        self.bare.get()
     }
     /// A formula in which `g` is the shape.
     fn expr(&self, e: &HSTRING) -> Result<ExpressionAnimation> {

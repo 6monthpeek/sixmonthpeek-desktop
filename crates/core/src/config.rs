@@ -65,6 +65,10 @@ choice!(
 );
 choice!(Repeat { Never, Daily, Weekly });
 choice!(
+    /// Whether the bar lies on one strip of glass from side to side: never, while a window is maximised, or always.
+    Backing { Off, Filled, Always }
+);
+choice!(
     /// Where the bar starts to come in from behind its edge, and where it leaves last. Left and right are the top and the bottom
     /// of an upright one.
     ComesFrom { Auto, Middle, Left, Right, Pointer }
@@ -414,6 +418,7 @@ pub struct Bar {
     /// Each screen hides its bar in its own way: those in `hides`, by the place of the screen, and the others as `hide` says.
     pub hide_apart: bool,
     pub hides: BTreeMap<String, Hide>,
+    pub backing: Backing,
     #[serde(rename = "comes_out_of")]
     pub comes_from: ComesFrom,
     /// Only while the bar never hides.
@@ -766,6 +771,7 @@ impl Default for Bar {
             hide: Hide::Never,
             hide_apart: false,
             hides: BTreeMap::new(),
+            backing: Backing::Off,
             comes_from: ComesFrom::Auto,
             reserve_space: true,
             work_area_gap: 8,

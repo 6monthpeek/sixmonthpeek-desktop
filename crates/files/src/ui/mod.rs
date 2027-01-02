@@ -83,7 +83,9 @@ pub use winrust_common::style::{pal, ui_face};
 // sunk surfaces: darker than the window on the dark styles, white on the light one
 // a background the user picked is used as is: darkened, a white one turned grey (#355)
 pub(crate) fn own_bg() -> bool { winrust_common::style::custom_colors().is_some_and(|c| c[0] != u32::MAX) }
-pub fn listbg() -> u32 { let light = winrust_common::style::style().light(); if light && winrust_common::home::look().is_some_and(|l| l.clear) { winrust_common::style::card() } else if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
+pub fn listbg() -> u32 { let light = winrust_common::style::style().light(); if !light && winrust_common::home::look().is_some_and(|l| l.clear) { return mix(pal().bg, pal().text, 0.035); } if light && winrust_common::home::look().is_some_and(|l| l.clear) { winrust_common::style::card() } else if own_bg() { pal().bg } else if winrust_common::style::style().light() { winrust_common::style::card() } else { mix(pal().bg, 0, 0.22) } }
+/// Behind the names of the columns. On glass the list is one piece with them.
+pub fn headbg() -> u32 { if winrust_common::home::look().is_some_and(|l| l.clear) { listbg() } else { pal().bg } }
 pub fn pill() -> u32 { if own_bg() { mix(pal().bg, pal().text, 0.06) } else if winrust_common::style::style().light() { mix(pal().bg, pal().text, 0.06) } else { mix(pal().bg, 0, 0.35) } }
 pub fn off() -> u32 { mix(pal().dim, pal().bg, 0.45) }
 

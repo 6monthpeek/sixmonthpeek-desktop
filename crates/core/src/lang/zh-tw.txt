@@ -759,3 +759,6 @@ Own = 自訂
 Run window = 執行視窗
 Same share of every screen = 在每個螢幕上占相同比例
 Win+R opens ours instead of the one of Windows = Win+R 開啟我們的視窗，而不是 Windows 的
+QR code = QR 碼
+One strip of glass = 一整條玻璃
+When maximised = 視窗最大化時

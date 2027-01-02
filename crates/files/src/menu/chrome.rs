@@ -66,12 +66,20 @@ unsafe fn pad_menu(m: HMENU) {
 /// Called before a menu is shown: reserves the pixels `trim` removes. Works for our own and themed Shell menus.
 pub(super) unsafe fn prepare(m: HMENU) { halo::no_system_shadow(); pad_menu(m); }
 
-pub(super) fn radius() -> i32 { if winrust_common::style::style().square() { 0 } else { sc(7) } }
+/// The ground lets through what is behind it, blurred, as that of the windows does.
+pub(super) fn glassy() -> bool { winrust_common::home::look().is_some_and(|l| l.clear) }
+/// With glass the corners go round those of the highlight: as much further out as there is room beside it.
+pub(super) fn radius() -> i32 { if winrust_common::style::style().square() { 0 } else if glassy() { draw::hover_r() + sc(draw::PAD) } else { sc(7) } }
+
+/// How much of the colour of the ground is in the blur itself, of 255. The rest is painted over it.
+const THIN: u8 = 70;
 
 /// Called after a popup has its final window size: trims the native light frame and rounds its corners.
 pub(super) unsafe fn trim(hwnd: HWND, w: i32, h: i32) {
     let (inset, r) = (frame_inset(), radius());
-    SetWindowRgn(hwnd, halo::region(w, h, inset, r, sc(draw::PAD)), TRUE); // the window owns the region from here on
+    let whole = if glassy() { h } else { sc(draw::PAD) }; // the rows lie inside of such corners anyway
+    SetWindowRgn(hwnd, halo::region(w, h, inset, r, whole), TRUE); // the window owns the region from here on
+    winrust_common::style::set_glass(hwnd, winrust_common::style::mix(pal().bg, pal().text, 0.16), glassy().then_some(THIN));
 }
 
 #[cfg(test)]

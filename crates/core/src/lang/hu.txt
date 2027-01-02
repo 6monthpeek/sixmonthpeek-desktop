@@ -757,3 +757,6 @@ Own = Saját
 Run window = Futtatás ablak
 Same share of every screen = Azonos arány minden képernyőn
 Win+R opens ours instead of the one of Windows = A Win+R a miénket nyitja a Windowsé helyett
+QR code = QR-kód
+One strip of glass = Egyetlen üvegcsík
+When maximised = Teljes méretű ablaknál

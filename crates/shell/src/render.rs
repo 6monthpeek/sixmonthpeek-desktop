@@ -240,6 +240,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Clips);
             st.clips = st.stash.find(st.draft(Field::Clips), st.sort);
             st.selected = st.newest();
+            if std::env::args().any(|a| a == "qr") {
+                st.qr = st.clips.iter().copied().find(|c| st.stash.get(*c).is_some_and(|i| i.link().is_some()));
+                st.selected = st.clips.iter().position(|c| Some(*c) == st.qr).unwrap_or(0);
+            }
             match name {
                 "shot" => What::Shot,
                 "pill-shot" => {

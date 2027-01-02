@@ -760,3 +760,6 @@ Own = Próprio
 Run window = Janela Executar
 Same share of every screen = Mesma proporção em cada tela
 Win+R opens ours instead of the one of Windows = Win+R abre a nossa em vez da do Windows
+QR code = Código QR
+One strip of glass = Uma única faixa de vidro
+When maximised = Com janela maximizada

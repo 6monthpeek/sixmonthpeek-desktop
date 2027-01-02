@@ -756,3 +756,6 @@ Own = Własna
 Run window = Okno Uruchom
 Same share of every screen = Taki sam udział na każdym ekranie
 Win+R opens ours instead of the one of Windows = Win+R otwiera nasze zamiast okna Windows
+QR code = Kod QR
+One strip of glass = Jeden pas szkła
+When maximised = Gdy okno jest zmaksymalizowane

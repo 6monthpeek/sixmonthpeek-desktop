@@ -760,3 +760,6 @@ Own = Riêng
 Run window = Cửa sổ Chạy
 Same share of every screen = Cùng tỷ lệ trên mọi màn hình
 Win+R opens ours instead of the one of Windows = Win+R mở cửa sổ của chúng tôi thay cho của Windows
+QR code = Mã QR
+One strip of glass = Một dải kính liền
+When maximised = Khi phóng to

@@ -6,6 +6,9 @@ use std::time::Instant;
 
 const TICK: u32 = 15;
 const COME_MS: f32 = 110.0;
+/// How much of the rim of a menu of glass is light, and how much of it is its ground.
+const RIM: f32 = 0.10;
+const THIN: f32 = 0.5;
 const DARK: f32 = 0.11; // of black, right at the edge
 fn spread() -> i32 { sc(20) }
 
@@ -18,8 +21,9 @@ pub(super) fn outside(x: i32, y: i32, w: i32, h: i32, r: f32) -> f32 {
     let (qx, qy) = ((x as f32 + 0.5 - hw).abs() - hw + r, (y as f32 + 0.5 - hh).abs() - hh + r);
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
 }
-/// Is the pixel entirely the menu's own?
-fn own(d: f32) -> bool { d <= -0.5 }
+/// Is the pixel entirely the menu's own? A menu of glass leaves a thin bright rim to what is behind it.
+fn own(d: f32) -> bool { d <= -0.5 - rim() as f32 }
+fn rim() -> i32 { chrome::glassy() as i32 }
 
 /// First pixel of row `y` that is entirely the box's own; None: not one is.
 fn first(y: i32, w: i32, h: i32, r: f32) -> Option<i32> { (0..=(r.ceil() as i32).min(w / 2)).find(|x| own(outside(*x, y, w, h, r))) }
@@ -29,7 +33,7 @@ fn first(y: i32, w: i32, h: i32, r: f32) -> Option<i32> { (0..=(r.ceil() as i32)
 pub(super) unsafe fn region(w: i32, h: i32, inset: i32, r: i32, pad: i32) -> HRGN {
     let (bw, bh, r) = (w - 2 * inset, h - 2 * inset, r as f32);
     let round = (r.ceil() as i32).min(bh / 2);
-    let all = CreateRectRgn(inset, inset + round, w - inset, h - inset - round);
+    let all = CreateRectRgn(inset + rim(), inset + round, w - inset - rim(), h - inset - round);
     for y in (0..round).chain(bh - round..bh) {
         let Some(x) = (if (pad..bh - pad).contains(&y) { Some(0) } else { first(y, bw, bh, r) }) else { continue };
         let row = CreateRectRgn(inset + x, inset + y, w - inset - x, inset + y + 1);
@@ -40,7 +44,7 @@ pub(super) unsafe fn region(w: i32, h: i32, inset: i32, r: i32, pad: i32) -> HRG
 }
 
 /// The picture behind a `w` by `h` box, `by` wider on every side: premultiplied, nothing where the menu itself is.
-fn picture(w: i32, h: i32, r: f32, by: i32, bg: u32, out: &mut [u32]) {
+fn picture(w: i32, h: i32, r: f32, by: i32, bg: u32, line: Option<u32>, out: &mut [u32]) {
     let full = w + 2 * by;
     let (br, bgn, bb) = ((bg & 255) as f32, (bg >> 8 & 255) as f32, (bg >> 16 & 255) as f32);
     for (i, p) in out.iter_mut().enumerate() {
@@ -50,8 +54,17 @@ fn picture(w: i32, h: i32, r: f32, by: i32, bg: u32, out: &mut [u32]) {
             let edge = (0.5 - d).clamp(0.0, 1.0);
             let t = (1.0 - d.max(0.0) / by as f32).max(0.0);
             let a = edge + DARK * t * t * t * (1.0 - edge);
-            let c = |v: f32| (v * edge).round() as u32;
-            ((a * 255.0).round() as u32) << 24 | c(br) << 16 | c(bgn) << 8 | c(bb)
+            let Some(light) = line else {
+                let c = |v: f32| (v * edge).round() as u32;
+                *p = ((a * 255.0).round() as u32) << 24 | c(br) << 16 | c(bgn) << 8 | c(bb);
+                continue;
+            };
+            // With glass: a breath of light, one pixel wide also where it goes round a corner. What is inside of it is as thin as
+            // the menu, or it would be a dark seam.
+            let on = (d + 1.5).clamp(0.0, 1.0).min(edge) * RIM;
+            let (ground, shade) = (edge * THIN, DARK * 0.7 * t * t * t * (1.0 - edge));
+            let c = |v: f32, s: u32| (v * ground + (light >> s & 255) as f32 * on).round() as u32;
+            (((ground + on + shade).min(1.0) * 255.0).round() as u32) << 24 | c(br, 0) << 16 | c(bgn, 8) << 8 | c(bb, 16)
         };
     }
 }
@@ -94,7 +107,7 @@ pub(super) unsafe fn behind(menu: HWND, w: i32, h: i32, inset: i32, r: i32) {
     let mut bits = ptr::null_mut();
     let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
     if !bmp.is_null() {
-        picture(bw, bh, r as f32, by, pal().bg, std::slice::from_raw_parts_mut(bits.cast(), (size.cx * size.cy) as usize));
+        picture(bw, bh, r as f32, by, pal().bg, chrome::glassy().then(|| pal().text), std::slice::from_raw_parts_mut(bits.cast(), (size.cx * size.cy) as usize));
         let old = SelectObject(dc, bmp);
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 0, AlphaFormat: AC_SRC_ALPHA as u8 };
         UpdateLayeredWindow(win, ptr::null_mut(), &POINT { x: 0, y: 0 }, &size, dc, &POINT { x: 0, y: 0 }, 0, &blend, ULW_ALPHA);
@@ -152,7 +165,7 @@ mod tests {
     fn the_menu_and_what_is_behind_it_meet_without_a_gap() {
         let (w, h, r, by) = (60, 40, 8.0, 20);
         let mut p = vec![0u32; ((w + 2 * by) * (h + 2 * by)) as usize];
-        picture(w, h, r, by, 0x00181818, &mut p);
+        picture(w, h, r, by, 0x00181818, None, &mut p);
         let at = |x: i32, y: i32| p[((y + by) * (w + 2 * by) + x + by) as usize];
         for y in 0..h {
             let x = first(y, w, h, r).unwrap_or(w / 2);

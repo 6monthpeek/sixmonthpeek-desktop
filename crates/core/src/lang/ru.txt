@@ -756,3 +756,6 @@ Own = Своя
 Run window = Окно «Выполнить»
 Same share of every screen = Одинаковая доля на каждом экране
 Win+R opens ours instead of the one of Windows = Win+R открывает наше окно вместо окна Windows
+QR code = QR-код
+One strip of glass = Одна полоса стекла
+When maximised = При развёрнутом окне

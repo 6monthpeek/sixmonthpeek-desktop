@@ -267,6 +267,17 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::StashQr(id) => {
+                let on = self.st.qr != Some(id);
+                if !matches!(self.panel(), Some(What::Clips)) {
+                    self.open(What::Clips, Some(at.monitor), None);
+                }
+                if let Some(i) = self.st.clips.iter().position(|c| *c == id) {
+                    self.st.selected = i;
+                }
+                self.st.qr = on.then_some(id);
+                self.dirty |= topic::LISTS | topic::SEARCH;
+            }
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
