@@ -1,6 +1,6 @@
 This is an independent project, not affiliated with Smooth or WinRust.
 
-<p align="center"><a href="https://discord.gg/6ndnTY7MUh"><img src="docs/images/discord-banner.webp" width="100%" alt="Smooth Desktop: the glass of the bar takes the colours of four wallpapers. Join us on Discord"></a></p>
+<p align="center"><img src="docs/images/hero.webp" width="100%" alt="Smooth Desktop: the glass of the bar over a blue wallpaper"></p>
 <h1 align="center">Smooth Desktop</h1>
 <p align="center">A calm, fast desktop for Windows 11: a floating glass bar, Start, quick search, a file explorer and a task manager.<br>One file. Everything is undone the moment you quit.</p>
 <p align="center">
@@ -10,6 +10,8 @@ This is an independent project, not affiliated with Smooth or WinRust.
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-35d6b4" alt="GPL 3.0"></a>
 </p>
 <p align="center"><a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop.exe"><b>Download</b></a> (<a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop-arm64.exe">ARM64</a>) · <a href="#what-is-better-here">What is better</a> · <a href="#what-it-costs">What it costs</a> · <a href="#quit-and-it-is-gone">Quit, and it is gone</a> · <a href="CHANGELOG.md">Changes</a></p>
+
+<p align="center"><a href="https://discord.gg/6ndnTY7MUh"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, decide with us what comes next"></a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.webp)
 
@@ -33,8 +35,16 @@ It is one native program written in Rust, drawn by the compositor that Windows i
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/images/files.webp" alt="The file explorer with a folder of pictures"><br><sub><b>Explorer</b> · tabs, thumbnails, archives, a look into any file with <kbd>Space</kbd></sub></td>
+<td width="50%" valign="top"><img src="docs/images/files.webp" alt="The file explorer, made of glass, with a folder of pictures"><br><sub><b>Explorer</b> · all of glass, with tabs, two folders side by side, thumbnails, archives, and a look into any file with <kbd>Space</kbd></sub></td>
+<td width="50%" valign="top"><img src="docs/images/pick.webp" alt="The explorer as the window in which a file is chosen"><br><sub><b>Choose files with it</b> · in browsers and every other program, in the place of the window of Windows</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/start.webp" alt="Start with letters beside the list of apps, and the home panel with to-dos"><br><sub><b>Start and home</b> · grid or list, groups, letters to jump to; to-dos with a day, a star and your own order</sub></td>
+<td width="50%" valign="top"><img src="docs/images/terminal.webp" alt="Smooth Terminal with a tab of PowerShell"><br><sub><b>Smooth Terminal</b> · tabs of PowerShell and Command Prompt, with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd></sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="docs/images/tasks.webp" alt="The performance page of the task manager"><br><sub><b>Task Manager</b> · processes, performance, startup, services, rules</sub></td>
+<td width="50%" valign="top"><img src="docs/images/run.webp" alt="The Run window"><br><sub><b>Run</b> · <kbd>Win</kbd>+<kbd>R</kbd>, and it remembers what you typed before</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/clipboard.webp" alt="The clipboard list with a preview"><br><sub><b>What you copied</b> · <kbd>Win</kbd>+<kbd>V</kbd>, with pictures you can actually see</sub></td>
@@ -61,7 +71,8 @@ most of the work went into what you feel rather than what you can list:
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, GitHub activity, screen time, wallpaper. Drag islands and apps to
 reorder them. Icons grow under the pointer, windows show live previews that can be dragged to where the window should go, a program that wants you turns amber.
-It appears on every screen, at any of its four edges, and can hide by itself. Each island can stay with the others in the middle or stand at either end of the
+It appears on every screen, at any of its four edges, and can hide by itself, also on some screens only. Icons can show badges, such as how many messages wait.
+It can be taller, its islands can be stretched, and it can take the same share of screens of different resolution. Each island can stay with the others in the middle or stand at either end of the
 screen.
 
 **The clock** can show seconds. In *Settings → General*, turn on *Show seconds* for Automatic, 24 h or 12 h.
@@ -84,13 +95,14 @@ Use up to 64 characters on one line. A backslash makes the next character litera
 
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a notification, a volume change, a
 microphone or camera in use, a login code to copy. Click it and it becomes the home panel: a player, timer and focus mode, the last things you copied, files you
-dropped there, to-dos, notifications and a calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
+dropped there, to-dos, notifications and a calendar. A to-do can have a day and a star, come back daily or weekly, and be dragged to where it belongs. “Dentist at 3 pm tomorrow” is enough to add an event.
 
 In *Settings → Bar*, turn on *Show the pill only during media playback* to hide it when playback pauses or stops.
 The other islands close the gap. When playback resumes, the pill returns to its saved position.
 
 **Start and search** open with the Windows key: apps, Steam games, settings, files, sums, a few words with a meaning of their own (`timer 10`, `yt lo-fi`,
-`gh rust`), and the web. Drop one pinned app on another and they become a folder, which you can name.
+`gh rust`), and the web, with the search engine of your choice or one of your own. Drop one pinned app on another and they become a folder, which you can name.
+Start comes as a grid, as a list or close together, in three sizes, with groups of apps and letters to jump to.
 
 ![Quick search over the wallpaper](docs/images/search.webp)
 
@@ -99,6 +111,13 @@ The other islands close the gap. When playback resumes, the pill returns to its 
 **The explorer** opens with <kbd>Win</kbd>+<kbd>E</kbd> and wherever a folder is opened. It has tabs, two folders side by side, a tidy side pane, thumbnails, folder sizes, search, renaming of many
 files at once, and undo. <kbd>Space</kbd> shows a look into the selected file, until the next tap or for as long as you hold it: pictures, Photoshop files, and music and videos that play. ZIP archives open
 like folders and are packed and unpacked without another program. The same menu, and pasting, work on the desktop.
+It is made of glass; one switch brings back the solid one.
+
+**Choosing a file** in a browser or any other program opens the explorer, too, with everything you know from it: only the files that fit are shown, and *Open* hands
+them over. Hold <kbd>Shift</kbd> to get the window of Windows, or turn it off in *Settings → General*.
+
+**Smooth Terminal** has tabs of PowerShell and Command Prompt and scrolls smoothly. **Run** opens with <kbd>Win</kbd>+<kbd>R</kbd>, knows what you typed before and looks for files.
+Both wait in *Settings → General* until you want them.
 
 **The task manager** opens with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>: processes, performance with graphs for every disk, network and graphics card, app
 history, startup, users, services, and rules that a program keeps after a restart.
@@ -123,6 +142,8 @@ show no animations. **16 languages:** English, Čeština, Deutsch, Español, Fra
 | <kbd>Alt</kbd>+<kbd>Space</kbd> | quick search |
 | <kbd>Win</kbd>+<kbd>E</kbd> | explorer |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> | task manager |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd> | Smooth Terminal, if it is on |
+| <kbd>Win</kbd>+<kbd>R</kbd> | Run, if it is on |
 | <kbd>Win</kbd>+<kbd>1</kbd>…<kbd>9</kbd> | that app on the bar; with <kbd>Shift</kbd> a new window |
 | <kbd>Win</kbd>+<kbd>A</kbd> | quick settings |
 | <kbd>Win</kbd>+<kbd>N</kbd> | notifications in the home panel |
@@ -253,6 +274,7 @@ cargo test --workspace
 | [`crates/shell`](crates/shell) | the program: bar, panels, settings, updates |
 | [`crates/files`](crates/files) | the explorer and the desktop |
 | [`crates/tasks`](crates/tasks) | the task manager |
+| [`crates/terminal`](crates/terminal) | Smooth Terminal |
 | [`crates/picker`](crates/picker), [`crates/common`](crates/common) | what those two share |
 | [`crates/core`](crates/core) | everything decided without asking Windows; fully unit-tested |
 | [`crates/platform`](crates/platform) | windows, sound, media, notifications, network, taskbar |
