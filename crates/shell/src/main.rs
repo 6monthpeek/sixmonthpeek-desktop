@@ -18,6 +18,7 @@ mod layout;
 mod overlay;
 mod parts;
 mod peek;
+mod panel;
 mod permanent;
 mod pick;
 mod render;

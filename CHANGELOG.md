@@ -22,6 +22,8 @@ Gone:
 Mended:
 
 - In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.
+- In Permanent mode the Control Panel opens, and so do its pages, such as the installed programs or the network connections.
+- Menus of the bar open with an animation in Permanent mode, too. Their glass used to be there at once.
 - Changing the brightness showed both the pill and the bubble of Windows. Now it is only the pill, as with the volume.
 - A screenshot across two screens is finished even if Windows does not say that the button was let go, and it waits longer for a busy clipboard.
 - Updating works where the folder of the program belongs to administrators, such as Program Files: the new version waits elsewhere, and "Install now" asks Windows for permission (#93).

@@ -191,11 +191,19 @@ pub(crate) fn lower_fence(h: HWND) {
             let _ = SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             if !owner.is_null() && GetWindow(h, GW_HWNDNEXT) == owner { return; }
         }
-        // Still below it: then the desktop goes down, and what belongs to it stays above.
+        // Still below it: then right over it, under whatever is there.
         if inside.is_null() && !owner.is_null() && !stands(h, owner) {
-            SetWindowPos(owner, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            let above = GetWindow(owner, GW_HWNDPREV);
+            LIFTED.set(true);
+            SetWindowPos(h, if above.is_null() { HWND_TOP } else { above }, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            LIFTED.set(false);
         }
     }
+}
+
+thread_local! {
+    /// A fence goes to a place of its own right now, and not to the bottom as it does otherwise.
+    pub(super) static LIFTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Is there nothing but other windows of ours, and those that are not to be seen, between the fence and the desktop?

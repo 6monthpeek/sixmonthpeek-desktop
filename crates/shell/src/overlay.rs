@@ -96,6 +96,12 @@ pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
 }
 
+/// What a menu opens out of: the part of it next to the point that was clicked.
+fn bud(r: Rect, (x, y): (f32, f32)) -> Rect {
+    let (w, h) = (r.w * 0.72, (r.h * 0.3).max(36.0).min(r.h));
+    rect((x - w / 2.0).clamp(r.x, r.right() - w), (y - h / 2.0).clamp(r.y, r.bottom() - h), w, h)
+}
+
 /// `ends`: where the islands begin and end on a bar of the length `all`. The middle is that of the screen, as far as there are
 /// islands: a single button in a corner does not move it.
 fn origin(from: ComesFrom, ends: (f32, f32), all: f32, pointer: Option<f32>) -> f32 {
@@ -743,6 +749,10 @@ impl Overlay {
                     let from = (at.0 * self.scale, at.1 * self.scale);
                     s.glass.wake(true)?;
                     if self.style.limited_host && springs(st, &p.what) { s.grow(&cx, origin, time)?; }
+                    else if self.style.limited_host && matches!(p.what, What::Menu(_)) {
+                        let part = bud(r, at);
+                        s.grow(&cx, Some(Shape { rect: px(part, self.scale), radius: views::radius(&p.what, part) * self.scale }), time)?;
+                    }
                     else if self.style.limited_host { s.glass.live_in(from, time)?; }
                     else if matches!(p.what, What::StartFolder(_)) { s.unfold(&cx, folder_icon, motion.popover())?; }
                     else if springs(st, &p.what) { s.unfold(&cx, origin, motion.popover())?; }
@@ -1264,7 +1274,7 @@ impl Overlay {
         // Those that leave keep theirs until they are gone, and it fades with them: without it the glass would for a moment
         // show little else than what is behind it, which over something white is a flash.
         let leaving = self.leaving.iter().filter(|l| l.1.is_none() && l.0.glass.leaving()).map(|l| &l.0);
-        for s in self.bar.iter_mut().map(|b| &mut b.1).chain(self.pop.iter_mut()) {
+        for s in self.bar.iter_mut().map(|b| &mut b.1).chain(self.pop.iter_mut()).chain(self.menu.iter_mut()) {
             s.turning &= !s.glass.left(then).is_zero();
         }
         for s in self.bar.iter().map(|b| &b.1).chain(self.pop.iter()).chain(self.sheet.iter()).chain(self.menu.iter()).chain(self.tip.iter()).chain(leaving) {
@@ -1410,6 +1420,16 @@ impl Drop for Overlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_menu_opens_from_the_side_of_the_pointer() {
+        let r = rect(100.0, 200.0, 200.0, 400.0);
+        // Above the bar, from below. On the desktop, from the corner at the pointer.
+        let near = |a: Rect, b: [f32; 4]| [a.x, a.y, a.w, a.h].iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+        assert!(near(bud(r, (140.0, 620.0)), [100.0, 480.0, 144.0, 120.0]));
+        assert!(near(bud(r, (100.0, 200.0)), [100.0, 200.0, 144.0, 120.0]));
+        let low = rect(0.0, 0.0, 90.0, 30.0);
+        assert_eq!(bud(low, (500.0, 500.0)).bottom(), 30.0);
+    }
     #[test]
     fn the_bar_comes_from_where_it_was_told_and_not_from_the_pointer() {
         let corner = Some(1900.0); // where a window was closed

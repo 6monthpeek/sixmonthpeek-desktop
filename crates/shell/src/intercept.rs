@@ -168,13 +168,13 @@ pub fn real(args: &str) -> bool {
     rtaskmgr_win32::past_ifeo(&exe, format!("\"{exe}\" {args}").trim_end())
 }
 
-enum Place {
+pub enum Place {
     Folder(String),
     Bin,
     Computer,
 }
 /// Names of Windows for places, such as `shell:downloads`. `None`: not one we can show.
-fn place(address: &str) -> Option<Place> {
+pub fn place(address: &str) -> Option<Place> {
     use windows::Win32::System::Com::*;
     use windows::Win32::UI::Shell::*;
     let low = address.to_lowercase();

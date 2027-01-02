@@ -115,6 +115,13 @@ pub fn be(part: &'static str) {
     if part == TASKS && chosen(&Config::load(&util::data_dir().join("config.toml")).general.tasks_exe).is_some_and(|exe| util::run(&exe, "", false)) {
         return;
     }
+    // What only Explorer can draw, such as the Control Panel.
+    if part == FILES && shell::there() {
+        if let Some(place) = crate::panel::wanted(&std::env::args().collect::<Vec<_>>()) {
+            crate::panel::show(&place);
+            return;
+        }
+    }
     launch::set_mode(part);
     if shell::active() && std::env::args().any(|a| a == "--desktop") {
         crate::gentle::hurry();
