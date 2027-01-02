@@ -44,6 +44,7 @@ Mended:
 - In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
 - The pane on the left of the file manager is painted anew as a whole when the window gets larger or smaller. The highlight could be cut in half.
 - Icons in the task manager are in the exact middle of their highlight.
+- Rows of menus no longer flash when the pointer is quick, and the one that was picked fades out without black corners.
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
 - The pill that comes out over a film has the colours of the film and not those of the desktop.
 - The islands beside an open panel keep one shade. A strip of them next to it used to be darker or lighter (#79).

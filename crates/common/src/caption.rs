@@ -336,6 +336,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, 
             }
             WM_SETTEXT | WM_SETICON => {
                 // it would paint its title bar over ours
+                if crate::frost::on(h) {
+                    // Said to be out of sight, as below, the layers in it would really be gone for a frame.
+                    LockWindowUpdate(h);
+                    let done = DefSubclassProc(h, m, w, l);
+                    LockWindowUpdate(null_mut());
+                    paint(h);
+                    return done;
+                }
                 let style = GetWindowLongW(h, GWL_STYLE);
                 let seen = style as u32 & WS_VISIBLE != 0;
                 if seen { SetWindowLongW(h, GWL_STYLE, (style as u32 & !WS_VISIBLE) as i32); }

@@ -56,7 +56,11 @@ pub fn sheer(child: HWND, glass: bool, kept: u8, gone: Option<u32>) {
             SetWindowLongW(child, GWL_EXSTYLE, if glass { ex | WS_EX_LAYERED } else { ex & !WS_EX_LAYERED } as i32);
             RedrawWindow(child, null(), null_mut(), RDW_INVALIDATE | RDW_FRAME | RDW_ALLCHILDREN);
         }
-        if glass { SetLayeredWindowAttributes(child, gone.unwrap_or(0), kept, LWA_ALPHA | if gone.is_some() { LWA_COLORKEY } else { 0 }); }
+        if !glass { return; }
+        // Said once more, the same makes the window vanish for a frame.
+        let to = (gone.unwrap_or(0), kept, LWA_ALPHA | if gone.is_some() { LWA_COLORKEY } else { 0 });
+        let mut is = (0, 0, 0);
+        if GetLayeredWindowAttributes(child, &mut is.0, &mut is.1, &mut is.2) == 0 || is != to { SetLayeredWindowAttributes(child, to.0, to.1, to.2); }
     }
 }
 /// Takes away what lies under such a layer: only the glass is to be seen through it. `r` is in the client area of `h`.

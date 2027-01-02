@@ -218,7 +218,13 @@ pub(crate) unsafe fn before(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> bool {
     let Some(how) = HOW.as_ref().filter(|_| !split::is_half()) else { return false };
     let dirty = || { InvalidateRect(h, &strip(h), 0); };
     match m {
-        WM_CREATE if how.of != 0 => { SetTimer(h, WATCH, 700, None); false }
+        WM_CREATE if how.of != 0 => {
+            // It belongs to the window it is for, and so it is always above that one and the program behind it, which can
+            // neither be used nor put away until this is answered.
+            if IsWindow(how.of as HWND) != 0 { SetWindowLongPtrW(h, GWLP_HWNDPARENT, how.of); }
+            SetTimer(h, WATCH, 700, None);
+            false
+        }
         WM_TIMER if wp == WATCH => { if IsWindow(how.of as HWND) == 0 { PostMessageW(h, WM_CLOSE, 0, 0); } true }
         WM_TIMER if wp == FRAME => { KillTimer(h, FRAME); dirty(); true }
         WM_MOUSEMOVE => {
