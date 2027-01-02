@@ -60,7 +60,7 @@ pub enum Grab {
     /// The end of an island being drawn: where the pointer was, how much wider it was then, and how much it grows with each
     /// step of the pointer to the right.
     Widen(Island, f32, f32, f32),
-    /// A window of an app on the pointer by its picture.
+    /// A window hanging on the pointer by its picture.
     Window,
 }
 

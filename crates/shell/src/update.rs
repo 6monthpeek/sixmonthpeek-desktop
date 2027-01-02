@@ -155,11 +155,11 @@ fn place(exe: &Path, apart: &Path, bytes: &[u8], r: &Release) -> Result<(), Stri
 }
 
 /// The new version takes the place of this one. When that has worked, this program only has to end.
-pub fn swap(link: &Link, r: Release, trial: bool) {
+pub fn swap(link: &Link, r: Release, trial: bool, asked: bool) {
     let link = link.clone();
     thread("update", move || {
         let exe = exe();
-        let done = exchange(&exe, &apart(), &r).and_then(|()| {
+        let done = exchange(&exe, &apart(), &r, asked).and_then(|()| {
             let mut c = Command::new(old(&exe));
             c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
             c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
@@ -171,11 +171,11 @@ pub fn swap(link: &Link, r: Release, trial: bool) {
         link.send(Msg::Swapped(done));
     });
 }
-fn exchange(exe: &Path, apart: &Path, r: &Release) -> Result<(), String> {
+fn exchange(exe: &Path, apart: &Path, r: &Release, asked: bool) -> Result<(), String> {
     // It may have waited for days, so it is looked at once more.
     let Some(from) = waiting(exe, apart, r) else { return Err(tr("What arrived is not what was published").into()) };
     let swapped = take_place(exe, &from).or_else(|e| {
-        if e.kind() != std::io::ErrorKind::PermissionDenied {
+        if !asked || e.kind() != std::io::ErrorKind::PermissionDenied {
             return Err(e);
         }
         // The new one does it itself, with the rights of an administrator. Windows asks.
@@ -314,7 +314,7 @@ mod tests {
         std::fs::write(old(&exe), "zero").unwrap();
         // Like a program that runs: it can be renamed, but its name cannot be taken.
         let held = std::fs::OpenOptions::new().read(true).share_mode(1 | 4).open(old(&exe)).unwrap();
-        exchange(&exe, &d.join("none"), &release(b"two")).unwrap();
+        exchange(&exe, &d.join("none"), &release(b"two"), false).unwrap();
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "two");
         assert_eq!(std::fs::read_to_string(old(&exe)).unwrap(), "one");
         assert!(!new(&exe).exists());
@@ -335,7 +335,7 @@ mod tests {
         std::fs::remove_dir(new(&exe)).unwrap();
         std::fs::write(&apart, "two").unwrap();
         assert_eq!(waiting(&exe, &apart, &release(b"two")), Some(apart.clone()));
-        exchange(&exe, &apart, &release(b"two")).unwrap();
+        exchange(&exe, &apart, &release(b"two"), false).unwrap();
         assert_eq!((std::fs::read_to_string(&exe).unwrap(), std::fs::read_to_string(old(&exe)).unwrap()), ("two".into(), "one".into()));
         assert!(!apart.exists() && !new(&exe).exists());
         std::fs::remove_dir_all(d).unwrap();
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         // One that changed while it waited.
         std::fs::write(new(&exe), "changed").unwrap();
-        assert!(exchange(&exe, &d.join("none"), &release(b"as it was")).is_err());
+        assert!(exchange(&exe, &d.join("none"), &release(b"as it was"), false).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         std::fs::remove_dir_all(d).unwrap();
     }

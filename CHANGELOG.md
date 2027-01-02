@@ -24,7 +24,7 @@ Mended:
 - The icon of Riot Vanguard is there once, and not a dozen times (#84).
 - Fences on the desktop no longer flicker (#87).
 - In Permanent mode the keys for playing, pausing and skipping music work in every program (#89).
-- The bar comes back after a game without a border was minimised, even if nobody says so (#94).
+- The bar comes back when a game without a border is minimised. A window of Windows that nobody sees could keep it away (#94).
 - The sign for a microphone or a camera in use, beside the clock, can be switched off (Settings, Bar; #98).
 - With two folders side by side, the pane with quick access and the drives stays (#86).
 - The preview in the details pane grows with the pane, which can be much wider now (#50).

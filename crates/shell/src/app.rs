@@ -2069,7 +2069,8 @@ impl App {
             let known = exe.contains("\\steamapps\\common\\") || self.st.cfg.games.exes.iter().any(|e| exe.ends_with(&e.to_lowercase())) || wins::listed_game(&exe);
             wins::fullscreen(front).is_some() && known || wins::game_running()
         };
-        let front_is_shell_overlay = (self.game && !front_is_game && wins::shell_overlay(front)) || wins::screenshot_in_progress();
+        // With the game minimised, a window of Windows that is not to be seen may be what has the keyboard (#94).
+        let front_is_shell_overlay = (self.game && !front_is_game && wins::shell_overlay(front) && (!covered.is_empty() || wins::seen(front))) || wins::screenshot_in_progress();
         let game = if wins::screenshot_in_progress() {
             self.game
         } else {
@@ -2103,10 +2104,6 @@ impl App {
             }
         }
         self.covered = covered;
-        // Some games say nothing when they are minimised, and the bar must not stay away for ever.
-        if self.game {
-            self.after(Tick::Look, 2000);
-        }
         // The settings stay open next to other windows, but not on top of a video.
         if !wins::screenshot_in_progress() && self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -2784,7 +2781,7 @@ impl App {
     /// The button in the settings.
     pub fn update_now(&mut self) {
         if matches!(self.st.update, Stage::Ready(_)) {
-            self.swap();
+            self.swap(true);
         } else {
             self.look_for_update(true);
         }
@@ -2802,14 +2799,15 @@ impl App {
         } else if busy {
             self.after(Tick::Swap, 30_000);
         } else {
-            self.swap();
+            self.swap(false);
         }
     }
-    fn swap(&mut self) {
+    /// `asked`: somebody is there, and may answer a question of Windows.
+    fn swap(&mut self, asked: bool) {
         if let Some(r) = self.release.clone() {
             self.st.update = Stage::Swapping;
             self.dirty |= topic::VIEW;
-            crate::update::swap(&self.link, r, self.run.trial);
+            crate::update::swap(&self.link, r, self.run.trial, asked);
         }
     }
 
