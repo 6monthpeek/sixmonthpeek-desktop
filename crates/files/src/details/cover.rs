@@ -90,6 +90,8 @@ pub(super) unsafe fn around(h: HWND, opens: bool, act: impl FnOnce()) {
     COVER.set(Some(Cover { win, size, wide, narrow, pane: was_pane, ends: None, at: Animated::new(start), frame }));
     SetWindowPos(win, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     show(win);
+    // Its picture is only there with the next frame. Shown any sooner, for that frame there would be nothing at all.
+    windows_sys::Win32::Graphics::Dwm::DwmFlush();
     SetLayeredWindowAttributes(win, 0, if winrust_common::frost::on(h) { winrust_common::frost::LIST } else { 255 }, LWA_ALPHA);
     see(false);
     act();

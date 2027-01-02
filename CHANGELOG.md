@@ -28,6 +28,8 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - The settings are in shorter groups with clearer headings. Nothing was taken out.
 - Sizes and gaps of the bar are shown in percent: how many pixels they are is another number on every screen.
 - The preview under Space grows out of its file and goes back into it, where you can see it.
+- In the file manager the sections of the pane on the left open and shut smoothly, and so does the pane with details on the right. The drives are part of the list now and no longer stand at the bottom with a gap above them.
+- The glass of a window stays when another one is in front, and after a screenshot the window you were in is in front again.
 - Smooth Terminal has round corners, the letters of the file manager, and a smaller list of shells made of glass.
 - Smooth Terminal scrolls, opens tabs and lights up what is under the pointer smoothly.
 
