@@ -38,7 +38,8 @@ pub(crate) fn new_button_w() -> i32 {
 
 // Allow room for the full command strip and the breadcrumbs before sharing a row.
 // Use only the client width so navigation and search never move the file list vertically.
-fn separate_address(cw: i32) -> bool { cw < sc(1100) }
+/// Two folders side by side do the same, so that their lists begin at the same height.
+fn separate_address(cw: i32) -> bool { crate::split::narrower(cw) < sc(1100) }
 
 /// Where the chrome begins in the window `h` or in the one around its child `h`: below the title bar.
 pub(crate) fn bar_height(h: HWND) -> i32 {

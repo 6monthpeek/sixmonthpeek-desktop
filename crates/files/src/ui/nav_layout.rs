@@ -12,14 +12,18 @@ pub(crate) fn nav_fits(cw: i32) -> bool {
 /// knows nothing of it: as a layer of its own it stays solid.
 pub(crate) unsafe fn see_through(h: HWND, left: i32, top: i32, bottom: i32) {
     use winrust_common::frost;
-    let was = frost::on(h);
+    thread_local!(static SOLID: Cell<bool> = const { Cell::new(false) });
     frost::frame(h, left, top, bottom);
-    if frost::on(h) != was {
+    solid_field(SOLID.with(|s| s.replace(frost::on(h))) != frost::on(h), frost::on(h));
+}
+/// `changed`: the glass has come or gone since this was done last.
+unsafe fn solid_field(changed: bool, glass: bool) {
+    if changed {
         let edit = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.edit));
         if edit.is_null() { return; }
         let ex = GetWindowLongPtrW(edit, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize);
-        SetWindowLongPtrW(edit, GWL_EXSTYLE, ex | if was { 0 } else { WS_EX_LAYERED as isize });
-        if !was { SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA); }
+        SetWindowLongPtrW(edit, GWL_EXSTYLE, ex | if glass { WS_EX_LAYERED as isize } else { 0 });
+        if glass { SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA); }
     }
 }
 

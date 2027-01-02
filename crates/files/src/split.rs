@@ -54,6 +54,15 @@ pub(crate) fn root(h: HWND) -> HWND {
     unsafe { if !me.is_null() && (h == me || IsChild(me, h) != 0) { me } else { GetAncestor(h, GA_ROOT) } }
 }
 
+/// How wide the narrower of the two folders is, if this one is `cw` wide.
+pub(crate) fn narrower(cw: i32) -> i32 {
+    if !on() { return cw; }
+    let window = if is_half() { HOST.get() } else { ME.get() } as HWND;
+    let mut r = RECT::default();
+    if window.is_null() || unsafe { GetClientRect(window, &mut r) } == 0 { return cw; }
+    cw.min((r.right - sc(GAP) - cw).max(0))
+}
+
 /// How wide this folder is in a window of `cw`.
 fn ours(cw: i32) -> i32 { if HALF.get() == 0 { cw } else { part(cw, sc(GAP), sc(LEAST), SHARE.get()) } }
 fn part(cw: i32, gap: i32, least: i32, share: f32) -> i32 {

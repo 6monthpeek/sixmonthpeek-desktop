@@ -14,18 +14,23 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Blocks, so call it on its own thread.
 pub fn picture() -> Option<String> {
-    file(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))
+    file(&[(tr("Picture"), w!("*.png;*.ico;*.jpg;*.jpeg;*.webp;*.bmp"))])
 }
 pub fn program() -> Option<String> {
-    file(tr("App"), w!("*.exe"))
+    file(&[(tr("App"), w!("*.exe"))])
 }
-fn file(name: &str, endings: PCWSTR) -> Option<String> {
+/// Programs first, and everything else on request.
+pub fn anything() -> Option<String> {
+    file(&[(tr("Apps"), w!("*.exe;*.com;*.bat;*.cmd;*.msc;*.cpl;*.lnk")), (tr("Files"), w!("*.*"))])
+}
+fn file(kinds: &[(&str, PCWSTR)]) -> Option<String> {
     unsafe {
         CoUninitialize();
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL).ok()?;
-        let name = HSTRING::from(name);
-        d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: PCWSTR(name.as_ptr()), pszSpec: endings }]).ok()?;
+        let names: Vec<HSTRING> = kinds.iter().map(|k| HSTRING::from(k.0)).collect();
+        let types: Vec<_> = names.iter().zip(kinds).map(|(n, k)| COMDLG_FILTERSPEC { pszName: PCWSTR(n.as_ptr()), pszSpec: k.1 }).collect();
+        d.SetFileTypes(&types).ok()?;
         d.Show(None).ok()?;
         d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok().map(smooth_platform::util::take)
     }

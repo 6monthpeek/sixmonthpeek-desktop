@@ -90,7 +90,7 @@ pub fn tile(w: &What) -> bool {
 }
 /// The panel of one thing in the bar comes out of that, as others do out of their island. Beside an upright bar all of them do.
 fn springs(st: &State, w: &What) -> bool {
-    tile(w) || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
+    tile(w) || *w == What::Run || st.cfg.bar.edge.upright() && panel_owner(w).is_some()
 }
 pub fn in_the_middle(w: &What) -> bool {
     matches!(w, What::Settings(_) | What::Welcome(_) | What::Switcher | What::Find)
@@ -691,6 +691,12 @@ impl Overlay {
         // One that changes into another goes back to where that belongs.
         // That of a tile begins right above it and as wide, and never lies on the bar.
         let origin = panel.as_ref().filter(|p| grown.is_none() && springs(st, &p.what)).map(|p| {
+            if p.what == What::Run {
+                // Out of its own corner, where the Start button of Windows was.
+                let r = rect_of(p);
+                let part = bud(r, (r.x, r.bottom()));
+                return Shape { rect: px(part, self.scale), radius: views::radius(&p.what, part) * self.scale };
+            }
             if !tile(&p.what) {
                 return Shape { rect: px(p.from, self.scale), radius: p.from.w.min(p.from.h) / 2.0 * self.scale };
             }
@@ -716,6 +722,10 @@ impl Overlay {
                     } else {
                         motion.follow().filter(|_| quick).or(motion.panel())
                     };
+                    if p.what == What::Run && r != s.rect {
+                        // Its list opens: on the way the picture of what is behind it, as when it came.
+                        s.turning = s.grown;
+                    }
                     s.update(&cx, &p.what, r, dirty, spring)?;
                 }
                 (None, Some(p)) => {

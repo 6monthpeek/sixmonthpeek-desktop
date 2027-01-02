@@ -1,32 +1,58 @@
 //! Acrylic behind the bars of a folder window. DWM shows its blur through the parts of the window that the frame is
 //! extended into, wherever a pixel's alpha says so. The file list lies outside those parts and stays solid.
-use std::ptr::null_mut;
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use std::ptr::{null, null_mut};
+use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::Controls::MARGINS;
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetPropW, RemovePropW, SetPropW};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetClientRect, GetPropW, RemovePropW, SetPropW};
 
 /// How much of a background colour stays over the blur, of 255.
 const KEPT: u32 = 176;
 const MARK: [u16; 12] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'F' as u16, b'r' as u16, b'o' as u16, b's' as u16, b't' as u16, 0];
 
-/// Whether the top-level window `h` has glass now.
-pub fn on(h: HWND) -> bool { unsafe { !GetPropW(h, MARK.as_ptr()).is_null() } }
+/// How deep the glass is at the left, the top and the bottom of the window, each and one more, so that none is not nothing.
+const ZONE: [[u16; 9]; 3] = [wide(*b"SmoothGl\0"), wide(*b"SmoothGt\0"), wide(*b"SmoothGb\0")];
+const fn wide(b: [u8; 9]) -> [u16; 9] {
+    let (mut w, mut i) = ([0u16; 9], 0);
+    while i < 9 { w[i] = b[i] as u16; i += 1; }
+    w
+}
 
-/// Gives `h` glass on its left, top and bottom, this many pixels deep. Does nothing unless that was chosen,
-/// or before Windows 11 22H2, which has no such backdrop.
+/// Glass belongs to a window of its own. What lies in it, also of another process, shows that one's.
+fn root(h: HWND) -> HWND { unsafe { GetAncestor(h, GA_ROOT) } }
+
+/// Whether the window of `h` has glass now.
+pub fn on(h: HWND) -> bool { unsafe { !GetPropW(root(h), MARK.as_ptr()).is_null() } }
+
+/// Gives `h` glass on its left, top and bottom, this many pixels deep. Does nothing unless that was chosen, for a window
+/// inside of another, or before Windows 11 22H2, which has no such backdrop.
 pub fn frame(h: HWND, left: i32, top: i32, bottom: i32) {
-    let wanted = crate::home::look().is_some_and(|l| l.clear);
-    if !wanted && !on(h) { return; }
+    let (wanted, was) = (crate::home::look().is_some_and(|l| l.clear), on(h));
+    if !wanted && !was || root(h) != h { return; }
     unsafe {
         let kind: i32 = if wanted { 3 } else { 1 }; // acrylic, or none
         let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0;
         let glass = wanted && done;
         let m = if glass { MARGINS { cxLeftWidth: left, cxRightWidth: 0, cyTopHeight: top, cyBottomHeight: bottom } } else { std::mem::zeroed() };
         DwmExtendFrameIntoClientArea(h, &m);
+        let before = zone(h);
+        for (name, v) in ZONE.iter().zip([left, top, bottom]) {
+            if glass { SetPropW(h, name.as_ptr(), (v.max(0) as usize + 1) as _); } else { RemovePropW(h, name.as_ptr()); }
+        }
         if glass { SetPropW(h, MARK.as_ptr(), 1 as _); } else { RemovePropW(h, MARK.as_ptr()); }
+        // What is painted for other edges, in the half beside this folder, too.
+        let now = zone(h);
+        if glass != was || (before.1, before.2) != (now.1, now.2) { RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN); }
     }
+}
+fn zone(h: HWND) -> (i32, i32, i32) {
+    let of = |n: usize| (unsafe { GetPropW(h, ZONE[n].as_ptr()) } as usize as i32 - 1).max(0);
+    (of(0), of(1), of(2))
+}
+/// How many pixels of a row are on the glass, from its left. `x`, `y`: where the row is in a window `tall` high.
+fn lit(x: i32, y: i32, w: i32, tall: i32, (left, top, bottom): (i32, i32, i32)) -> i32 {
+    if y < top || y >= tall - bottom { w } else { (left - x).clamp(0, w) }
 }
 
 const KEPT_MARK: [u16; 11] = [b'S' as u16, b'm' as u16, b'o' as u16, b'o' as u16, b't' as u16, b'h' as u16, b'K' as u16, b'e' as u16, b'p' as u16, b't' as u16, 0];
@@ -70,25 +96,33 @@ pub fn alpha(pixels: &mut [u32], through: &[u32], kept: u32) {
     }
 }
 
-/// `alpha` for what is already drawn in `r` of `dc`.
+/// `alpha` for what is already drawn in `r` of `dc`, in the place of that part of `h`. Only where its window has glass.
 ///
 /// # Safety
 /// `dc` is a valid DC.
-pub unsafe fn retouch(dc: HDC, r: RECT, through: &[u32]) {
-    let (w, h) = (r.right - r.left, r.bottom - r.top);
-    if w <= 0 || h <= 0 { return; }
+pub unsafe fn retouch(h: HWND, dc: HDC, r: RECT, through: &[u32]) {
+    let (w, tall) = (r.right - r.left, r.bottom - r.top);
+    if w <= 0 || tall <= 0 { return; }
     unsafe {
+        let (window, mut at, mut all) = (root(h), POINT { x: r.left, y: r.top }, std::mem::zeroed::<RECT>());
+        MapWindowPoints(h, window, &mut at, 1);
+        GetClientRect(window, &mut all);
+        let zone = zone(window);
         let mut info: BITMAPINFO = std::mem::zeroed();
-        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
+        info.bmiHeader = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -tall, biPlanes: 1, biBitCount: 32, ..std::mem::zeroed() };
         let mut bits = null_mut();
         let mem = CreateCompatibleDC(dc);
         let bmp = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         if !bmp.is_null() {
             let old = SelectObject(mem, bmp as HGDIOBJ);
-            BitBlt(mem, 0, 0, w, h, dc, r.left, r.top, SRCCOPY);
+            BitBlt(mem, 0, 0, w, tall, dc, r.left, r.top, SRCCOPY);
             GdiFlush();
-            alpha(std::slice::from_raw_parts_mut(bits as *mut u32, (w * h) as usize), through, KEPT);
-            BitBlt(dc, r.left, r.top, w, h, mem, 0, 0, SRCCOPY);
+            let all_pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (w * tall) as usize);
+            for (row, y) in all_pixels.chunks_exact_mut(w as usize).zip(at.y..) {
+                let n = lit(at.x, y, w, all.bottom, zone) as usize;
+                if n > 0 { alpha(&mut row[..n], through, KEPT); }
+            }
+            BitBlt(dc, r.left, r.top, w, tall, mem, 0, 0, SRCCOPY);
             SelectObject(mem, old);
             DeleteObject(bmp as HGDIOBJ);
         }
@@ -99,6 +133,15 @@ pub unsafe fn retouch(dc: HDC, r: RECT, through: &[u32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn glass_is_only_at_the_edges_of_the_whole_window() {
+        let zone = (230, 120, 26); // left, top, bottom of a window 700 high
+        assert_eq!((lit(0, 50, 1000, 700, zone), lit(0, 690, 1000, 700, zone)), (1000, 1000));
+        assert_eq!((lit(0, 300, 1000, 700, zone), lit(0, 300, 200, 700, zone)), (230, 200));
+        // The folder on the right: its own pane is in the middle of the window and stays solid, its bars do not.
+        assert_eq!((lit(600, 300, 230, 700, zone), lit(600, 119, 400, 700, zone), lit(600, 120, 400, 700, zone)), (0, 400, 0));
+        assert_eq!(ZONE[1], [83, 109, 111, 111, 116, 104, 71, 116, 0]);
+    }
     #[test]
     fn the_ground_is_see_through_and_text_is_not() {
         let ground = 0x0030_2010; // as COLORREF

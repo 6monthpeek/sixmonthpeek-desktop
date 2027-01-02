@@ -257,8 +257,9 @@ pub struct Look {
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub genie: bool,
-    /// The bars of the file manager are see-through, in the colours of the bar.
-    pub files_glass: bool,
+    /// The file manager and the terminal are solid, as they were until 1.0.13. Otherwise their bars are see-through, in the
+    /// colours of the bar.
+    pub old_files: bool,
     pub marquee: bool,
     pub album_colour: bool,
     /// The pill is equally wide for every song.
@@ -515,8 +516,6 @@ pub struct SearchCfg {
     pub size: FindSize,
     pub width: FindWidth,
     pub rows: u8,
-    /// Lines typed into Run, the newest first.
-    pub ran: Vec<String>,
     /// Folders beside the power button of Start. Off until they are wanted.
     pub explorer: bool,
     pub downloads: bool,
@@ -604,7 +603,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             genie: false,
-            files_glass: false,
+            old_files: false,
             marquee: true,
             album_colour: true,
             steady_song: false,
@@ -735,7 +734,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, ran: vec![], explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -831,7 +830,6 @@ impl Config {
             self.look.accent.clear();
         }
         self.search.rows = self.search.rows.clamp(3, 10);
-        self.search.ran.truncate(crate::run::REMEMBERED);
         let mut names = std::collections::HashSet::new();
         self.bar.start_groups.retain(|g| !g.name.trim().is_empty() && names.insert(g.name.clone()));
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
@@ -845,7 +843,6 @@ impl Config {
         (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
         (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
         (b.start_pins, b.start_folders, b.start_groups) = (was.bar.start_pins, was.bar.start_folders, was.bar.start_groups);
-        self.search.ran = was.search.ran;
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
         self.games.exes = was.games.exes;
@@ -969,7 +966,6 @@ mod tests {
         assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Start);
         c.bar.set_wider(Island::Cpu, 40.4);
         c.bar.start_groups.push(StartGroup { name: "Gry".into(), apps: vec!["a".into()] });
-        c.search.ran = vec!["cmd".into()];
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 

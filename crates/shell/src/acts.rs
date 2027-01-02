@@ -483,8 +483,20 @@ impl App {
                 }
                 self.expect();
                 self.close(false);
-                self.set(|c| smooth_core::run::remember(&mut c.search.ran, &line));
-                util::thread("run", move || crate::tools::open_line(&line, admin));
+                util::thread("run", move || {
+                    smooth_platform::ran::add(&line);
+                    crate::tools::open_line(&line, admin);
+                });
+            }
+            Act::RunList => {
+                self.st.ran_open ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::RunBrowse => {
+                let was = self.st.draft(Field::Run).to_string();
+                self.expect();
+                self.close(false);
+                jobs::choose_run(&self.link, was);
             }
             // The same window as with Win+R.
             Act::Run(line, _) if self.st.general().run_window && line == crate::tools::RUN => self.open(What::Run, Some(at.monitor), None),

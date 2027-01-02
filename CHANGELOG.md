@@ -2,14 +2,14 @@
 
 ## 1.0.14
 
-New, and all of it off or as it was until you choose otherwise (most of it by Anderneku, #47):
+New, and apart from the glass of the file manager off or as it was until you choose otherwise (most of it by Anderneku, #47):
 
 - Smooth Terminal: a window with tabs of PowerShell and Command Prompt. Switched on, it is among the apps, in the menu of the bar, and opens with Ctrl+Alt+T (Settings, General).
-- A Run window of our own for Win+R, no larger than the one of Windows. Ctrl+Shift+Enter runs as administrator, and the arrows bring back what you typed before (Settings, Shortcuts).
+- A Run window of our own for Win+R, no larger than the one of Windows. It knows what you typed there before, and looks for files. Ctrl+Shift+Enter runs as administrator (Settings, Shortcuts).
 - Quick search: choose where it opens, how large and how wide it is, and how many results are seen at once (Settings, Start and search; #21).
 - Start as a grid, a list or close together, in three sizes, and with groups of apps under names of your own (Settings, Start and search; #7).
 - Stretch the islands of the bar: drag an end to make one wider (Settings, Bar).
-- Glass in the file manager and the terminal: their bars are see-through, in the colours of the bar. Nothing in them gets larger (Settings, Appearance; Windows 11).
+- The file manager is made of glass, in the colours of the bar, with softer corners. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
 
@@ -21,6 +21,7 @@ Gone:
 
 Mended:
 
+- "Browse" in the Run window of Windows no longer hangs in Permanent mode.
 - In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.
 - In Permanent mode the Control Panel opens, and so do its pages, such as the installed programs or the network connections.
 - Menus of the bar open with an animation in Permanent mode, too. Their glass used to be there at once.

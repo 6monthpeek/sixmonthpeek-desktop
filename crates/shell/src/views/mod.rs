@@ -157,6 +157,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
         What::StartFolder(id) => (format!("folder{id}"), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}{}", settings::finding(st))),
+        What::Run => (format!("run{}", st.ran_open), String::new()),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -172,7 +173,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Find => find::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
-        What::Run => run::size(ctx),
+        What::Run => run::size(st, ctx),
         What::Shot => clips::shot_size(st),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),

@@ -165,6 +165,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "start" => What::Start,
         "run" => {
             st.field = Some(Field::Run);
+            st.ran = ["explorer.exe", "cmd", "sysdm.cpl", "services.msc", "appdata"].map(String::from).to_vec();
+            st.ran_open = st.cfg.bar.same_height;
+            let mut line = TextBox::new("explorer.exe");
+            line.select_all();
+            st.drafts.insert(Field::Run, line);
             What::Run
         }
         "start-folders" | "start-folder" | "start-rename" | "start-group" | "start-insert" => {

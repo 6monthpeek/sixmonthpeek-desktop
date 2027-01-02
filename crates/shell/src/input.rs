@@ -1283,6 +1283,11 @@ impl App {
                 }
                 return self.show_folder(None);
             }
+            VK_ESCAPE if self.panel() == Some(&What::Run) && self.st.ran_open => {
+                self.st.ran_open = false;
+                self.dirty |= topic::VIEW;
+                return;
+            }
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
             VK_ESCAPE => {
                 match self.st.field {
@@ -1324,15 +1329,21 @@ impl App {
                 self.dirty |= topic::SEARCH;
                 return;
             }
-            // What was typed before, the newest first.
-            VK_UP | VK_DOWN if self.st.field == Some(Field::Run) && self.focus.is_none() => {
-                let ran = &self.st.cfg.search.ran;
-                let at = ran.iter().position(|l| l == self.st.draft(Field::Run));
-                let to = if k == VK_UP { at.map_or(0, |i| i + 1) } else { at.map_or(usize::MAX, |i| i.wrapping_sub(1)) };
-                if let Some(text) = ran.get(to).cloned().or((k == VK_DOWN && at == Some(0)).then(String::new)) {
-                    self.st.drafts.insert(Field::Run, TextBox::new(&text));
-                    self.dirty |= topic::EDIT;
-                }
+            // Down the list of what was typed before, which shows itself, and up again.
+            VK_UP | VK_DOWN if self.st.field == Some(Field::Run) && self.focus.is_none() && !self.st.ran.is_empty() => {
+                let at = self.st.ran.iter().position(|l| l == self.st.draft(Field::Run));
+                let last = self.st.ran.len() - 1;
+                let to = match at {
+                    Some(_) if !self.st.ran_open => at.unwrap_or(0),
+                    Some(i) if k == VK_DOWN => (i + 1).min(last),
+                    Some(i) => i.saturating_sub(1),
+                    None => 0,
+                };
+                self.st.ran_open = true;
+                let mut line = TextBox::new(&self.st.ran[to]);
+                line.select_all();
+                self.st.drafts.insert(Field::Run, line);
+                self.dirty |= topic::EDIT | topic::VIEW;
                 return;
             }
             VK_RETURN if self.focus.is_none() => {

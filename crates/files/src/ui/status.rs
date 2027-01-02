@@ -21,6 +21,7 @@ pub unsafe fn paint_status(h: HWND) {
         fill(dc, g, pal().bg, 0);
         let mid = (g.left + g.right) / 2;
         fill(dc, rc(mid, g.top, mid + 1, g.bottom), pal().line, 0);
+        if winrust_common::frost::on(h) { winrust_common::frost::retouch(h, dc, g, &[pal().bg]); }
     }
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
     let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(STATUS_H));
@@ -94,7 +95,7 @@ pub unsafe fn paint_status(h: HWND) {
         DeleteObject(f);
     }
     if !apart.is_null() {
-        winrust_common::frost::retouch(dc, strip, &[pal().bg]);
+        winrust_common::frost::retouch(h, dc, strip, &[pal().bg]);
         BitBlt(window, strip.left, strip.top, strip.right - strip.left, strip.bottom - strip.top, dc, strip.left, strip.top, SRCCOPY);
     }
     EndPaint(h, &ps);

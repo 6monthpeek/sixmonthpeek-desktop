@@ -392,6 +392,7 @@ fn rows(l: &mut List, p: Page) {
             if st.general().own_files {
                 l.pick(tr("Typing in a folder"), "", picks!(cfg.general.typing_filters, general.typing_filters; tr("Jumps to the name") => false, tr("Filters the folder") => true));
             }
+            l.toggle(tr("Old file manager"), tr("Solid, as before version 1.0.14. The terminal, too"), cfg.look.old_files, |c| c.look.old_files ^= true);
             let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
             l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
                 if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
@@ -442,7 +443,6 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.field(tr("Typeface"), "", Field::Font, "Segoe UI");
-            l.toggle(tr("Glass in the file manager and the terminal"), tr("Their bars are see-through, in the colours of the bar"), cfg.look.files_glass, |c| c.look.files_glass ^= true);
             l.section(tr("Shadow"));
             let (s, on) = (cfg.look.shadow, cfg.look.shadow.on(st.permanent.active));
             l.toggle(tr("Shadow under the islands"), "", on, if on { |c| c.look.shadow.shown = Some(false) } else { |c| c.look.shadow.shown = Some(true) });

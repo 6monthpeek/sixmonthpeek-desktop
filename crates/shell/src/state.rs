@@ -266,6 +266,10 @@ pub enum Act {
     Terminal,
     /// What was typed into Run, and whether as administrator.
     RunLine(String, bool),
+    /// Show what was typed before, or not.
+    RunList,
+    /// Look for the file to run.
+    RunBrowse,
     Reveal(String),
     Copy(String),
     Town(Town),
@@ -501,6 +505,9 @@ pub struct State {
     /// Cleaning up (`None`), or the memory that gave.
     pub freed: Option<Option<u64>>,
     pub update: crate::update::Stage,
+    /// Lines typed into Run, the newest first, and whether they are listed there.
+    pub ran: Vec<String>,
+    pub ran_open: bool,
 }
 
 /// Smooth Desktop instead of Explorer, for good.
@@ -629,6 +636,8 @@ impl State {
             permanent: Permanent::default(),
             own_zip: true,
             freed: None,
+            ran: vec![],
+            ran_open: false,
             update: Default::default(),
         }
     }

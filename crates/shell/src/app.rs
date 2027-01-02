@@ -297,6 +297,10 @@ pub struct App {
     bubble: (isize, smooth_core::bubble::Bubble),
     /// The same window of Windows, when it is about the brightness.
     light_bubble: smooth_core::bubble::Bubble,
+    /// When a screenshot was last being taken.
+    shot_at: Option<Instant>,
+    /// What stands in the Run window when it opens again, after a file was looked for.
+    run_text: Option<String>,
     /// What a key asks of the player, and how that was then.
     asked_player: Option<(media::Cmd, Option<(String, bool)>)>,
     /// The last version of a screenshot that is being drawn on.
@@ -438,6 +442,8 @@ impl App {
             bubble: Default::default(),
             light_bubble: Default::default(),
             asked_player: None,
+            run_text: None,
+            shot_at: None,
             sketch: None,
             taking: None,
             snipping: false,
@@ -1618,6 +1624,10 @@ impl App {
             Msg::ChosenIcon(id, path) => self.set(move |c| {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
+            Msg::ChosenRun(text) => {
+                self.run_text = Some(text);
+                self.open(What::Run, None, None);
+            }
             Msg::ChosenTasks(path) => self.set(move |c| c.general.tasks_exe.clone_from(&path)),
             Msg::Refused(id, why) => {
                 let name = self.st.app_name(&id);
@@ -2051,7 +2061,7 @@ impl App {
         // What is full screen stays so while a panel of ours has the keyboard, also with a small window of another app above it.
         let below = Some(self.before).filter(|w| *w != 0 && self.panel().is_some() && self.screens.iter().any(|s| s.input == foreground));
         let mut covered: Vec<isize> = vec![];
-        self.reached.clear();
+        let reached = std::mem::take(&mut self.reached);
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
@@ -2061,6 +2071,20 @@ impl App {
             let top = self.st.wins.iter().find(|w| w.monitor == s.m.id && !w.minimized).map(|w| w.hwnd);
             if [Some(front), top, below].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
+            }
+        }
+        // A screenshot takes the front for a moment, and gives it back a moment later. Nothing has changed by that, and a bar that
+        // is hidden behind a film must not come out into the picture.
+        if wins::screenshot_in_progress() {
+            self.shot_at = Some(Instant::now());
+        }
+        if let Some(t) = self.shot_at {
+            if t.elapsed() < AFTER_SHOT {
+                covered.clone_from(&self.covered);
+                self.reached = reached;
+                self.after(Tick::Look, 150);
+            } else {
+                self.shot_at = None;
             }
         }
         self.look_under();
@@ -2381,7 +2405,13 @@ impl App {
             }
             What::Clips => self.open_clips(),
             What::Run => {
-                self.st.drafts.insert(Field::Run, TextBox::default());
+                // The last one stands there and is replaced by what is typed, as in the window of Windows.
+                self.st.ran = os::ran::lines();
+                self.st.ran_open = false;
+                let text = self.run_text.take().or_else(|| self.st.ran.first().cloned()).unwrap_or_default();
+                let mut line = TextBox::new(&text);
+                line.select_all();
+                self.st.drafts.insert(Field::Run, line);
                 self.set_field(Some(Field::Run));
             }
             What::Home => {
@@ -2862,7 +2892,7 @@ impl App {
             }
             // The windows of the parts read the settings themselves, so these have to be written first.
             let square = |c: &Config| crate::parts::square(&c.look);
-            if was.look.theme != now.look.theme || square(&was) != square(&now) || was.look.files_glass != now.look.files_glass || was.general.language != now.general.language {
+            if was.look.theme != now.look.theme || square(&was) != square(&now) || was.look.old_files != now.look.old_files || was.general.language != now.general.language {
                 self.save();
                 crate::parts::restyle();
             }
@@ -2997,6 +3027,9 @@ impl App {
         self.before
     }
 }
+
+/// Until the window below has the keyboard again.
+const AFTER_SHOT: Duration = Duration::from_millis(600);
 
 /// Whether Smooth should step aside for a game.
 /// While already stepped aside, keep hands off as long as a native Windows shell overlay (Start

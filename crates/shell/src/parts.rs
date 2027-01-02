@@ -160,7 +160,7 @@ fn look() -> home::Look {
     home::Look {
         light,
         accent: byte(accent.r) | byte(accent.g) << 8 | byte(accent.b) << 16,
-        clear: cfg.look.files_glass && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
+        clear: !cfg.look.old_files && sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         glass: sys.transparency && cfg.look.glass != smooth_core::config::Glass::Solid,
         tint: cfg.look.tint,
         square: square(&cfg.look),

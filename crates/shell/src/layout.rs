@@ -549,7 +549,7 @@ mod tests {
         for edge in Edge::ALL.iter().copied() {
             let (ctx, mut st) = screen(1920.0, 1080.0);
             st.cfg.bar.edge = edge;
-            let s = crate::views::run::size(ctx);
+            let s = crate::views::run::size(&st, ctx);
             assert!(s.0 <= 414.0 && s.1 <= 200.0, "no larger than that of Windows");
             let r = corner(&st, ctx, s);
             assert!(r.x < 100.0 && r.bottom() <= 1080.0 - MARGIN);

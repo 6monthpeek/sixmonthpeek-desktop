@@ -1,8 +1,5 @@
 //! What may be typed into the Run window: taken apart into what to open and what to give it.
 
-/// How many earlier lines are remembered.
-pub const REMEMBERED: usize = 5;
-
 /// `%NAME%` replaced by what `value` says; a name nobody knows stays as it is.
 pub fn expand(line: &str, value: impl Fn(&str) -> Option<String>) -> String {
     let mut out = String::new();
@@ -41,13 +38,6 @@ pub fn split(line: &str, exists: impl Fn(&str) -> bool) -> (String, String) {
     cut.map_or((line.into(), String::new()), |i| (line[..i].into(), line[i..].trim().into()))
 }
 
-/// `line` goes to the front of what was run before, once.
-pub fn remember(lines: &mut Vec<String>, line: &str) {
-    lines.retain(|l| l != line);
-    lines.insert(0, line.into());
-    lines.truncate(REMEMBERED);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -70,14 +60,5 @@ mod tests {
         assert_eq!(s(r#""C:\a b\c.exe" /x"#), pair(r"C:\a b\c.exe", "/x"));
         assert_eq!(s(r"C:\Program Files\a.exe"), pair(r"C:\Program Files\a.exe", ""));
         assert_eq!(s(r"C:\Program Files\a.exe /x y"), pair(r"C:\Program Files\a.exe", "/x y"));
-    }
-
-    #[test]
-    fn earlier_lines_are_kept_once_and_few() {
-        let mut lines = vec![];
-        for l in ["a", "b", "c", "d", "e", "f", "c"] {
-            remember(&mut lines, l);
-        }
-        assert_eq!(lines, ["c", "f", "e", "d", "b"]);
     }
 }
