@@ -190,16 +190,18 @@ unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     let ink = if e.off { winrust_common::style::mix(pal().bg, pal().dim, 0.55) } else { pal().text };
     let icon = RECT { left: r.left + sc(EDGE), right: r.left + sc(EDGE + ICON_SLOT), ..r };
     let bitmap = e.icon.as_ref().map_or(e.bitmap, super::assets::Icon::bitmap);
-    if !bitmap.is_null() { bitmap_icon(dc, bitmap, icon); }
+    let checked = e.checked || di.itemState & ODS_CHECKED != 0;
+    if checked && e.sub && !e.bare {} // the mark stands there
+    else if !bitmap.is_null() { bitmap_icon(dc, bitmap, icon); }
     else { text(dc, e.glyph, icon, if e.off { ink } else { pal().dim }, DT_CENTER); }
     let right = RECT { left: r.right - sc(SIDE + ICON_SLOT), right: r.right - sc(SIDE), ..r };
-    let checked = e.checked || di.itemState & ODS_CHECKED != 0;
     let checkmark = e.checkmarks[checked as usize];
     if !checkmark.is_null() {
         let r = if !bitmap.is_null() && !e.sub && shortcut.is_empty() { right } else { icon };
         bitmap_icon(dc, checkmark, r);
     } else if checked {
-        text(dc, "\u{E73E}", if !e.bare && (e.sub || !shortcut.is_empty()) { icon } else { right }, pal().accent, DT_CENTER);
+        // right of the keys there is room for it; only the arrow of a submenu is there too, and then it takes the place of the icon
+        text(dc, "\u{E73E}", if e.sub && !e.bare { icon } else { right }, pal().accent, DT_CENTER);
     }
     if e.sub { text(dc, "\u{E76C}", right, pal().dim, DT_CENTER); }
 

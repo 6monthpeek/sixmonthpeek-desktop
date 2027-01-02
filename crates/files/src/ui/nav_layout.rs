@@ -18,6 +18,9 @@ unsafe fn see_through(h: HWND) {
     if !WAS.replace(glass) && !glass { return; }
     let (edit, lists) = ST.with(|c| c.try_borrow().map_or((ptr::null_mut(), [ptr::null_mut(); 2]), |s| (s.edit, [s.main_list, s.glist])));
     if !edit.is_null() { frost::sheer(edit, glass, 255, Some(pill())); }
+    let bar = if edit.is_null() { edit } else { GetParent(edit) };
+    for c in lists.iter().copied().chain([bar, NAVWND.get() as HWND, crate::details::window()]) { winrust_common::caption::give_edges(c); }
+    for l in lists.iter().filter(|l| !l.is_null()) { winrust_common::caption::give_edges(SendMessageW(*l, LVM_GETHEADER, 0, 0) as HWND); }
     for l in lists.into_iter().chain([crate::details::window()]).filter(|l| !l.is_null()) { frost::sheer(l, glass, frost::LIST, None); }
 }
 

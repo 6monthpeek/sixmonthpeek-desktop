@@ -307,6 +307,12 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             }
         }
     }
+    if focused && GetWindowTextLengthW(edit) == 0 {
+        HINT.with_borrow(|t| if !t.is_empty() {
+            SelectObject(dc, f_txt);
+            text(dc, String::from_utf16_lossy(t).trim_end_matches('\0'), rc(l.pill.left + sc(48), l.pill.top, if sr.right > sr.left { sr.left - sc(8) } else { l.pill.right - sc(12) }, l.pill.bottom), pal().dim, DT_LEFT);
+        });
+    }
     CRUMBS.set(crumbs);
 
     fill(dc, rc(0, cr.bottom - 1, cr.right, cr.bottom), pal().line, 0); // hairline under the chrome

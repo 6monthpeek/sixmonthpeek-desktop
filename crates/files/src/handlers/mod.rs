@@ -55,6 +55,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
         // desktop mode has no tab bar / address bar: the null handles are harmless to every SendMessage below
         let (mut tab, mut edit) = (0 as HWND, 0 as HWND);
         if !desk() {
+            winrust_common::frost::frame(h); // first: with glass the title bar is measured differently
             winrust_common::caption::dress(h, ui::pal().bg, ui::pal().text);
             ui::dark_title(h);
             // the chrome (tabs, toolbar, address pill) is one painted window; the address box is a real edit inside its pill

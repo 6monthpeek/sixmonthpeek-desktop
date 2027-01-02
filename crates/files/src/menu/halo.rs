@@ -18,8 +18,10 @@ pub(super) fn outside(x: i32, y: i32, w: i32, h: i32, r: f32) -> f32 {
     let (qx, qy) = ((x as f32 + 0.5 - hw).abs() - hw + r, (y as f32 + 0.5 - hh).abs() - hh + r);
     qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
 }
-/// Is the pixel entirely the menu's own?
-fn own(d: f32) -> bool { d <= -0.5 }
+/// Is the pixel entirely the menu's own? With glass also one that is so nearly: each belongs to one of the windows, see `corners`.
+fn own(d: f32) -> bool { if chrome::glassy() { step(d) > STEPS } else { d <= -0.5 } }
+/// To which of the windows a pixel belongs by how much of it is in the menu: 0 to none, more than `STEPS` to the menu itself.
+fn step(d: f32) -> usize { ((0.5 - d).clamp(0.0, 1.0) * (STEPS + 1) as f32).round() as usize }
 
 /// First pixel of row `y` that is entirely the box's own; None: not one is.
 fn first(y: i32, w: i32, h: i32, r: f32) -> Option<i32> { (0..=(r.ceil() as i32).min(w / 2)).find(|x| own(outside(*x, y, w, h, r))) }
@@ -59,7 +61,7 @@ fn picture(w: i32, h: i32, r: f32, by: i32, bg: u32, glass: bool, out: &mut [u32
 }
 
 /// In how many steps a corner fades out.
-const STEPS: usize = 2;
+const STEPS: usize = 5;
 /// Windows cuts glass out along whole pixels only. The pixels of the corners that are only partly in the menu belong to
 /// further windows of the same glass, each as thin as its pixels are far in.
 unsafe fn corners(w: i32, h: i32, inset: i32, r: i32) -> [HWND; STEPS] {
@@ -69,7 +71,7 @@ unsafe fn corners(w: i32, h: i32, inset: i32, r: i32) -> [HWND; STEPS] {
         for y in (0..=r).chain(bh - r - 1..bh) {
             for x in (0..=r).chain(bw - r - 1..bw) {
                 let d = outside(x, y, bw, bh, r as f32);
-                if own(d) || ((0.5 - d).clamp(0.0, 1.0) * (STEPS + 1) as f32).round() as usize != i + 1 { continue; }
+                if step(d) != i + 1 { continue; }
                 let one = CreateRectRgn(inset + x, inset + y, inset + x + 1, inset + y + 1);
                 CombineRgn(all, all, one, RGN_OR);
                 DeleteObject(one);
@@ -182,6 +184,17 @@ pub(crate) fn over() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_pixel_of_a_corner_has_one_window() {
+        for i in 0..=400 {
+            let d = i as f32 / 200.0 - 1.0;
+            let (part, step) = ((0.5 - d).clamp(0.0, 1.0), step(d));
+            // what is shown is never more than half a step beside what it should be
+            let shown = step.min(STEPS + 1) as f32 / (STEPS + 1) as f32;
+            assert!((shown - part).abs() <= 0.5 / (STEPS + 1) as f32 + 1e-4, "{d}: {part} {shown}");
+        }
+    }
 
     #[test]
     fn the_menu_and_what_is_behind_it_meet_without_a_gap() {

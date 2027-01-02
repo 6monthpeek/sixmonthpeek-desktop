@@ -33,6 +33,15 @@ pub fn frame(h: HWND) {
         let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;
         DeleteObject(empty as _);
         if glass { SetPropW(h, MARK.as_ptr(), 1 as _); } else { RemovePropW(h, MARK.as_ptr()); }
+        if glass != was {
+            let none = if glass { -2i32 } else { -1 }; // no line around it, or that of Windows
+            DwmSetWindowAttribute(h, 34, (&raw const none).cast(), 4);
+            // The glass reaches the edges now, or not any more, see `caption`. Whoever is laying out the window does so once more.
+            SetWindowPos(h, null_mut(), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            let mut r: RECT = std::mem::zeroed();
+            GetClientRect(h, &mut r);
+            PostMessageW(h, WM_SIZE, if IsZoomed(h) != 0 { SIZE_MAXIMIZED } else { SIZE_RESTORED } as usize, ((r.bottom as isize) << 16) | (r.right as isize & 0xFFFF));
+        }
         // in the half beside this folder, too
         if glass != was { RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_ALLCHILDREN); }
     }

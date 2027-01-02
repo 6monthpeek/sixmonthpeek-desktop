@@ -269,9 +269,12 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             if (wp >> 16) == 0x0200 {
                 set_asking(false); // left without a search: the box is an address again
                 SendMessageW(lp as HWND, 0x1501, 0, w("").as_ptr() as isize); // EM_SETCUEBANNER: no hint
+                HINT.take();
             }
             InvalidateRect(h, ptr::null(), 0);
         }
+        // the first letter takes the hint away, and the last one that goes brings it back
+        WM_COMMAND if (wp >> 16) == 0x0300 && winrust_common::frost::on(h) => { InvalidateRect(h, &layout_now().pill, 0); }
         WM_CTLCOLOREDIT => {
             // the address box: white text on the pill's colour
             let dc = wp as HDC;
