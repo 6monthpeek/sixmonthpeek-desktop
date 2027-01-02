@@ -125,8 +125,8 @@ pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
     }
     done
 }
-/// How much of the ground a menu of glass keeps, of 255.
-const KEPT: u32 = 90;
+/// How much of the ground a menu of glass keeps: its colour is in the glass.
+const KEPT: u32 = 0;
 
 unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     if msg == WM_MEASUREITEM {

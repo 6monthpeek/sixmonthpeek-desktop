@@ -12,8 +12,7 @@ pub fn dark_title(h: HWND) {
         set(33, if winrust_common::style::style().square() { 1 } else { 2 }); // round corners, square in the terminal and tiling styles
         set(35, pal().bg as i32); // caption
         set(36, pal().text as i32); // caption text
-        // around glass any line of one colour is seen as a dark or a bright frame
-        set(34, if winrust_common::home::look().is_some_and(|l| l.clear) { -2 } else { pal().line as i32 }); // border, or none
+        set(34, pal().line as i32); // border
         if winrust_common::caption::height(h) > 0 { winrust_common::caption::dress(h, pal().bg, pal().text); }
     }
 }

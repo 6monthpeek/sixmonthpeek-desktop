@@ -28,7 +28,6 @@ pub fn frame(h: HWND) {
     unsafe {
         let kind: i32 = if wanted { 3 } else { 1 }; // acrylic, or none
         let done = DwmSetWindowAttribute(h, 38, &kind as *const _ as _, 4) >= 0;
-        if wanted && done { DwmSetWindowAttribute(h, 34, &-2i32 as *const _ as _, 4); } // no line around it
         let empty = CreateRectRgn(0, 0, -1, -1);
         let how = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: i32::from(wanted && done), hRgnBlur: empty, fTransitionOnMaximized: 0 };
         let glass = DwmEnableBlurBehindWindow(h, &how) >= 0 && wanted && done;

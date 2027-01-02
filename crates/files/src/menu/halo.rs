@@ -6,12 +6,10 @@ use std::time::Instant;
 
 const TICK: u32 = 15;
 const COME_MS: f32 = 110.0;
-/// How much of its colour the edge of a menu of glass has.
-const THIN: f32 = 0.6;
 const DARK: f32 = 0.11; // of black, right at the edge
 fn spread() -> i32 { sc(20) }
 
-struct Halo { menu: HWND, win: HWND, size: (i32, i32), by: i32, shown: Option<Instant>, full: bool }
+struct Halo { menu: HWND, win: HWND, edge: [HWND; STEPS], size: (i32, i32), by: i32, shown: Option<Instant>, full: bool }
 thread_local! { static HALOS: RefCell<Vec<Halo>> = const { RefCell::new(Vec::new()) }; }
 
 /// How far the middle of pixel `x`, `y` is outside of a `w` by `h` box with corners of radius `r` (negative: inside).
@@ -52,12 +50,42 @@ fn picture(w: i32, h: i32, r: f32, by: i32, bg: u32, glass: bool, out: &mut [u32
             let edge = (0.5 - d).clamp(0.0, 1.0);
             let t = (1.0 - d.max(0.0) / by as f32).max(0.0);
             let a = edge + DARK * t * t * t * (1.0 - edge);
-            // Of glass the edge is as thin as the menu beside it: a solid one would be a dark seam in the corners.
-            let (ground, a) = if glass { (edge * THIN, edge * THIN + (a - edge) * 0.7) } else { (edge, a) };
-            let c = |v: f32| (v * ground).round() as u32;
+            // The edge of a menu of glass is glass too, see `corners`. Only the shadow is missing.
+            let (edge, a) = if glass { (0.0, DARK * 0.8 * t * t * t * (1.0 - edge)) } else { (edge, a) };
+            let c = |v: f32| (v * edge).round() as u32;
             ((a * 255.0).round() as u32) << 24 | c(br) << 16 | c(bgn) << 8 | c(bb)
         };
     }
+}
+
+/// In how many steps a corner fades out.
+const STEPS: usize = 2;
+/// Windows cuts glass out along whole pixels only. The pixels of the corners that are only partly in the menu belong to
+/// further windows of the same glass, each as thin as its pixels are far in.
+unsafe fn corners(w: i32, h: i32, inset: i32, r: i32) -> [HWND; STEPS] {
+    let (bw, bh) = (w - 2 * inset, h - 2 * inset);
+    std::array::from_fn(|i| {
+        let all = CreateRectRgn(0, 0, 0, 0);
+        for y in (0..=r).chain(bh - r - 1..bh) {
+            for x in (0..=r).chain(bw - r - 1..bw) {
+                let d = outside(x, y, bw, bh, r as f32);
+                if own(d) || ((0.5 - d).clamp(0.0, 1.0) * (STEPS + 1) as f32).round() as usize != i + 1 { continue; }
+                let one = CreateRectRgn(inset + x, inset + y, inset + x + 1, inset + y + 1);
+                CombineRgn(all, all, one, RGN_OR);
+                DeleteObject(one);
+            }
+        }
+        let win = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, crate::w("SmoothHalo").as_ptr(), ptr::null(),
+            WS_POPUP, 0, 0, w, h, ptr::null_mut(), ptr::null_mut(), ptr::null_mut(), ptr::null());
+        if win.is_null() { DeleteObject(all); return win; }
+        let (off, none) = (1i32, -2i32); // no frame and no line from Windows
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(win, 2, (&raw const off).cast(), 4);
+        windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute(win, 34, (&raw const none).cast(), 4);
+        SetLayeredWindowAttributes(win, 0, ((i + 1) * 255 / (STEPS + 1)) as u8, LWA_ALPHA);
+        SetWindowRgn(win, all, 0);
+        winrust_common::style::set_glass(win, chrome::tint(), Some(chrome::DENSE));
+        win
+    })
 }
 
 /// Menus of this process no longer get the shadow of Windows.
@@ -76,7 +104,7 @@ pub(super) unsafe fn no_system_shadow() {
 pub(super) unsafe fn behind(menu: HWND, w: i32, h: i32, inset: i32, r: i32) {
     let old = HALOS.with_borrow_mut(|v| match v.iter().position(|x| x.menu == menu) {
         Some(i) if v[i].size == (w, h) => Err(()),
-        Some(i) => Ok(Some(v.swap_remove(i).win)),
+        Some(i) => { let old = v.swap_remove(i); old.edge.iter().for_each(|e| _ = DestroyWindow(*e)); Ok(Some(old.win)) }
         None => Ok(None),
     });
     let Ok(old) = old else { return };
@@ -98,7 +126,7 @@ pub(super) unsafe fn behind(menu: HWND, w: i32, h: i32, inset: i32, r: i32) {
     let mut bits = ptr::null_mut();
     let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
     if !bmp.is_null() {
-        picture(bw, bh, r as f32, by, if chrome::glassy() { chrome::tint() } else { pal().bg }, chrome::glassy(), std::slice::from_raw_parts_mut(bits.cast(), (size.cx * size.cy) as usize));
+        picture(bw, bh, r as f32, by, pal().bg, chrome::glassy(), std::slice::from_raw_parts_mut(bits.cast(), (size.cx * size.cy) as usize));
         let old = SelectObject(dc, bmp);
         let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: 0, AlphaFormat: AC_SRC_ALPHA as u8 };
         UpdateLayeredWindow(win, ptr::null_mut(), &POINT { x: 0, y: 0 }, &size, dc, &POINT { x: 0, y: 0 }, 0, &blend, ULW_ALPHA);
@@ -106,16 +134,17 @@ pub(super) unsafe fn behind(menu: HWND, w: i32, h: i32, inset: i32, r: i32) {
         DeleteObject(bmp);
     }
     DeleteDC(dc);
-    HALOS.with_borrow_mut(|v| v.push(Halo { menu, win, size: (w, h), by: by - inset, shown: None, full: false }));
+    HALOS.with_borrow_mut(|v| v.push(Halo { menu, win, edge: if chrome::glassy() && r > 0 { corners(w, h, inset, r) } else { [ptr::null_mut(); STEPS] }, size: (w, h), by: by - inset, shown: None, full: false }));
     SetTimer(win, 1, TICK, None);
 }
 
 /// Follows the menu: there with it, gone with it, right behind it.
 unsafe fn follow(win: HWND) {
-    let Some((menu, by, shown, full)) = HALOS.with_borrow(|v| v.iter().find(|h| h.win == win).map(|h| (h.menu, h.by, h.shown, h.full))) else { return };
+    let Some((menu, by, shown, full, edge)) = HALOS.with_borrow(|v| v.iter().find(|h| h.win == win).map(|h| (h.menu, h.by, h.shown, h.full, h.edge))) else { return };
     if IsWindowVisible(menu) == 0 {
         if shown.is_some() {
             ShowWindow(win, SW_HIDE);
+            edge.iter().for_each(|e| _ = ShowWindow(*e, SW_HIDE));
             HALOS.with_borrow_mut(|v| if let Some(h) = v.iter_mut().find(|h| h.win == win) { (h.shown, h.full) = (None, false) });
         }
         return;
@@ -126,6 +155,7 @@ unsafe fn follow(win: HWND) {
     GetWindowRect(win, &mut at);
     if shown.is_none() || (at.left, at.top) != (r.left - by, r.top - by) {
         SetWindowPos(win, menu, r.left - by, r.top - by, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        for e in edge.iter().filter(|e| !e.is_null()) { SetWindowPos(*e, menu, r.left, r.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW); }
     }
     if full { return; }
     let since = shown.unwrap_or_else(Instant::now);
@@ -138,6 +168,7 @@ unsafe fn follow(win: HWND) {
 unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match m {
         WM_TIMER => { follow(h); 0 }
+        WM_ERASEBKGND => 1,
         WM_NCHITTEST => HTTRANSPARENT as LRESULT,
         _ => DefWindowProcW(h, m, wp, lp),
     }
@@ -145,7 +176,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
 
 /// The menu is closed, before anything is done about what was picked.
 pub(crate) fn over() {
-    for h in HALOS.with_borrow_mut(std::mem::take) { unsafe { DestroyWindow(h.win); } }
+    for h in HALOS.with_borrow_mut(std::mem::take) { unsafe { DestroyWindow(h.win); h.edge.iter().for_each(|e| _ = DestroyWindow(*e)); } }
 }
 
 #[cfg(test)]
