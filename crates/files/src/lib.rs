@@ -37,7 +37,7 @@ mod classic; // the desktop hands Explorer's own folder windows (explorer.exe /s
 pub use menu::shared as shared_menu;
 mod menu; // the folder's own menu, painted in our colours
 mod look; // the space bar: a card with the file's picture, or its music or video playing
-mod preview; // the picture next to the pointer over pictures and videos
+mod preview; // the file lists and the preview of the space bar
 mod copy_conflicts;
 mod task_dialog; mod checksum; // "SHA-256 checksum" of a file, compared with the one on the clipboard
 mod power; // the desktop's Alt+F4: shut down, restart, sleep, sign out

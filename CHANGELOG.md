@@ -13,6 +13,10 @@ New, and all of it off or as it was until you choose otherwise (most of it by An
 - Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
 - A taller bar (Settings, Bar; #82, by vrobot-2).
 
+Gone:
+
+- The bigger picture beside the pointer in the explorer. Space still shows a preview of everything.
+
 Mended:
 
 - In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.

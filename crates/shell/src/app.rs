@@ -2691,7 +2691,7 @@ impl App {
                 let there: Vec<&str> = self.st.tray.iter().filter(|t| t.available()).map(|t| t.pin_key.as_str()).collect();
                 if self.st.cfg.bar.clone().follow_tray(&there) {
                     let there: Vec<String> = there.into_iter().map(String::from).collect();
-                    self.set(|c| drop(c.bar.follow_tray(&there.iter().map(String::as_str).collect::<Vec<_>>())));
+                    self.set(|c| { c.bar.follow_tray(&there.iter().map(String::as_str).collect::<Vec<_>>()); });
                 }
                 if news {
                     self.dirty |= topic::TRAY;
