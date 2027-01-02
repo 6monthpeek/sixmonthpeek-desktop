@@ -32,9 +32,11 @@
             for _ in 0..3 { for f in fences { lower_fence(f); } }
             assert_eq!(order(), was);
             // One that is below the desktop has to come up again.
-            SetWindowPos(fences[0], HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-            if !surface::stands(fences[0], desk) { lower_fence(fences[0]); }
-            assert!(fences.iter().all(|f| surface::stands(*f, desk)));
+            for n in 0..30 {
+                SetWindowPos(fences[n % 3], HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                for f in fences { lower_fence(f); }
+                assert!(fences.iter().all(|f| surface::stands(*f, desk)), "{n}");
+            }
             for h in fences.into_iter().chain([desk]) { DestroyWindow(h); }
             CloseDesktop(d);
         }).join().unwrap();

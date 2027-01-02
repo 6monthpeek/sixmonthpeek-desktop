@@ -189,7 +189,11 @@ pub(crate) fn lower_fence(h: HWND) {
         if stands(h, if inside.is_null() { owner } else { GetParent(inside) }) { return; }
         for _ in 0..2 {
             let _ = SetWindowPos(h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            if !owner.is_null() && GetWindow(h, GW_HWNDNEXT) == owner { break; }
+            if !owner.is_null() && GetWindow(h, GW_HWNDNEXT) == owner { return; }
+        }
+        // Still below it: then the desktop goes down, and what belongs to it stays above.
+        if inside.is_null() && !owner.is_null() && !stands(h, owner) {
+            SetWindowPos(owner, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 }
