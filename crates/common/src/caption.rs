@@ -329,7 +329,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM, _: usize, 
                 done
             }
             WM_NCACTIVATE => {
-                let done = DefSubclassProc(h, m, w, -1);
+                // Windows takes the glass away from a window that is not in front. Ours keeps it, as the bar does.
+                let done = DefSubclassProc(h, m, if crate::frost::on(h) { 1 } else { w }, -1);
                 change(h, |l| l.active = w != 0);
                 done
             }

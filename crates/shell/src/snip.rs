@@ -290,6 +290,7 @@ unsafe fn run(mut bar: Toolbar) {
                 // Nobody sees the empty window before the picture is in it.
                 SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
                 SetLayeredWindowAttributes(over, 0, 255, LWA_ALPHA);
+                let before = GetForegroundWindow();
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
                 SetFocus(hwnd);
@@ -404,6 +405,10 @@ unsafe fn run(mut bar: Toolbar) {
                 while chosen.is_none() && GetForegroundWindow() == hwnd && smooth_platform::util::down(windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE) {
                     while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {}
                     std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                // Whoever was in front is so again. Left to Windows it would be any other window at times.
+                if GetForegroundWindow() == hwnd && IsWindowVisible(before) != 0 && IsIconic(before) == 0 {
+                    SetForegroundWindow(before);
                 }
                 ShowWindow(hwnd, SW_HIDE);
                 if let Some(r) = chosen {

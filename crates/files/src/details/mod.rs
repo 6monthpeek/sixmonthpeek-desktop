@@ -254,7 +254,7 @@ pub(super) unsafe fn toggle(h: HWND) {
     }
     let mut cr: RECT = std::mem::zeroed();
     GetClientRect(h, &mut cr);
-    ui::layout_children(cr.right, cr.bottom);
+    cover::around(h, on, || ui::layout_children(cr.right, cr.bottom));
     let chrome = ST.with_borrow(|st| st.tab);
     if !chrome.is_null() { InvalidateRect(chrome, ptr::null(), 0); } // the toolbar button lights up / goes dark
     refresh();
@@ -267,8 +267,10 @@ pub(super) fn refresh() {
 }
 
 
+mod cover;
 mod layout;
 mod paint;
 mod snapshot;
 mod window;
+pub(super) use cover::{covered, uncover};
 pub(super) use window::proc;

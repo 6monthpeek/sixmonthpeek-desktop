@@ -21,7 +21,7 @@ unsafe fn see_through(h: HWND) {
     let bar = if edit.is_null() { edit } else { GetParent(edit) };
     for c in lists.iter().copied().chain([bar, NAVWND.get() as HWND, crate::details::window()]) { winrust_common::caption::give_edges(c); }
     for l in lists.iter().filter(|l| !l.is_null()) { winrust_common::caption::give_edges(SendMessageW(*l, LVM_GETHEADER, 0, 0) as HWND); }
-    for l in lists.into_iter().chain([crate::details::window()]).filter(|l| !l.is_null()) { frost::sheer(l, glass, frost::LIST, None); }
+    for l in lists.into_iter().chain([crate::details::window()]).filter(|l| !l.is_null()) { frost::sheer(l, glass, if crate::details::covered() { 0 } else { frost::LIST }, None); }
 }
 
 /// Moves only `nav` and the file list views atomically (used during sidebar drag without repainting `chrome`).
@@ -134,30 +134,12 @@ pub(crate) unsafe fn nav_scroll(hwnd: HWND, by: i32) {
     if NAVSCROLL.replace(s) != s { InvalidateRect(hwnd, ptr::null(), 0); }
 }
 
-/// Keep This PC and its drives on screen when the pins would push them below
-/// the pane. They rejoin the scrolling list once it reaches them, so commands
-/// below the drives remain reachable. Very short panes scroll as one list.
-pub(crate) fn docked_drives(rows: &[NavItem], height: i32, scroll: i32) -> Option<(usize, i32)> {
-    let first = rows.iter().position(|it| this_pc(&it.path))?;
-    let count = rows[first..].iter().position(|it| it.path.as_os_str() == MAPDRIVE)?;
-    if count <= 1 { return None; }
-    let top = height - sc(8) - rows[first..first + count].iter().map(nav_h).sum::<i32>();
-    if top < sc(8 + compact::cur().nav_row * 2) { return None; }
-    let normal = sc(8) - scroll + rows[..first].iter().map(nav_h).sum::<i32>();
-    (normal > top).then_some((first, top))
-}
-
 /// Drawing, opening a folder and dropping files must all use the same visible rows.
 pub(crate) fn pane_rows(rows: &[NavItem], height: i32, scroll: i32) -> impl Iterator<Item = (usize, &NavItem, i32)> {
-    let dock = docked_drives(rows, height, scroll);
     let mut y = sc(8) - scroll;
     rows.iter().enumerate().filter_map(move |(i, it)| {
-        if let Some((_, pos)) = dock.filter(|&(first, _)| i == first) { y = pos; }
         let top = y;
         y += nav_h(it);
-        if let Some((first, pos)) = dock {
-            if (i < first && y > pos) || (i > first && top >= height - sc(8)) { return None; }
-        }
         (y > 0 && top < height).then_some((i, it, top))
     })
 }
@@ -203,21 +185,18 @@ mod tests {
                 ST.with_borrow_mut(|s| s.dir = dir.into());
                 let (view, drive, line) = (sc(490), sc(compact::cur().nav_drive), sc(compact::cur().nav_row));
                 assert_eq!(nav_h(&rows[14]), drive);
-                let (first, top) = docked_drives(&rows, view, 0).unwrap();
-                assert_eq!(first, 13);
-                assert_eq!(hit_row(&rows, view - 1, view, 0), None);
-                assert!(pane_rows(&rows, view, 0).filter(|(i, _, _)| *i < first).all(|(_, it, y)| y + nav_h(it) <= top));
-                assert_eq!(hit_row(&rows, top, view, 0), Some(13));
+                let scroll = rows.iter().map(nav_h).sum::<i32>() + sc(16) - view;
+                assert!(scroll > 0);
+                let top = sc(8) + 13 * line - scroll;
+                assert_eq!(hit_row(&rows, top, view, scroll), Some(13));
                 for k in 0..3 {
                     let end = top + line + (k + 1) * drive;
                     for y in [end - drive, end - 1] {
-                        assert_eq!(hit_row(&rows, y, view, 0), Some(14 + k as usize));
+                        assert_eq!(hit_row(&rows, y, view, scroll), Some(14 + k as usize));
                     }
                 }
-                let scroll = rows.iter().map(nav_h).sum::<i32>() + sc(16) - view;
                 assert_eq!(hit_row(&rows, view - sc(9), view, scroll), Some(17));
-                assert_eq!(docked_drives(&rows, sc(140), 0), None);
-                assert_eq!(docked_drives(&rows, sc(900), 0), None);
+                assert_eq!(hit_row(&rows, view - 1, view, scroll), None);
             }
         }
         set_dpi(96);
