@@ -20,6 +20,7 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - Badges on the icons of the bar, such as how many messages wait in Discord (Settings, Bar; #80, by vrobot-2).
 - Letters in the list of all apps in Start: click one to get there (Settings, Start and search; #101).
 - Hide the bar on some screens only (Settings, Bar; #99).
+- The glow where you touch the edge of the screen to bring back a hidden bar can be switched off (Settings, Bar).
 - Keys that open the home panel (Settings, Shortcuts; #102).
 - To-dos can have a day, a star and come back daily or weekly. Rename them with F2, drag them into order, where the others make room, or have them sorted by name or day (#100).
 
@@ -27,6 +28,7 @@ New, and apart from the glass of the file manager off or as it was until you cho
 - The settings are in shorter groups with clearer headings. Nothing was taken out.
 - Sizes and gaps of the bar are shown in percent: how many pixels they are is another number on every screen.
 - The preview under Space grows out of its file and goes back into it, where you can see it.
+- Smooth Terminal has round corners, the letters of the file manager, and a smaller list of shells made of glass.
 - Smooth Terminal scrolls, opens tabs and lights up what is under the pointer smoothly.
 
 Gone:

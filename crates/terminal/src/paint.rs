@@ -55,6 +55,8 @@ unsafe fn round(dc: HDC, r: RECT, c: u32, radius: i32) {
             return fill(dc, r, c);
         }
         GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+        // From edge to edge of its pixels: otherwise it lies half a pixel beside the sign in it.
+        GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
         let mut path: *mut GpPath = null_mut();
         GdipCreatePath(FillModeAlternate, &mut path);
         let d = (radius * 2).min(r.right - r.left).min(r.bottom - r.top) as f32;
@@ -118,7 +120,6 @@ pub unsafe fn draw(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32) -> 
         app.moves.busy = false;
         tabs(app, dc, width, ground);
         grid(app, h, dc, width, height, ground);
-        menu(app, dc, width, ground);
         app.moves.busy
     }
 }
@@ -140,9 +141,10 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
             let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
             let back = mix(mix(ground, p.hover, lit), p.active, on);
             if on > 0.01 || lit > 0.01 {
-                round(dc, r, back, app.px(12));
+                round(dc, r, back, app.px(11));
             }
-            let close = RECT { left: r.right - app.px(30), right: r.right - app.px(8), ..l.closes[i] };
+            let (at, room) = (l.closes[i], l.tabs[i].right - l.closes[i].right);
+            let close = RECT { left: r.right - room - (at.right - at.left), right: r.right - room, ..at };
             let text = RECT { left: r.left + app.px(14), right: close.left - app.px(4), ..r };
             if text.right > text.left {
                 label(dc, app.tabs[i].name, text, app.ui_font, mix(p.dim, p.text, on.max(lit)), DT_LEFT);
@@ -157,9 +159,9 @@ unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
         let shift = x.round() as i32 - l.add.left;
         for (r, what, hot) in [(l.add, What::Add, Hot::Add), (l.choose, What::Choose, Hot::Choose)] {
             // Square, so that the sign has as much room on every side.
-            let side = app.px(30);
-            let (cx, cy) = ((r.left + r.right) / 2 + shift, (r.top + r.bottom) / 2);
-            let r = RECT { left: cx - side / 2, top: cy - side / 2, right: cx - side / 2 + side, bottom: cy - side / 2 + side };
+            let side = r.right - r.left;
+            let top = r.top + (r.bottom - r.top - side) / 2;
+            let r = RECT { left: r.left + shift, top, right: r.right + shift, bottom: top + side };
             let lit = app.moves.to(what, 0.0, (app.hot == hot || hot == Hot::Choose && app.menu.is_some()) as u8 as f32);
             if lit > 0.01 {
                 round(dc, r, mix(ground, p.hover, lit), app.px(10));
@@ -286,36 +288,182 @@ unsafe fn grid(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32, ground:
     }
 }
 
-/// The list of shells, over everything, shaped like the menus of the bar. It opens downwards, and goes the same way back.
-unsafe fn menu(app: &mut App, dc: HDC, width: i32, ground: u32) {
+/// How much of the list's own colour stays over the blur, of 255. A little more than in the file manager, whose windows are lighter.
+const DENSE: f32 = 160.0;
+/// Of black, right at the edge of the list, and how far its shadow goes.
+const SHADE: f32 = 0.10;
+const FAR: i32 = 18;
+
+/// The list as it was painted, until the window under it is ready.
+pub struct List {
+    at: RECT,
+    ground: Vec<u32>,
+    drawn: Vec<u32>,
+    radius: f32,
+    shown: f32,
+    glass: bool,
+    reach: i32,
+}
+
+fn channel(c: u32, s: u32) -> f32 {
+    (c >> s & 255) as f32
+}
+/// How far the middle of a pixel is outside of a `w` by `h` box with round corners (negative: inside).
+fn outside(x: i32, y: i32, w: i32, h: i32, r: f32) -> f32 {
+    let (hw, hh) = (w as f32 / 2.0, h as f32 / 2.0);
+    let (qx, qy) = ((x as f32 + 0.5 - hw).abs() - hw + r, (y as f32 + 0.5 - hh).abs() - hh + r);
+    qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r
+}
+/// Each pixel becomes the middle of those around it, along rows and then along columns.
+fn blur(px: &mut [u32], w: usize, h: usize, by: usize) {
+    let mut line = vec![];
+    for (count, long, step, next) in [(h, w, 1, w), (w, h, w, 1)] {
+        for n in 0..count {
+            line.clear();
+            line.extend((0..long).map(|i| px[n * next + i * step]));
+            let (mut sum, mut many) = ([0u32; 3], 0);
+            let add = |sum: &mut [u32; 3], c: u32, plus: bool| for (k, v) in sum.iter_mut().enumerate() {
+                let part = c >> (8 * k) & 255;
+                *v = if plus { *v + part } else { *v - part };
+            };
+            for c in line.iter().take(by.min(long)) {
+                add(&mut sum, *c, true);
+                many += 1;
+            }
+            for i in 0..long {
+                if i + by < long {
+                    add(&mut sum, line[i + by], true);
+                    many += 1;
+                }
+                if i > by {
+                    add(&mut sum, line[i - by - 1], false);
+                    many -= 1;
+                }
+                px[n * next + i * step] = (sum[0] / many) | (sum[1] / many) << 8 | (sum[2] / many) << 16;
+            }
+        }
+    }
+}
+
+/// The list of shells, over everything, shaped like the menus of the file manager and of the same glass: what is written under
+/// it shines through, blurred. It opens downwards, and goes the same way back. `pixels` are those of `dc`.
+pub unsafe fn menu(app: &mut App, dc: HDC, pixels: &mut [u32], width: i32, height: i32, glass: bool) -> Option<List> {
     let t = app.moves.to(What::Menu, 0.0, app.menu.is_some() as u8 as f32).clamp(0.0, 1.0);
     if t < 0.01 {
-        return;
+        return None;
     }
     if let Some(i) = app.menu {
         app.marked = i;
     }
     let (panel, rows) = app.menu_rects(width);
-    let Some(row) = rows.get(app.marked).copied() else { return };
+    let row = rows.get(app.marked).copied()?;
     let top = if app.menu.is_some() && t < 0.05 { app.moves.set(What::Mark, row.top as f32); row.top as f32 } else { app.moves.to(What::Mark, row.top as f32, row.top as f32) };
+    let p = pal();
+    let scale = app.dpi as f32 / 96.0;
+    let high = ((panel.bottom - panel.top) as f32 * (0.35 + 0.65 * t)).round() as i32;
+    let at = RECT { bottom: (panel.top + high).min(height), right: panel.right.min(width), ..panel };
+    let (w, h) = ((at.right - at.left).max(0) as usize, (at.bottom - at.top).max(0) as usize);
+    if w == 0 || h == 0 {
+        return None;
+    }
+    let tint = mix(p.bg, p.text, 0.07);
+    let spot = |y: usize| (at.top as usize + y) * width as usize + at.left as usize;
     unsafe {
-        let p = pal();
-        let scale = app.dpi as f32 / 96.0;
-        let high = ((panel.bottom - panel.top) as f32 * (0.35 + 0.65 * t)).round() as i32;
-        let panel = RECT { bottom: panel.top + high, ..panel };
-        let inner = RECT { left: panel.left + 1, top: panel.top + 1, right: panel.right - 1, bottom: panel.bottom - 1 };
-        let back = mix(ground, p.text, 0.07 * t);
-        round(dc, panel, mix(ground, p.text, 0.16 * t), app.px(16));
-        round(dc, inner, back, app.px(16) - 1);
+        GdiFlush();
+        let under: Vec<u32> = (0..h).flat_map(|y| pixels[spot(y)..][..w].to_vec()).collect();
+        let mut ground = under.clone();
+        for _ in 0..3 {
+            blur(&mut ground, w, h, app.px(7).max(1) as usize);
+        }
+        // COLORREF and pixels have red and blue the other way round
+        let own = (tint & 0xFF) << 16 | (tint & 0xFF00) | (tint >> 16 & 0xFF);
+        for c in &mut ground {
+            *c = [0, 8, 16].into_iter().map(|s| ((channel(*c, s) * 0.35 + channel(own, s) * 0.65).round() as u32) << s).sum();
+        }
+        for (y, line) in ground.chunks(w).enumerate() {
+            pixels[spot(y)..][..w].copy_from_slice(line);
+        }
         let saved = SaveDC(dc);
-        IntersectClipRect(dc, inner.left, inner.top, inner.right, inner.bottom);
+        IntersectClipRect(dc, at.left, at.top, at.right, at.bottom);
         let y = top.round() as i32;
-        round(dc, RECT { top: y, bottom: y + row.bottom - row.top, ..row }, mix(back, p.active, t), app.px(11));
+        let round_by = app.px(9);
+        round(dc, RECT { top: y, bottom: y + row.bottom - row.top, ..row }, p.active, round_by);
         for (r, shell) in rows.iter().zip(&app.shells) {
-            let glyph = RECT { left: r.left + app.px(8), right: r.left + app.px(32), ..*r };
-            strokes(dc, glyph, scale, &[[(-5.0, -4.0), (-1.0, 0.0)], [(-1.0, 0.0), (-5.0, 4.0)], [(1.0, 4.5), (6.0, 4.5)]], mix(back, p.dim, t));
-            label(dc, shell.name, RECT { left: glyph.right + app.px(10), ..*r }, app.ui_font, mix(back, p.text, t), DT_LEFT);
+            let glyph = RECT { left: r.left + app.px(8), right: r.left + app.px(28), ..*r };
+            strokes(dc, glyph, scale, &[[(-5.0, -3.5), (-1.5, 0.0)], [(-1.5, 0.0), (-5.0, 3.5)], [(0.5, 4.0), (5.0, 4.0)]], p.dim);
+            label(dc, shell.name, RECT { left: glyph.right + app.px(8), ..*r }, app.ui_font, p.text, DT_LEFT);
         }
         RestoreDC(dc, saved);
+        GdiFlush();
+        let drawn = (0..h).flat_map(|y| pixels[spot(y)..][..w].to_vec()).collect();
+        for (y, line) in under.chunks(w).enumerate() {
+            pixels[spot(y)..][..w].copy_from_slice(line);
+        }
+        Some(List { at, ground, drawn, radius: (round_by + row.left - panel.left) as f32, shown: t, glass, reach: app.px(FAR) })
+    }
+}
+
+impl List {
+    /// Puts it over the finished picture of the window, whose pixels are premultiplied by now, with its shadow.
+    pub fn lay(&self, pixels: &mut [u32], width: i32, height: i32) {
+        let (w, h) = (self.at.right - self.at.left, self.at.bottom - self.at.top);
+        for y in (-self.reach).max(-self.at.top)..(h + self.reach).min(height - self.at.top) {
+            for x in (-self.reach).max(-self.at.left)..(w + self.reach).min(width - self.at.left) {
+                let d = outside(x, y, w, h, self.radius);
+                let (inside, near) = ((0.5 - d).clamp(0.0, 1.0), (1.0 - d.max(0.0) / self.reach as f32).max(0.0));
+                let p = &mut pixels[((self.at.top + y) * width + self.at.left + x) as usize];
+                let shade = SHADE * near * near * near * (1.0 - inside) * self.shown;
+                let over = inside * self.shown;
+                let own = if over > 0.0 && (0..w).contains(&x) && (0..h).contains(&y) { self.pixel((y * w + x) as usize) } else { [0.0; 4] };
+                let mut out = 0;
+                for (k, v) in own.into_iter().enumerate() {
+                    let s = 8 * k as u32;
+                    let was = channel(*p, s) * (1.0 - shade) + if k == 3 && self.glass { 255.0 * shade } else { 0.0 };
+                    out |= ((was + (v - was) * over).round() as u32) << s;
+                }
+                *p = out;
+            }
+        }
+    }
+    /// Blue, green, red and alpha: the further from the ground, the more solid, as `frost::alpha` has it.
+    fn pixel(&self, i: usize) -> [f32; 4] {
+        const APART: f32 = 200.0;
+        let (c, g) = (self.drawn[i], self.ground[i]);
+        let parts = [0, 8, 16].map(|s| (channel(c, s), channel(g, s)));
+        if !self.glass {
+            return [parts[0].0, parts[1].0, parts[2].0, 0.0];
+        }
+        let far = parts.iter().map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let open = (255.0 - DENSE) * (APART - far).max(0.0) / APART;
+        let a = 255.0 - open;
+        let m = parts.map(|(c, g)| (c - g * open / 255.0).clamp(0.0, a));
+        [m[0], m[1], m[2], a]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_blur_keeps_what_is_even_and_spreads_what_is_not() {
+        let mut p = vec![0x0010_2030; 30 * 20];
+        blur(&mut p, 30, 20, 5);
+        assert!(p.iter().all(|c| *c == 0x0010_2030));
+        p[10 * 30 + 15] = 0x00FF_FFFF;
+        blur(&mut p, 30, 20, 3);
+        assert!(p[10 * 30 + 15] & 255 < 0x40 && p[10 * 30 + 13] & 255 > 0x30);
+    }
+    #[test]
+    fn the_list_has_round_corners_glass_and_a_shadow() {
+        let (w, h) = (60, 40);
+        let list = List { at: RECT { left: 30, top: 30, right: 90, bottom: 70 }, ground: vec![0x0020_2020; w * h], drawn: vec![0x0020_2020; w * h], radius: 12.0, shown: 1.0, glass: true, reach: 10 };
+        let mut px = vec![0xFF10_1010u32; 120 * 100];
+        list.lay(&mut px, 120, 100);
+        let at = |x: usize, y: usize| px[y * 120 + x];
+        assert_eq!(at(60, 50) >> 24, DENSE as u32);
+        assert!(at(31, 31) >> 24 == 255 && at(31, 31) & 255 <= 0x10, "the corner is the window, in the shadow");
+        assert!(at(60, 72) & 255 < 0x10 && at(5, 5) == 0xFF10_1010);
+        // premultiplied: no channel is above the alpha
+        assert!(px.iter().all(|v| [16, 8, 0].iter().all(|s| (v >> s & 255) <= v >> 24)));
     }
 }

@@ -119,8 +119,8 @@ fn shells() -> Vec<Shell> {
 
 unsafe fn font(face: &str, px: i32, weight: i32) -> HFONT {
     let name = wide(face);
-    // grey smoothing: coloured fringes would show on glass
-    CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, ANTIALIASED_QUALITY as u32, 0, name.as_ptr())
+    // the letters of the file manager
+    CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0, CLEARTYPE_QUALITY as u32, 0, name.as_ptr())
 }
 
 /// The first of `faces` that this computer has.
@@ -157,7 +157,7 @@ impl App {
         let mono = face(&["Cascadia Mono", "Consolas"]);
         let size = self.px(FONT_SIZE + self.zoom);
         (self.font, self.bold_font) = (font(mono, size, 400), font(mono, size, 700));
-        self.ui_font = font("Segoe UI", self.px(13), 400);
+        self.ui_font = font(style::ui_face(), self.px(13), 400);
         let dc = GetDC(null_mut());
         let old = SelectObject(dc, self.font);
         let mut tm: TEXTMETRICW = std::mem::zeroed();
@@ -169,7 +169,7 @@ impl App {
 
     /// Where the grid begins, below the tabs.
     fn origin(&self) -> (i32, i32) {
-        (self.px(14), self.px(52))
+        (self.px(14), self.px(48))
     }
 
     /// Columns and rows that fit a client area of this size, its title bar taken off.
@@ -181,14 +181,17 @@ impl App {
     }
 
     fn layout(&self, width: i32) -> Layout {
-        let (top, bottom, gap, side) = (self.px(6), self.px(42), self.px(6), self.px(34));
+        // Heights and buttons have an odd number of pixels: the lines of a sign have a middle one.
+        let (top, gap, side, close) = (self.px(6), self.px(6), self.px(30) | 1, self.px(20) | 1);
+        let bottom = top + (self.px(32) | 1);
+        let inset = (bottom - top - close) / 2;
         let n = self.tabs.len().max(1) as i32;
         let w = ((width - self.px(24) - 2 * (side + gap)) / n - gap).min(self.px(200)).max(self.px(44));
         let mut x = self.px(12);
         let (mut tabs, mut closes) = (vec![], vec![]);
         for _ in &self.tabs {
             tabs.push(RECT { left: x, top, right: x + w, bottom });
-            closes.push(RECT { left: x + w - self.px(30), top: top + self.px(7), right: x + w - self.px(8), bottom: bottom - self.px(7) });
+            closes.push(RECT { left: x + w - inset - close, top: top + inset, right: x + w - inset, bottom: top + inset + close });
             x += w + gap;
         }
         let add = RECT { left: x, top, right: x + side, bottom };
@@ -199,7 +202,7 @@ impl App {
     /// The list under the arrow: its panel, and one row for each shell.
     fn menu_rects(&self, width: i32) -> (RECT, Vec<RECT>) {
         let choose = self.layout(width).choose;
-        let (w, row, pad) = (self.px(240).min(width), self.px(42), self.px(6));
+        let (w, row, pad) = (self.px(196).min(width), self.px(34), self.px(5));
         let left = choose.left.min(width - w - self.px(8)).max(0);
         let top = choose.bottom + self.px(6);
         let rows = (0..self.shells.len() as i32).map(|i| RECT { left: left + pad, top: top + pad + i * row, right: left + w - pad, bottom: top + pad + (i + 1) * row }).collect();
@@ -375,6 +378,9 @@ unsafe fn dress(h: HWND) {
     frost::set_kept(h, KEPT);
     let dark = i32::from(!style::style().light());
     DwmSetWindowAttribute(h, 20, &dark as *const _ as _, 4);
+    // Without a border Windows would leave the corners as they are.
+    let corners = if style::style().square() { 1i32 } else { 2 };
+    DwmSetWindowAttribute(h, 33, &corners as *const _ as _, 4);
     caption::dress(h, paint::ground(), style::pal().text);
     RedrawWindow(h, null(), null_mut(), RDW_INVALIDATE | RDW_FRAME);
 }
@@ -546,13 +552,21 @@ unsafe fn paint_window(h: HWND) {
         if !picture.is_null() {
             let old = SelectObject(dc, picture as HGDIOBJ);
             let old_font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
-            if with(|a| paint::draw(a, h, dc, w, ht)) == Some(true) {
-                winrust_common::frames::next(h, NEXT);
-            }
-            GdiFlush();
-            if frost::on(h) {
-                frost::alpha(std::slice::from_raw_parts_mut(bits as *mut u32, (w * ht) as usize), &[paint::ground()], frost::kept(h));
-            }
+            let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (w * ht) as usize);
+            with(|a| {
+                let moves = paint::draw(a, h, dc, w, ht);
+                let list = paint::menu(a, dc, pixels, w, ht, frost::on(h));
+                GdiFlush();
+                if frost::on(h) {
+                    frost::alpha(pixels, &[paint::ground()], frost::kept(h));
+                }
+                if let Some(list) = list {
+                    list.lay(pixels, w, ht);
+                }
+                if moves || a.moves.busy {
+                    winrust_common::frames::next(h, NEXT);
+                }
+            });
             BitBlt(window, 0, caption::height(h), w, ht, dc, 0, 0, SRCCOPY);
             SelectObject(dc, old_font);
             SelectObject(dc, old);
