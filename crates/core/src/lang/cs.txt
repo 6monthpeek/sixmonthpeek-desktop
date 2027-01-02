@@ -725,3 +725,7 @@ Also after something in full screen = I po něčem na celé obrazovce
 Old file manager = Starý správce souborů
 Solid, as before version 1.0.14. The terminal, too = Neprůhledný, jako před verzí 1.0.14. Terminál také
 Browse… = Procházet…
+Tools = Nástroje
+Hiding = Skrývání
+Size and gaps = Velikost a mezery
+Clock and tray = Hodiny a oznamovací oblast

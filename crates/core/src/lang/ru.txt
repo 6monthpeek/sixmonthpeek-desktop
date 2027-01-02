@@ -724,3 +724,7 @@ Also after something in full screen = И после полноэкранного
 Old file manager = Старый проводник
 Solid, as before version 1.0.14. The terminal, too = Непрозрачный, как до версии 1.0.14. Терминал тоже
 Browse… = Обзор…
+Tools = Инструменты
+Hiding = Скрытие
+Size and gaps = Размер и отступы
+Clock and tray = Часы и трей

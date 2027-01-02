@@ -725,3 +725,7 @@ Also after something in full screen = Teljes képernyő után is
 Old file manager = Régi fájlkezelő
 Solid, as before version 1.0.14. The terminal, too = Átlátszatlan, mint az 1.0.14 előtt. A terminál is
 Browse… = Tallózás…
+Tools = Eszközök
+Hiding = Elrejtés
+Size and gaps = Méret és közök
+Clock and tray = Óra és tálca

@@ -728,3 +728,7 @@ Also after something in full screen = Cả sau khi xem toàn màn hình
 Old file manager = Trình quản lý tệp cũ
 Solid, as before version 1.0.14. The terminal, too = Đục, như trước phiên bản 1.0.14. Cả terminal
 Browse… = Duyệt…
+Tools = Công cụ
+Hiding = Ẩn
+Size and gaps = Kích thước và khoảng cách
+Clock and tray = Đồng hồ và khay

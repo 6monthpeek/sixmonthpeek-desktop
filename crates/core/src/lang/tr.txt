@@ -727,3 +727,7 @@ Also after something in full screen = Tam ekrandan sonra da
 Old file manager = Eski dosya yöneticisi
 Solid, as before version 1.0.14. The terminal, too = 1.0.14 sürümünden önceki gibi opak. Terminal de
 Browse… = Gözat…
+Tools = Araçlar
+Hiding = Gizleme
+Size and gaps = Boyut ve boşluklar
+Clock and tray = Saat ve tepsi

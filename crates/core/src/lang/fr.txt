@@ -725,3 +725,7 @@ Also after something in full screen = Aussi après un plein écran
 Old file manager = Ancien explorateur
 Solid, as before version 1.0.14. The terminal, too = Opaque, comme avant la version 1.0.14. Le terminal aussi
 Browse… = Parcourir…
+Tools = Outils
+Hiding = Masquage
+Size and gaps = Taille et espaces
+Clock and tray = Horloge et zone de notification

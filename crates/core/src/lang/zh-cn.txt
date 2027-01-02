@@ -727,3 +727,7 @@ Also after something in full screen = 全屏结束后也一样
 Old file manager = 旧版文件管理器
 Solid, as before version 1.0.14. The terminal, too = 不透明，与 1.0.14 之前相同，终端也是
 Browse… = 浏览…
+Tools = 工具
+Hiding = 隐藏
+Size and gaps = 大小和间距
+Clock and tray = 时钟和托盘

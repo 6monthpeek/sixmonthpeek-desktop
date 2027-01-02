@@ -726,3 +726,7 @@ Also after something in full screen = 전체 화면 뒤에도 같습니다
 Old file manager = 이전 파일 관리자
 Solid, as before version 1.0.14. The terminal, too = 1.0.14 이전처럼 불투명하게. 터미널도
 Browse… = 찾아보기…
+Tools = 도구
+Hiding = 숨기기
+Size and gaps = 크기와 간격
+Clock and tray = 시계와 트레이

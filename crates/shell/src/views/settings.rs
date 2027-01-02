@@ -66,7 +66,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     a.cut_bottom(8.0);
     // Measure the page by laying it out without painting.
     let h = {
-        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true, viewport: None, clipped: false, find: None };
+        let mut l = List { ui, a: rect(0.0, 0.0, a.w, 1e5), dry: true, viewport: None, clipped: false, find: None, begun: false };
         l.fill(p);
         1e5 - l.a.h
     };
@@ -82,7 +82,7 @@ pub fn body(ui: &mut Ui, p: Page) {
 
 pub(super) fn body_in_view(ui: &mut Ui, p: Page, viewport: Option<(f32, f32)>) {
     let a = ui.p.area();
-    let mut list = List { ui, a, dry: false, viewport, clipped: false, find: None };
+    let mut list = List { ui, a, dry: false, viewport, clipped: false, find: None, begun: false };
     list.fill(p);
     list.finish_row();
 }
@@ -100,6 +100,8 @@ struct List<'u, 'a, 'p> {
     clipped: bool,
     /// Set while only the rows are wanted that have to do with what is looked for.
     find: Option<Find>,
+    /// There is a heading above already.
+    begun: bool,
 }
 struct Find {
     page: Page,
@@ -153,10 +155,12 @@ impl List<'_, '_, '_> {
             f.section = s.into();
             return;
         }
-        self.a.cut_top(8.0);
-        let r = self.a.cut_top(28.0);
+        // More air above than below: a heading belongs to what follows.
+        self.a.cut_top(if self.begun { 20.0 } else { 4.0 });
+        self.begun = true;
+        let r = self.a.cut_top(30.0);
         if !self.dry {
-            self.ui.text(s, r.inset(4.0, 0.0), 12.5, 600, self.ui.c.dim);
+            self.ui.text(s, r.inset(4.0, 0.0), 14.5, 600, self.ui.c.text);
         }
     }
     /// Inline controls use the padded content area, flush-aligned near the right edge of the card.
@@ -358,6 +362,7 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.toggle(tr("Account picture"), tr("Shown in Start instead of the first letter"), cfg.general.account_picture, |c| c.general.account_picture ^= true);
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
+            l.section(tr("Clock"));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
             l.toggle(tr("Use the same style for date and time"), "", cfg.general.uniform_clock_style, |c| c.general.uniform_clock_style ^= true);
@@ -382,20 +387,22 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("To recover Explorer, hold left Shift + left Ctrl at sign-in, or run rollback.bat from the Smooth folder in Program Files."));
             }
             if !p.fixed() {
-            l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
-            l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
-            if !cfg.general.replace_taskbar {
-                l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
+                l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
+                l.toggle(tr("Replace Start"), "", cfg.general.win_key, |c| c.general.win_key ^= true);
+                if !cfg.general.replace_taskbar {
+                    l.note(tr("The bar is off. To get back here, start Smooth Desktop once more."));
+                }
+                l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
             }
-            l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
+            l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            l.section(tr("File Explorer"));
+            if !p.fixed() {
+                l.toggle(tr("Replace File Explorer"), tr("Folders and Win+E open the built-in file manager"), cfg.general.own_files, |c| c.general.own_files ^= true);
             }
+            l.toggle(tr("Old file manager"), tr("Solid, as before version 1.0.14. The terminal, too"), cfg.look.old_files, |c| c.look.old_files ^= true);
             if st.general().own_files {
                 l.pick(tr("Typing in a folder"), "", picks!(cfg.general.typing_filters, general.typing_filters; tr("Jumps to the name") => false, tr("Filters the folder") => true));
             }
-            l.toggle(tr("Old file manager"), tr("Solid, as before version 1.0.14. The terminal, too"), cfg.look.old_files, |c| c.look.old_files ^= true);
-            let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
-            l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
-                if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
             {
                 use crate::parts::Space;
                 let now = crate::parts::space();
@@ -408,9 +415,9 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Preview with Space"), sub, &items);
             }
             l.switch(tr("Open archives here"), tr("Browse ZIP files as folders"), st.own_zip, Act::OwnZip(!st.own_zip));
+            l.section(tr("Tools"));
             if !p.fixed() {
-            l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
-            l.toggle(tr("Our menu on the desktop"), tr("A right click and Ctrl+V on the desktop work as in the built-in file manager"), cfg.general.own_desktop, |c| c.general.own_desktop ^= true);
+                l.toggle(tr("Replace Task Manager"), tr("Ctrl+Shift+Esc and Ctrl+Alt+Del open the built-in one"), cfg.general.own_tasks, |c| c.general.own_tasks ^= true);
             }
             if p.fixed() || cfg.general.own_tasks {
                 let other = !cfg.general.tasks_exe.is_empty();
@@ -419,7 +426,9 @@ fn rows(l: &mut List, p: Page) {
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
             l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
-            l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
+            let snip = cfg.general.smooth_snip.unwrap_or(st.permanent.active);
+            l.toggle(tr("Smooth screenshots"), tr("Win+Shift+S without the Windows notification"), snip,
+                if snip { |c| c.general.smooth_snip = Some(false) } else { |c| c.general.smooth_snip = Some(true) });
             l.section(tr("Default settings"));
             l.button(tr("Restore default settings"), tr("Your pins, folders, name, places and accounts stay"), if st.restoring { tr("Click again to restore") } else { tr("Restore") }, Act::Restore);
         }
@@ -473,8 +482,6 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Bar => {
             l.section(tr("Position"));
-            l.pick(tr("Start"), "", picks!(cfg.bar.start_far, bar.start_far; tr("Beside the pill") => false, tr("Opposite side") => true));
-            l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; tr("From the pill") => false, tr("From its button") => true));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top, tr("Left") => Edge::Left, tr("Right") => Edge::Right));
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
@@ -487,28 +494,15 @@ fn rows(l: &mut List, p: Page) {
             if cfg.bar.all_screens && st.places.len() > 1 {
                 l.toggle(tr("Different islands on each screen"), tr("Choose them for each screen further down"), cfg.bar.per_screen, |c| c.bar.per_screen ^= true);
             }
-            l.toggle(tr("Lock the islands"), tr("They keep their places and cannot be dragged"), cfg.bar.locked, |c| c.bar.locked ^= true);
-            l.toggle(tr("Show the pill only during media playback"), "", cfg.bar.pill_only_playing, |c| c.bar.pill_only_playing ^= true);
-            l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
-            if let Some(q) = l.row(tr("Bar height"), "", 250.0) {
-                let extra = cfg.bar.extra_height;
-                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
-                l.ui.slider(slider, f32::from(extra) / f32::from(Bar::HEIGHT_MAX), None, tr("Bar height"), Slide::BarHeight);
-                let color = l.ui.c.text;
-                let base = if cfg.bar.same_height { crate::views::bar::H } else { crate::views::bar::PILL_H };
-                l.ui.right(&format!("{} px", base as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
-            }
-            if !cfg.bar.edge.upright() {
-                l.toggle(tr("Stretch the islands"), tr("Drag an end of an island to make it wider"), cfg.bar.widen, |c| c.bar.widen ^= true);
-                if cfg.bar.widen && !cfg.bar.widths.is_empty() {
-                    l.button(tr("Width of the islands"), "", tr("Reset"), Act::Set(Rc::new(|c| c.bar.widths.clear())));
-                }
-            }
             if cfg.bar.edge.upright() {
                 l.note(tr("Beside an upright bar panels always float."));
             } else {
                 l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             }
+            l.section(tr("Start"));
+            l.pick(tr("Start"), "", picks!(cfg.bar.start_far, bar.start_far; tr("Beside the pill") => false, tr("Opposite side") => true));
+            l.pick(tr("Start opens"), "", picks!(cfg.bar.start_at_button, bar.start_at_button; tr("From the pill") => false, tr("From its button") => true));
+            l.section(tr("Hiding"));
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -524,6 +518,22 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+            }
+            l.section(tr("Size and gaps"));
+            if let Some(q) = l.row(tr("Bar height"), "", 250.0) {
+                let extra = cfg.bar.extra_height;
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, f32::from(extra) / f32::from(Bar::HEIGHT_MAX), None, tr("Bar height"), Slide::BarHeight);
+                let color = l.ui.c.text;
+                let base = if cfg.bar.same_height { crate::views::bar::H } else { crate::views::bar::PILL_H };
+                l.ui.right(&format!("{} px", base as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
+            l.toggle(tr("Same height for all islands"), tr("Otherwise the pill is a little taller"), cfg.bar.same_height, |c| c.bar.same_height ^= true);
+            if !cfg.bar.edge.upright() {
+                l.toggle(tr("Stretch the islands"), tr("Drag an end of an island to make it wider"), cfg.bar.widen, |c| c.bar.widen ^= true);
+                if cfg.bar.widen && !cfg.bar.widths.is_empty() {
+                    l.button(tr("Width of the islands"), "", tr("Reset"), Act::Set(Rc::new(|c| c.bar.widths.clear())));
+                }
             }
             let edge_label = match cfg.bar.edge {
                 Edge::Bottom => tr("Gap below the bar"),
@@ -545,14 +555,11 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("Drag islands along the bar to arrange them."));
             }
             l.note(tr("Hold a file over empty bar space to show the desktop."));
-            l.toggle(tr("Show all app tray icons"), tr("Extra icons stay in the tray overflow"), cfg.bar.all_tray_icons, |c| {
-                c.bar.all_tray_icons ^= true;
-                if c.bar.all_tray_icons && !c.bar.order.contains(&Island::Tray) {
-                    let at = c.bar.order.iter().position(|i| *i == Island::Status).unwrap_or(c.bar.order.len());
-                    c.bar.order.insert(at, Island::Tray);
-                }
-            });
-            l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
+            l.toggle(tr("Lock the islands"), tr("They keep their places and cannot be dragged"), cfg.bar.locked, |c| c.bar.locked ^= true);
+            l.toggle(tr("Show the pill only during media playback"), "", cfg.bar.pill_only_playing, |c| c.bar.pill_only_playing ^= true);
+            if cfg.bar.order.contains(&Island::Disk) {
+                l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
+            }
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
@@ -569,11 +576,19 @@ fn rows(l: &mut List, p: Page) {
                     }
                 }
                 l.note(tr("The pill, the apps and the clock have to be on one of them."));
-                l.section(tr("Islands"));
             }
+            l.section(tr("Clock and tray"));
             l.toggle(tr("Microphone and camera in use"), tr("A sign beside the clock while a program listens or looks"), cfg.bar.in_use, |c| c.bar.in_use ^= true);
             l.toggle(tr("Keyboard layout"), tr("Beside the clock. A click switches to the next one"), cfg.bar.layout, |c| c.bar.layout ^= true);
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
+            l.toggle(tr("Show all app tray icons"), tr("Extra icons stay in the tray overflow"), cfg.bar.all_tray_icons, |c| {
+                c.bar.all_tray_icons ^= true;
+                if c.bar.all_tray_icons && !c.bar.order.contains(&Island::Tray) {
+                    let at = c.bar.order.iter().position(|i| *i == Island::Status).unwrap_or(c.bar.order.len());
+                    c.bar.order.insert(at, Island::Tray);
+                }
+            });
+            l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             l.section(tr("Island order"));
             l.note(tr("An island can stand with the others in the middle, or at either end of the screen."));
             let (first, last) = if cfg.bar.edge.upright() { (tr("Top"), tr("Bottom")) } else { (tr("Left"), tr("Right")) };
@@ -597,11 +612,7 @@ fn rows(l: &mut List, p: Page) {
                     l.ui.button(r, Some(glyph), "", Kind::Normal, act).detail = format!("{} · {}", island_name(island), label);
                 }
             }
-            if cfg.bar.order.contains(&Island::Disk) {
-                l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
-            }
             l.section(tr("Apps"));
-            l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             if let Some(q) = l.row(tr("App icon size"), "", 250.0) {
                 let size = cfg.bar.icon_size;
                 let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
@@ -610,15 +621,16 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
+            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
+            l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             l.toggle(tr("Window previews"), tr("Point at an app to see its windows"), cfg.bar.previews, |c| c.bar.previews ^= true);
             if cfg.bar.previews {
                 l.toggle(tr("Show the whole window"), tr("While you point at its preview"), cfg.bar.peek, |c| c.bar.peek ^= true);
             }
+            l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             l.toggle(tr("Volume of each app"), tr("Scroll over an app on the bar for its own volume, Ctrl + click mutes it"), cfg.bar.app_volume, |c| c.bar.app_volume ^= true);
             l.toggle(tr("Reverse the wheel for volume"), tr("Scroll down on the bar for louder"), cfg.bar.wheel_reversed, |c| c.bar.wheel_reversed ^= true);
-            l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
-            l.toggle(tr("Highlight icons while pointing"), "", cfg.bar.app_glow, |c| c.bar.app_glow ^= true);
-            l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));

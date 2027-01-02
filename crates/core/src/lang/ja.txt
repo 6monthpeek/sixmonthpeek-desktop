@@ -727,3 +727,7 @@ Also after something in full screen = 全画面表示のあとも同じです
 Old file manager = 以前のファイルマネージャー
 Solid, as before version 1.0.14. The terminal, too = 1.0.14 より前と同じ不透明な表示。ターミナルも
 Browse… = 参照…
+Tools = ツール
+Hiding = 非表示
+Size and gaps = サイズと間隔
+Clock and tray = 時計とトレイ
