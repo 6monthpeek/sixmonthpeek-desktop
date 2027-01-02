@@ -699,6 +699,7 @@ dependencies = [
 name = "smooth-terminal"
 version = "1.0.14"
 dependencies = [
+ "smooth-motion",
  "vt100",
  "windows-sys 0.61.2",
  "winrust-common",

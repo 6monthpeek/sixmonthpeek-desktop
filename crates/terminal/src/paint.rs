@@ -1,4 +1,5 @@
 //! Drawing: the tabs and the grid of characters, into one picture that is copied to the window at once.
+use crate::moves::What;
 use crate::{App, Hot};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{HWND, RECT};
@@ -83,125 +84,238 @@ unsafe fn label(dc: HDC, s: &str, mut r: RECT, font: HFONT, c: u32, how: u32) {
     }
 }
 
-/// Everything below the title bar; `dc` has its origin there.
-pub unsafe fn draw(app: &App, h: HWND, dc: HDC, width: i32, height: i32) {
+/// Lines through `points`, with round ends, around the middle of `r`. Signs drawn like this are in the middle to the pixel, which
+/// those of a font are not.
+unsafe fn strokes(dc: HDC, r: RECT, scale: f32, points: &[[(f32, f32); 2]], c: u32) {
     unsafe {
-        let p = pal();
-        let light = style().light();
+        let mut g: *mut GpGraphics = null_mut();
+        if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
+            return;
+        }
+        GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+        GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+        let argb = 0xFF00_0000 | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF);
+        let mut pen: *mut GpPen = null_mut();
+        GdipCreatePen1(argb, 1.25 * scale, UnitPixel, &mut pen);
+        GdipSetPenStartCap(pen, LineCapRound);
+        GdipSetPenEndCap(pen, LineCapRound);
+        let (x, y) = ((r.left + r.right) as f32 / 2.0, (r.top + r.bottom) as f32 / 2.0);
+        for [a, b] in points {
+            GdipDrawLine(g, pen, x + a.0 * scale, y + a.1 * scale, x + b.0 * scale, y + b.1 * scale);
+        }
+        GdipDeletePen(pen);
+        GdipDeleteGraphics(g);
+    }
+}
+const CROSS: [[(f32, f32); 2]; 2] = [[(-3.5, -3.5), (3.5, 3.5)], [(-3.5, 3.5), (3.5, -3.5)]];
+const PLUS: [[(f32, f32); 2]; 2] = [[(-5.0, 0.0), (5.0, 0.0)], [(0.0, -5.0), (0.0, 5.0)]];
+
+/// Everything below the title bar; `dc` has its origin there. Says whether something is still moving.
+pub unsafe fn draw(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32) -> bool {
+    unsafe {
         let ground = ground();
         fill(dc, RECT { left: 0, top: 0, right: width, bottom: height }, ground);
-
-        // tabs
-        let l = app.layout(width);
-        for (i, r) in l.tabs.iter().enumerate() {
-            let on = i == app.active;
-            let hot = app.hot == Hot::Tab(i) || app.hot == Hot::Close(i);
-            if on || hot {
-                round(dc, *r, if on { p.active } else { p.hover }, app.px(12));
-            }
-            let text = RECT { left: r.left + app.px(14), right: r.right - app.px(32), ..*r };
-            label(dc, app.tabs[i].name, text, app.ui_font, if on { p.text } else { p.dim }, DT_LEFT);
-            let x = l.closes[i];
-            if app.hot == Hot::Close(i) {
-                round(dc, x, mix(p.active, p.text, 0.14), app.px(8));
-            }
-            label(dc, "\u{E8BB}", x, app.small_icons, p.dim, DT_CENTER);
-        }
-        for (r, glyph, hot) in [(l.add, "\u{E710}", Hot::Add), (l.choose, "\u{E70D}", Hot::Choose)] {
-            if app.hot == hot {
-                round(dc, r, p.hover, app.px(10));
-            }
-            label(dc, glyph, r, app.icons, p.text, DT_CENTER);
-        }
-
-        // the grid
-        let Some(tab) = app.tabs.get(app.active) else { return menu(app, dc, width, ground) };
-        let screen = tab.parser.screen();
-        let (rows, cols) = screen.size();
-        let (ox, oy) = app.origin();
-        let (cw, ch) = (app.cell.0, app.cell.1);
-        SetBkMode(dc, TRANSPARENT as i32);
-        for row in 0..rows {
-            let y = oy + i32::from(row) * ch;
-            if y >= height {
-                break;
-            }
-            let mut col = 0;
-            while col < cols {
-                let look = |c: u16| {
-                    let cell = screen.cell(row, c)?;
-                    let mut fg = color(cell.fgcolor(), p.text, cell.bold(), light);
-                    let mut bg = color(cell.bgcolor(), ground, false, light);
-                    if cell.inverse() {
-                        std::mem::swap(&mut fg, &mut bg);
-                    }
-                    if cell.dim() {
-                        fg = mix(fg, ground, 0.4);
-                    }
-                    if app.selected(row, c) {
-                        bg = p.active;
-                    }
-                    Some((fg, bg, cell.bold(), cell.underline()))
-                };
-                let Some(now) = look(col) else { break };
-                let start = col;
-                // cells that look alike are written at once, each character on its own place in the grid
-                let (mut text, mut steps): (Vec<u16>, Vec<i32>) = (vec![], vec![]);
-                while col < cols && look(col) == Some(now) {
-                    let Some(cell) = screen.cell(row, col) else { break };
-                    if !cell.is_wide_continuation() {
-                        let s = if cell.has_contents() { cell.contents() } else { " " };
-                        let wide = if cell.is_wide() { 2 * cw } else { cw };
-                        for (n, unit) in s.encode_utf16().enumerate() {
-                            text.push(unit);
-                            steps.push(if n == 0 { wide } else { 0 });
-                        }
-                    }
-                    col += 1;
-                }
-                let (fg, bg, bold, underline) = now;
-                let r = RECT { left: ox + i32::from(start) * cw, top: y, right: ox + i32::from(col) * cw, bottom: y + ch };
-                if bg != ground {
-                    fill(dc, r, bg);
-                }
-                SelectObject(dc, if bold { app.bold_font } else { app.font });
-                SetTextColor(dc, fg);
-                if !text.is_empty() {
-                    ExtTextOutW(dc, r.left, y, 0, null(), text.as_ptr(), text.len() as u32, steps.as_ptr());
-                }
-                if underline {
-                    fill(dc, RECT { top: r.bottom - app.px(1).max(1), ..r }, fg);
-                }
-                SetBkMode(dc, TRANSPARENT as i32);
-            }
-        }
-        if !screen.hide_cursor() && screen.scrollback() == 0 {
-            let (row, col) = screen.cursor_position();
-            let (x, y) = (ox + i32::from(col) * cw, oy + i32::from(row) * ch);
-            let focused = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() == h;
-            let bar = if focused { RECT { left: x, top: y, right: x + app.px(2).max(2), bottom: y + ch } } else { RECT { left: x, top: y + ch - app.px(2).max(2), right: x + cw, bottom: y + ch } };
-            fill(dc, bar, p.accent);
-        }
+        app.moves.busy = false;
+        tabs(app, dc, width, ground);
+        grid(app, h, dc, width, height, ground);
         menu(app, dc, width, ground);
+        app.moves.busy
     }
 }
 
-/// The list of shells, over everything, shaped like the menus of the bar.
-unsafe fn menu(app: &App, dc: HDC, width: i32, ground: u32) {
-    let Some(marked) = app.menu else { return };
+unsafe fn tabs(app: &mut App, dc: HDC, width: i32, ground: u32) {
+    unsafe {
+        let (p, scale, l) = (pal(), app.dpi as f32 / 96.0, app.layout(width));
+        let mut end = app.px(12) as f32;
+        for (i, r) in l.tabs.iter().enumerate() {
+            let id = app.tabs[i].id;
+            let hot = app.hot == Hot::Tab(i) || app.hot == Hot::Close(i);
+            // A new one grows out of the one before it.
+            let wide = (r.right - r.left) as f32;
+            let first = if app.tabs.len() == 1 { wide } else { wide * 0.35 };
+            let (x, w) = (app.moves.to(What::X(id), r.left as f32, r.left as f32), app.moves.to(What::W(id), first, wide));
+            let on = app.moves.to(What::On(id), if app.tabs.len() == 1 { 1.0 } else { 0.0 }, (i == app.active) as u8 as f32);
+            let lit = app.moves.to(What::Hot(id), 0.0, hot as u8 as f32);
+            let cross = app.moves.to(What::Cross(id), 0.0, (app.hot == Hot::Close(i)) as u8 as f32);
+            let r = RECT { left: x.round() as i32, right: (x + w).round() as i32, ..*r };
+            let back = mix(mix(ground, p.hover, lit), p.active, on);
+            if on > 0.01 || lit > 0.01 {
+                round(dc, r, back, app.px(12));
+            }
+            let close = RECT { left: r.right - app.px(30), right: r.right - app.px(8), ..l.closes[i] };
+            let text = RECT { left: r.left + app.px(14), right: close.left - app.px(4), ..r };
+            if text.right > text.left {
+                label(dc, app.tabs[i].name, text, app.ui_font, mix(p.dim, p.text, on.max(lit)), DT_LEFT);
+            }
+            if cross > 0.01 {
+                round(dc, close, mix(back, p.text, 0.15 * cross), app.px(8));
+            }
+            strokes(dc, close, scale, &CROSS, mix(mix(ground, p.dim, 0.75), p.text, cross.max(0.6 * on)));
+            end = end.max(x + w + app.px(6) as f32);
+        }
+        let x = app.moves.to(What::Buttons, l.add.left as f32, l.add.left as f32).max(end.min(l.add.left as f32));
+        let shift = x.round() as i32 - l.add.left;
+        for (r, what, hot) in [(l.add, What::Add, Hot::Add), (l.choose, What::Choose, Hot::Choose)] {
+            // Square, so that the sign has as much room on every side.
+            let side = app.px(30);
+            let (cx, cy) = ((r.left + r.right) / 2 + shift, (r.top + r.bottom) / 2);
+            let r = RECT { left: cx - side / 2, top: cy - side / 2, right: cx - side / 2 + side, bottom: cy - side / 2 + side };
+            let lit = app.moves.to(what, 0.0, (app.hot == hot || hot == Hot::Choose && app.menu.is_some()) as u8 as f32);
+            if lit > 0.01 {
+                round(dc, r, mix(ground, p.hover, lit), app.px(10));
+            }
+            let ink = mix(mix(ground, p.text, 0.75), p.text, lit);
+            if what == What::Add {
+                strokes(dc, r, scale, &PLUS, ink);
+            } else {
+                // It turns over while the list is open.
+                let y = 2.0 - 4.0 * app.moves.to(What::Menu, 0.0, app.menu.is_some() as u8 as f32).clamp(0.0, 1.0);
+                strokes(dc, r, scale, &[[(-4.0, -y), (0.0, y)], [(0.0, y), (4.0, -y)]], ink);
+            }
+        }
+    }
+}
+
+/// One row of the grid at `y`.
+unsafe fn line(app: &App, dc: HDC, row: u16, y: i32, ground: u32) {
+    unsafe {
+        let (p, light) = (pal(), style().light());
+        let Some(tab) = app.tabs.get(app.active) else { return };
+        let screen = tab.parser.screen();
+        let cols = screen.size().1;
+        let ox = app.origin().0;
+        let (cw, ch) = (app.cell.0, app.cell.1);
+        let mut col = 0;
+        while col < cols {
+            let look = |c: u16| {
+                let cell = screen.cell(row, c)?;
+                let mut fg = color(cell.fgcolor(), p.text, cell.bold(), light);
+                let mut bg = color(cell.bgcolor(), ground, false, light);
+                if cell.inverse() {
+                    std::mem::swap(&mut fg, &mut bg);
+                }
+                if cell.dim() {
+                    fg = mix(fg, ground, 0.4);
+                }
+                if app.selected(row, c) {
+                    bg = p.active;
+                }
+                Some((fg, bg, cell.bold(), cell.underline()))
+            };
+            let Some(now) = look(col) else { break };
+            let start = col;
+            // cells that look alike are written at once, each character on its own place in the grid
+            let (mut text, mut steps, mut blank): (Vec<u16>, Vec<i32>, bool) = (vec![], vec![], true);
+            while col < cols && look(col) == Some(now) {
+                let Some(cell) = screen.cell(row, col) else { break };
+                if !cell.is_wide_continuation() {
+                    let s = if cell.has_contents() { cell.contents() } else { " " };
+                    blank &= s == " ";
+                    let wide = if cell.is_wide() { 2 * cw } else { cw };
+                    for (n, unit) in s.encode_utf16().enumerate() {
+                        text.push(unit);
+                        steps.push(if n == 0 { wide } else { 0 });
+                    }
+                }
+                col += 1;
+            }
+            let (fg, bg, bold, underline) = now;
+            let r = RECT { left: ox + i32::from(start) * cw, top: y, right: ox + i32::from(col) * cw, bottom: y + ch };
+            if bg != ground {
+                fill(dc, r, bg);
+            }
+            // Most of a screen is empty.
+            if !blank {
+                SelectObject(dc, if bold { app.bold_font } else { app.font });
+                SetTextColor(dc, fg);
+                SetBkMode(dc, TRANSPARENT as i32);
+                ExtTextOutW(dc, r.left, y, 0, null(), text.as_ptr(), text.len() as u32, steps.as_ptr());
+            }
+            if underline {
+                fill(dc, RECT { top: r.bottom - app.px(1).max(1), ..r }, fg);
+            }
+        }
+    }
+}
+
+unsafe fn grid(app: &mut App, h: HWND, dc: HDC, width: i32, height: i32, ground: u32) {
+    unsafe {
+        let (ox, oy) = app.origin();
+        let (cw, ch) = (app.cell.0, app.cell.1);
+        let to = app.back as f32;
+        let at = app.moves.to(What::Lines, to, to).max(0.0);
+        let Some(tab) = app.tabs.get_mut(app.active) else { return };
+        // Between two lines: the upper one is the first of the grid, moved up a little, and one more comes in from below.
+        let upper = at.ceil() as usize;
+        tab.parser.screen_mut().set_scrollback(upper);
+        let moved = ((upper as f32 - at) * ch as f32).round() as i32;
+        let (rows, _) = tab.parser.screen().size();
+        let bottom = (oy + i32::from(rows) * ch).min(height);
+        let saved = SaveDC(dc);
+        IntersectClipRect(dc, 0, oy, width, bottom);
+        for row in 0..rows {
+            line(app, dc, row, oy + i32::from(row) * ch - moved, ground);
+        }
+        if moved > 0 {
+            app.tabs[app.active].parser.screen_mut().set_scrollback(upper - 1);
+            line(app, dc, rows - 1, oy + i32::from(rows) * ch - moved, ground);
+        }
+        RestoreDC(dc, saved);
+        let back = app.back;
+        let screen = app.tabs[app.active].parser.screen_mut();
+        screen.set_scrollback(back);
+        if !screen.hide_cursor() && back == 0 && moved == 0 {
+            let (row, col) = screen.cursor_position();
+            let (tx, ty) = ((ox + i32::from(col) * cw) as f32, (oy + i32::from(row) * ch) as f32);
+            // It glides along with what is typed. To another place far away it jumps, as when the screen is cleared.
+            if app.caret.is_none_or(|(r, c)| r.abs_diff(row) > 1 || c.abs_diff(col) > 12) {
+                app.moves.set(What::CaretX, tx);
+                app.moves.set(What::CaretY, ty);
+            }
+            app.caret = Some((row, col));
+            let (x, y) = (app.moves.to(What::CaretX, tx, tx).round() as i32, app.moves.to(What::CaretY, ty, ty).round() as i32);
+            let focused = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetFocus() == h;
+            let thick = app.px(2).max(2);
+            let c = pal().accent;
+            if focused {
+                round(dc, RECT { left: x, top: y + app.px(1), right: x + thick, bottom: y + ch - app.px(1) }, c, 1);
+            } else {
+                fill(dc, RECT { left: x, top: y + ch - thick, right: x + cw, bottom: y + ch }, c);
+            }
+        }
+    }
+}
+
+/// The list of shells, over everything, shaped like the menus of the bar. It opens downwards, and goes the same way back.
+unsafe fn menu(app: &mut App, dc: HDC, width: i32, ground: u32) {
+    let t = app.moves.to(What::Menu, 0.0, app.menu.is_some() as u8 as f32).clamp(0.0, 1.0);
+    if t < 0.01 {
+        return;
+    }
+    if let Some(i) = app.menu {
+        app.marked = i;
+    }
+    let (panel, rows) = app.menu_rects(width);
+    let Some(row) = rows.get(app.marked).copied() else { return };
+    let top = if app.menu.is_some() && t < 0.05 { app.moves.set(What::Mark, row.top as f32); row.top as f32 } else { app.moves.to(What::Mark, row.top as f32, row.top as f32) };
     unsafe {
         let p = pal();
-        let (panel, rows) = app.menu_rects(width);
+        let scale = app.dpi as f32 / 96.0;
+        let high = ((panel.bottom - panel.top) as f32 * (0.35 + 0.65 * t)).round() as i32;
+        let panel = RECT { bottom: panel.top + high, ..panel };
         let inner = RECT { left: panel.left + 1, top: panel.top + 1, right: panel.right - 1, bottom: panel.bottom - 1 };
-        round(dc, panel, mix(ground, p.text, 0.16), app.px(16));
-        round(dc, inner, mix(ground, p.text, 0.07), app.px(16) - 1);
-        for (i, (r, shell)) in rows.iter().zip(&app.shells).enumerate() {
-            if i == marked {
-                round(dc, *r, p.active, app.px(11));
-            }
+        let back = mix(ground, p.text, 0.07 * t);
+        round(dc, panel, mix(ground, p.text, 0.16 * t), app.px(16));
+        round(dc, inner, back, app.px(16) - 1);
+        let saved = SaveDC(dc);
+        IntersectClipRect(dc, inner.left, inner.top, inner.right, inner.bottom);
+        let y = top.round() as i32;
+        round(dc, RECT { top: y, bottom: y + row.bottom - row.top, ..row }, mix(back, p.active, t), app.px(11));
+        for (r, shell) in rows.iter().zip(&app.shells) {
             let glyph = RECT { left: r.left + app.px(8), right: r.left + app.px(32), ..*r };
-            label(dc, "\u{E756}", glyph, app.icons, p.dim, DT_CENTER);
-            label(dc, shell.name, RECT { left: glyph.right + app.px(10), ..*r }, app.ui_font, p.text, DT_LEFT);
+            strokes(dc, glyph, scale, &[[(-5.0, -4.0), (-1.0, 0.0)], [(-1.0, 0.0), (-5.0, 4.0)], [(1.0, 4.5), (6.0, 4.5)]], mix(back, p.dim, t));
+            label(dc, shell.name, RECT { left: glyph.right + app.px(10), ..*r }, app.ui_font, mix(back, p.text, t), DT_LEFT);
         }
+        RestoreDC(dc, saved);
     }
 }

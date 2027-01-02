@@ -2,6 +2,7 @@
 //! It runs in a process of its own, only while its window is open.
 #![allow(unsafe_op_in_unsafe_fn)]
 mod keys;
+mod moves;
 mod paint;
 mod pty;
 
@@ -69,8 +70,6 @@ struct App {
     font: HFONT,
     bold_font: HFONT,
     ui_font: HFONT,
-    icons: HFONT,
-    small_icons: HFONT,
     /// Width and height of one character.
     cell: (i32, i32),
     hot: Hot,
@@ -82,7 +81,17 @@ struct App {
     /// The first half of a character that comes in two.
     half: Option<u16>,
     wheel: i32,
+    moves: moves::Moves,
+    /// Lines scrolled back.
+    back: usize,
+    /// The row of the list of shells that is marked, also while the list goes.
+    marked: usize,
+    /// Where the caret was painted last, as (row, column).
+    caret: Option<(u16, u16)>,
 }
+
+/// The timer of the next picture, while something moves.
+const NEXT: usize = 7;
 
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
 
@@ -140,16 +149,15 @@ impl App {
     }
 
     unsafe fn fonts(&mut self) {
-        for f in [self.font, self.bold_font, self.ui_font, self.icons, self.small_icons] {
+        for f in [self.font, self.bold_font, self.ui_font] {
             if !f.is_null() {
                 DeleteObject(f);
             }
         }
         let mono = face(&["Cascadia Mono", "Consolas"]);
-        let signs = face(&["Segoe Fluent Icons", "Segoe MDL2 Assets"]);
         let size = self.px(FONT_SIZE + self.zoom);
         (self.font, self.bold_font) = (font(mono, size, 400), font(mono, size, 700));
-        (self.ui_font, self.icons, self.small_icons) = (font("Segoe UI", self.px(13), 400), font(signs, self.px(13), 400), font(signs, self.px(9), 400));
+        self.ui_font = font("Segoe UI", self.px(13), 400);
         let dc = GetDC(null_mut());
         let old = SelectObject(dc, self.font);
         let mut tm: TEXTMETRICW = std::mem::zeroed();
@@ -276,15 +284,24 @@ impl App {
         if let Some(t) = self.tabs.get_mut(self.active) {
             t.parser.screen_mut().set_scrollback(0);
             t.pty.send(bytes);
+            self.back = 0;
         }
+    }
+
+    /// The lines of another tab: at once, from the end.
+    fn newest(&mut self) {
+        self.back = 0;
+        self.caret = None;
+        self.moves.set(moves::What::Lines, 0.0);
     }
 
     fn scroll(&mut self, lines: i32) {
         self.selection = None;
         if let Some(t) = self.tabs.get_mut(self.active) {
             let s = t.parser.screen_mut();
-            let to = (s.scrollback() as i32 + lines).max(0);
-            s.set_scrollback(to as usize);
+            s.set_scrollback((self.back as i32 + lines).max(0) as usize);
+            // As far as there are any.
+            self.back = s.scrollback();
         }
     }
 
@@ -297,6 +314,7 @@ impl App {
             Ok(pty) => {
                 self.tabs.push(Tab { id: self.next, name: shell.name, parser: vt100::Parser::new(rows, cols, 5000), pty });
                 self.active = self.tabs.len() - 1;
+                self.newest();
                 self.selection = None;
             }
             Err(e) => {
@@ -312,10 +330,12 @@ impl App {
         if i >= self.tabs.len() {
             return;
         }
-        self.tabs.remove(i);
+        let gone = self.tabs.remove(i);
+        self.moves.forget(gone.id);
         if self.active > i || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.newest();
         self.selection = None;
         if self.tabs.is_empty() {
             PostMessageW(h, WM_CLOSE, 0, 0);
@@ -447,6 +467,7 @@ unsafe fn key(h: HWND, vk: u16) -> bool {
                 with(|a| {
                     let n = a.tabs.len().max(1);
                     a.active = (a.active + if shift { n - 1 } else { 1 }) % n;
+                    a.newest();
                     a.selection = None;
                 });
                 InvalidateRect(h, null(), 0);
@@ -528,7 +549,9 @@ unsafe fn paint_window(h: HWND) {
         if !picture.is_null() {
             let old = SelectObject(dc, picture as HGDIOBJ);
             let old_font = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
-            with(|a| paint::draw(a, h, dc, w, ht));
+            if with(|a| paint::draw(a, h, dc, w, ht)) == Some(true) {
+                winrust_common::frames::next(h, NEXT);
+            }
             GdiFlush();
             if frost::on(h) {
                 frost::alpha(std::slice::from_raw_parts_mut(bits as *mut u32, (w * ht) as usize), &[paint::ground()], frost::kept(h));
@@ -559,6 +582,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
             0
         }
         WM_ERASEBKGND => 1,
+        WM_TIMER if wp == NEXT => {
+            InvalidateRect(h, null(), 0);
+            0
+        }
         WM_SIZE => {
             let mut r: RECT = std::mem::zeroed();
             GetClientRect(h, &mut r);
@@ -591,6 +618,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 let (i, t) = a.tabs.iter_mut().enumerate().find(|(_, t)| t.id == wp)?;
                 let bytes = std::mem::take(&mut *t.pty.output.lock().unwrap());
                 t.parser.process(&bytes);
+                if i == active {
+                    // Scrolled back, one goes on seeing the same lines.
+                    let back = t.parser.screen().scrollback();
+                    if back != a.back {
+                        a.back = back;
+                        a.moves.set(moves::What::Lines, back as f32);
+                    }
+                }
                 Some(i == active)
             });
             if shown == Some(Some(true)) {
@@ -680,7 +715,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESU
                 }
                 match a.hit(width, x, y) {
                 Hot::Tab(i) => {
-                    a.active = i;
+                    if i != a.active {
+                        a.active = i;
+                        a.newest();
+                    }
                     a.selection = None;
                 }
                 Hot::Close(i) => a.close(h, i),
@@ -753,14 +791,15 @@ pub fn run() {
         let class = wide(CLASS);
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: instance, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), ..std::mem::zeroed() });
         let dpi = GetDpiForSystem() as i32;
-        let h = CreateWindowExW(0, class.as_ptr(), wide("Terminal").as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 980 * dpi / 96, 620 * dpi / 96, null_mut(), null_mut(), instance, null());
+        let h = CreateWindowExW(0, class.as_ptr(), wide("Smooth Terminal").as_ptr(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 980 * dpi / 96, 620 * dpi / 96, null_mut(), null_mut(), instance, null());
         if h.is_null() {
             return;
         }
         let mut app = App {
             shells: shells(), tabs: vec![], active: 0, next: 0, dpi: GetDpiForWindow(h).max(96) as i32, zoom: 0,
-            font: null_mut(), bold_font: null_mut(), ui_font: null_mut(), icons: null_mut(), small_icons: null_mut(),
+            font: null_mut(), bold_font: null_mut(), ui_font: null_mut(),
             cell: (8, 16), hot: Hot::None, menu: None, selection: None, selecting: false, half: None, wheel: 0,
+            moves: Default::default(), back: 0, marked: 0, caret: None,
         };
         app.fonts();
         APP.with(|a| *a.borrow_mut() = Some(app));
