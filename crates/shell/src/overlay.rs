@@ -438,7 +438,7 @@ impl Overlay {
     }
     /// How much maximised windows leave free at each edge.
     fn kept_free(&self, st: &State) -> Kept {
-        st.cfg.kept_free(layout::reserved_depth(st), |i| st.shows_on(self.m.id, i)).map(|(e, v)| (e, (v * self.scale).round() as i32))
+        st.cfg.kept_free(&self.m.place(), layout::reserved_depth(st), |i| st.shows_on(self.m.id, i)).map(|(e, v)| (e, (v * self.scale).round() as i32))
     }
     /// Re-apply the reserved strip if Explorer dropped it from this screen's work area.
     pub fn check_strip(&mut self, st: &State) {
@@ -582,7 +582,7 @@ impl Overlay {
         let size = (self.m.w as f32, self.m.h as f32);
         let first = self.bar.is_empty();
         // Windows keep off a bar that never hides, so mostly only the wallpaper is behind it.
-        let clear = st.cfg.hide(self.row) == Hide::Never && self.side == Side::Here && !self.alone;
+        let clear = st.cfg.hide_on(self.row, &self.m.place()) == Hide::Never && self.side == Side::Here && !self.alone;
         let (under, corner, k) = (self.under.clone(), (self.m.x, self.m.y), self.scale);
         let calm = |w: &What, r: Rect| clear && matches!(w, What::Island(_)) && !covers(&under, corner, k, r);
         let unseen = std::mem::take(&mut self.unseen);

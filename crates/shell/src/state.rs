@@ -74,6 +74,8 @@ pub enum Menu {
     Island(smooth_core::config::Island),
     /// The languages to choose from.
     Language,
+    /// Whose colours to wear.
+    Brand,
     /// How all apps are shown in Start, and in what order.
     AllApps,
     /// How large something is.

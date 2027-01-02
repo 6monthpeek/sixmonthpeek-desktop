@@ -139,6 +139,10 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             v.extend(smooth_core::i18n::locales().iter().map(|l| line(l.code, l.name())));
             v
         }
+        Menu::Brand => {
+            let now = st.cfg.look.brand;
+            smooth_core::config::Brand::ALL.iter().map(|&b| i(if now == b { g::CHECK } else { NONE }, b.name().unwrap_or(tr("Off")), Act::Set(std::rc::Rc::new(move |c: &mut Config| c.look.wear(b))))).collect()
+        }
         Menu::AllApps => {
             let s = &st.cfg.search;
             let line = |on: bool, label: &str, f: fn(&mut Config)| i(if on { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(f)));

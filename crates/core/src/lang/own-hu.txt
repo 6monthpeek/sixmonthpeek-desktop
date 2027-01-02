@@ -82,3 +82,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = Mikrofon használatban
 Camera in use = Kamera használatban
 A sign beside the clock while a program uses it = Jel az óra mellett, amíg egy program használja
+Brand theme = Márkatéma
+Colours and corners only. Not made by these brands = Csak színek és sarkok. Nem ezek a márkák készítették
+Differently on each screen = Képernyőnként eltérően
+The bar can stay on one and hide on another = Az egyiken a sáv maradhat, a másikon elrejtőzhet

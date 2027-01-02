@@ -37,6 +37,12 @@ pub fn run(args: &[String]) -> Result<()> {
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
+        if let Some(b) = val("brand").and_then(|v| smooth_core::config::Brand::ALL.iter().find(|b| format!("{b:?}").eq_ignore_ascii_case(v))) {
+            st.cfg.look.wear(*b);
+            st.accent = b.accent().unwrap_or(st.accent);
+            st.pal = Palette::new(st.pal.dark, st.accent, st.cfg.look.tint).on_ground(b.ground(), st.cfg.look.tint);
+            smooth_compose::painter::set_corners(st.cfg.look.corners / 100.0);
+        }
         // How large the panels are beside a bar of the usual size.
         if let Some((s, _)) = val("panels").and_then(|p| crate::views::settings::size_rows::SIZES.iter().find(|s| s.1.eq_ignore_ascii_case(p))) {
             st.cfg.general.size = smooth_core::config::Size::Larger;
@@ -334,7 +340,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.results = crate::search::results(st, "disk management");
             What::Find
         }
+        // Two screens, and each hides what is on it in its own way.
+        "settings-bar-apart" | "settings-layout-apart" => {
+            st.places = vec![(1, "0,0".into()), (2, "3840,0".into())];
+            st.main = 1;
+            (st.cfg.bar.all_screens, st.cfg.bar.hide_apart, st.cfg.dock.hide_apart) = (true, true, true);
+            st.cfg.bar.hide = smooth_core::config::Hide::Never;
+            st.cfg.bar.hides.insert("0,0".into(), smooth_core::config::Hide::Always);
+            What::Settings(if name.contains("bar") { Page::Bar } else { Page::Layout })
+        }
         "menu-language" => What::Menu(Menu::Language),
+        "menu-brand" => What::Menu(Menu::Brand),
         "menu-all-apps" => What::Menu(Menu::AllApps),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),

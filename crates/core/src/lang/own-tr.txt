@@ -109,3 +109,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = Mikrofon kullanımda
 Camera in use = Kamera kullanımda
 A sign beside the clock while a program uses it = Bir program kullanırken saatin yanında işaret görünür
+Brand theme = Marka teması
+Colours and corners only. Not made by these brands = Yalnız renkler ve köşeler. Bu markalar yapmadı
+Differently on each screen = Her ekranda farklı
+The bar can stay on one and hide on another = Çubuk birinde kalıp diğerinde gizlenebilir

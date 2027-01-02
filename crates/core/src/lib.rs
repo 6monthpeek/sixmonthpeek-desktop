@@ -5,6 +5,7 @@ pub mod bar_clock;
 pub mod bubble;
 pub mod calc;
 pub mod codes;
+pub mod brands;
 pub mod config;
 pub mod connect;
 pub mod date;

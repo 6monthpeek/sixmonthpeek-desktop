@@ -198,7 +198,8 @@ pub(super) fn rows(l: &mut List) {
             tr("Touch the screen edge to bring it back"),
             picks!(cfg.dock.hide, dock.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
         );
-        if cfg.dock.hide == Hide::Never {
+        apart(l, Row::Dock);
+        if cfg.row_hides(Row::Dock, Hide::Never) {
             let sub = if cfg.dock.edge == Edge::Bottom { tr("Maximised windows end above it") } else { tr("Maximised windows end beside it") };
             l.toggle(tr("Keep space for the dock"), sub, cfg.dock.reserve_space, |c| c.dock.reserve_space ^= true);
         }
@@ -207,6 +208,37 @@ pub(super) fn rows(l: &mut List) {
     if l.find.is_none() {
         l.section(tr("Bar"));
         edge(l, Row::Bar, "");
+    }
+}
+/// A row that stays on one screen can hide on another.
+pub(super) fn apart(l: &mut List, row: Row) {
+    let st = l.ui.st;
+    if !st.cfg.bar.all_screens || st.places.len() < 2 {
+        return;
+    }
+    let (on, sub) = match row {
+        Row::Bar => (st.cfg.bar.hide_apart, tr("The bar can stay on one and hide on another")),
+        Row::Dock => (st.cfg.dock.hide_apart, tr("Dock")),
+    };
+    l.toggle(tr("Differently on each screen"), sub, on, match row {
+        Row::Bar => |c| c.bar.hide_apart ^= true,
+        Row::Dock => |c| c.dock.hide_apart ^= true,
+    });
+    for (n, (_, place)) in st.places.iter().enumerate().filter(|_| on) {
+        let now = st.cfg.hide_on(row, place);
+        let items = [(tr("Never"), Hide::Never), (tr("When in the way"), Hide::Covered), (tr("Always"), Hide::Always)].map(|(name, h)| {
+            let place = place.clone();
+            let act = move |c: &mut Config| {
+                let hides = match row {
+                    Row::Bar => &mut c.bar.hides,
+                    Row::Dock => &mut c.dock.hides,
+                };
+                hides.insert(place.clone(), h);
+            };
+            (name.to_string(), h == now, Act::Set(Rc::new(act)))
+        });
+        // Found by a search, they stand without the heading that says which row this is.
+        l.choose(&screen(st, n), if row == Row::Dock { tr("Dock") } else { "" }, &items);
     }
 }
 /// At which edge a row is. If the other one is there, the two change places.

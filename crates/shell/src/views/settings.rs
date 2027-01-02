@@ -426,6 +426,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Look => {
             l.section(tr("Glass"));
             l.pick(tr("Theme"), "", picks!(cfg.look.theme, look.theme; tr("Dark") => Theme::Dark, tr("Light") => Theme::Light, tr("Like Windows") => Theme::Auto));
+            l.select(tr("Brand theme"), tr("Colours and corners only. Not made by these brands"), cfg.look.brand.name().unwrap_or(tr("Off")), Menu::Brand);
             l.pick(
                 tr("Background"),
                 "",
@@ -510,10 +511,11 @@ fn rows(l: &mut List, p: Page) {
                 picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
             );
             match cfg.bar.hide {
-                Hide::Never => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
+                _ if cfg.row_hides(smooth_core::dock::Row::Bar, Hide::Never) => l.toggle(tr("Keep space for the bar"), if cfg.bar.edge.upright() { tr("Maximised windows end beside it") } else { tr("Maximised windows end above it") }, cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
-                Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+                _ => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
+            layout_rows::apart(l, smooth_core::dock::Row::Bar);
             let edge_label = match cfg.bar.edge {
                 Edge::Bottom => tr("Gap below the bar"),
                 Edge::Top => tr("Gap above the bar"),
@@ -521,7 +523,7 @@ fn rows(l: &mut List, p: Page) {
             };
             l.gap_slider(edge_label, cfg.bar.edge_gap, Slide::EdgeGap);
             l.toggle(tr("Space around maximised windows"), tr("They keep the gap on every side of the screen"), cfg.bar.gap_around, |c| c.bar.gap_around ^= true);
-            if cfg.bar.hide == Hide::Never && cfg.bar.reserve_space || cfg.bar.gap_around {
+            if cfg.row_hides(smooth_core::dock::Row::Bar, Hide::Never) && cfg.bar.reserve_space || cfg.bar.gap_around {
                 l.gap_slider(tr("Gap between the bar and windows"), cfg.bar.work_area_gap, Slide::WorkAreaGap);
             }
             l.button(tr("Bar gaps"), "", tr("Reset"), Act::Set(Rc::new(|c| {
@@ -781,9 +783,17 @@ fn rows(l: &mut List, p: Page) {
 fn accent(l: &mut List) {
     let st = l.ui.st;
     let cur = st.cfg.look.accent.clone();
-    let Some(q) = l.row(tr("Accent"), tr("Automatic follows the wallpaper"), 321.0) else { return };
+    let mut choices = vec!["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
+    // That of a brand is none of these, and has to be seen as the chosen one, too.
+    let sub = if choices.contains(&cur.as_str()) {
+        tr("Automatic follows the wallpaper")
+    } else {
+        // It takes the room of the words.
+        choices.push(&cur);
+        ""
+    };
+    let Some(q) = l.row(tr("Accent"), sub, 11.0 + 31.0 * choices.len() as f32) else { return };
     let c = l.ui.c;
-    let choices = ["", "windows", "#7aa2f7", "#a78bfa", "#f472b6", "#fb7185", "#fb923c", "#facc15", "#4ade80", "#2dd4bf"];
     let mut x = q.right();
     for hex in choices.iter().rev() {
         let r = rect(x - 28.0, q.cy() - 13.0, 26.0, 26.0);

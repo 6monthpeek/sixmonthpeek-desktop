@@ -1713,7 +1713,7 @@ impl App {
             },
             reduced: !sys.animations,
         };
-        self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        self.st.pal = Palette::new(dark, accent, cfg.look.tint).on_ground(cfg.look.brand.ground(), cfg.look.tint);
         smooth_compose::painter::set_corners(cfg.look.corners / 100.0);
         // Until the wallpaper has been looked at, its colour is only a guess.
         if !self.run.trial && (self.st.wallpaper.is_some() || !cfg.look.accent.is_empty()) {
@@ -2111,7 +2111,7 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st)) && seen(w);
-            if self.st.cfg.hide(s.row) == Hide::Covered && self.st.wins.iter().any(reaches) {
+            if self.st.cfg.hide_on(s.row, &s.m.place()) == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.input);
             }
             if covered.contains(&s.m.id) {
@@ -2194,7 +2194,7 @@ impl App {
             let full = self.off() || self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.hide(row) == Hide::Always || self.reached.contains(&own);
+            let away = full || self.st.cfg.hide_on(row, &s.m.place()) == Hide::Always || self.reached.contains(&own);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(own);
@@ -2953,7 +2953,7 @@ impl App {
         let tint = tint.clamp(0.3, 0.95);
         if (self.st.cfg.look.tint - tint).abs() < 0.0001 { return; }
         self.st.cfg.look.tint = tint;
-        self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, tint);
+        self.st.pal = Palette::new(self.st.pal.dark, self.st.pal.accent, tint).on_ground(self.st.cfg.look.brand.ground(), tint);
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
         let mut refresh = false;
@@ -3048,12 +3048,12 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (((g.own_files, g.files_in), (g.own_tasks, g.tasks_in, g.tasks_exe.is_empty()), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            (((g.own_files, g.files_in), (g.own_tasks, g.tasks_in, g.tasks_exe.is_empty()), g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord, g.home_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, (c.bar.hide, c.bar.hide_apart, c.bar.hides.clone()))
         };
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();
-        } else if was.dock != now.dock || was.bar.without != now.bar.without || was.kept_free(1.0, |_| true) != now.kept_free(1.0, |_| true) {
+        } else if was.dock != now.dock || was.bar.without != now.bar.without || was.kept_free("", 1.0, |_| true) != now.kept_free("", 1.0, |_| true) {
             self.reserve();
             self.look_around();
         } else if was.bar.work_area_gap != now.bar.work_area_gap || was.bar.gap_around != now.bar.gap_around || was.bar.edge_gap != now.bar.edge_gap || was.bar.extra_height != now.bar.extra_height || was.bar.same_height != now.bar.same_height {

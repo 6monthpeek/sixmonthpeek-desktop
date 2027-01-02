@@ -146,6 +146,15 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// On glass of another colour than a dark shade of the accent. By day glass is light, whatever it is.
+    pub fn on_ground(mut self, ground: Option<Color>, strength: f32) -> Self {
+        if let Some(g) = ground.filter(|_| self.dark) {
+            let strength = strength.clamp(0.3, 0.95);
+            self.tint = (g.alpha(strength), g.mix(Color::BLACK, 0.3).alpha((strength + 0.08).min(0.97)));
+            self.solid = g.mix(Color::WHITE, 0.03);
+        }
+        self
+    }
     pub fn new(dark: bool, accent: Color, strength: f32) -> Self {
         let (h, _, _) = accent.hsl();
         let strength = strength.clamp(0.3, 0.95);

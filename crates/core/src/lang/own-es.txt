@@ -82,3 +82,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = Micrófono en uso
 Camera in use = Cámara en uso
 A sign beside the clock while a program uses it = Una señal junto al reloj mientras un programa lo usa
+Brand theme = Tema de marca
+Colours and corners only. Not made by these brands = Solo colores y esquinas. No lo han hecho estas marcas
+Differently on each screen = Distinto en cada pantalla
+The bar can stay on one and hide on another = La barra puede quedarse en una y ocultarse en otra

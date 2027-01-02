@@ -20,6 +20,10 @@ choice!(
     Tab { Stash, Todo, Notes }
 );
 choice!(
+    /// Whose colours it wears, see `brands`.
+    Brand { None, Logitech, Razer, SteelSeries, Havit, Rampage, Asus, AsusRog, Msi }
+);
+choice!(
     /// Where on the screen the bar is. At the left and the right it stands upright.
     Edge { Bottom, Top, Left, Right }
 );
@@ -224,6 +228,7 @@ pub struct General {
 #[serde(default)]
 pub struct Look {
     pub theme: Theme,
+    pub brand: Brand,
     pub glass: Glass,
     /// How round the corners of islands, buttons, panels, menus and windows are, in per cent. At 0 they are square.
     pub corners: f32,
@@ -332,6 +337,9 @@ pub struct Bar {
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
+    /// Each screen hides its bar in its own way: those in `hides`, by the place of the screen, and the others as `hide` says.
+    pub hide_apart: bool,
+    pub hides: BTreeMap<String, Hide>,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
@@ -537,6 +545,7 @@ impl Default for Look {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
+            brand: Brand::None,
             glass: Glass::Live,
             corners: 100.0,
             tint: 0.62,
@@ -631,6 +640,8 @@ impl Default for Bar {
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Covered,
+            hide_apart: false,
+            hides: BTreeMap::new(),
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,

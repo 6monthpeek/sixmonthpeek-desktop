@@ -26,12 +26,15 @@ pub struct Dock {
     /// See `Bar::stands`.
     pub stands: BTreeMap<Island, Stand>,
     pub hide: Hide,
+    /// See `Bar::hide_apart`. On a screen that burns in, the dock is as still as the bar.
+    pub hide_apart: bool,
+    pub hides: BTreeMap<String, Hide>,
     /// Only while it never hides.
     pub reserve_space: bool,
 }
 impl Default for Dock {
     fn default() -> Self {
-        Self { on: true, edge: Edge::Bottom, order: vec![Island::Apps], stands: BTreeMap::new(), hide: Hide::Covered, reserve_space: true }
+        Self { on: true, edge: Edge::Bottom, order: vec![Island::Apps], stands: BTreeMap::new(), hide: Hide::Covered, hide_apart: false, hides: BTreeMap::new(), reserve_space: true }
     }
 }
 
@@ -74,9 +77,25 @@ impl Config {
             Row::Dock => self.dock.hide,
         }
     }
+    /// How a row hides on each screen that has a way of its own. With one bar for all of them there is only one way.
+    fn apart(&self, row: Row) -> Option<&BTreeMap<String, Hide>> {
+        let (apart, hides) = match row {
+            Row::Bar => (self.bar.hide_apart, &self.bar.hides),
+            Row::Dock => (self.dock.hide_apart, &self.dock.hides),
+        };
+        (apart && self.bar.all_screens).then_some(hides)
+    }
+    /// How a row hides on the screen at `place`.
+    pub fn hide_on(&self, row: Row, place: &str) -> Hide {
+        self.apart(row).and_then(|h| h.get(place)).copied().unwrap_or(self.hide(row))
+    }
+    /// Is that how this row hides on any screen?
+    pub fn row_hides(&self, row: Row, how: Hide) -> bool {
+        self.hide(row) == how || self.apart(row).is_some_and(|h| h.values().any(|h| *h == how))
+    }
     /// Is that how any of the rows there are hides?
     pub fn hides(&self, how: Hide) -> bool {
-        self.bar.hide == how || self.dock.on && self.dock.hide == how
+        self.row_hides(Row::Bar, how) || self.dock.on && self.row_hides(Row::Dock, how)
     }
     /// As `Bar::stand`, for either row.
     pub fn stand(&self, row: Row, i: Island) -> Stand {
@@ -164,14 +183,14 @@ impl Config {
             *other = was;
         }
     }
-    /// How far maximised windows stay away from each edge of a screen. `depth`: what a row and the gap to it need. `shown`:
+    /// How far maximised windows stay away from each edge of the screen at `place`. `depth`: what a row and the gap to it need. `shown`:
     /// whether an island is there on that screen.
-    pub fn kept_free(&self, depth: f32, shown: impl Fn(Island) -> bool) -> [(Edge, f32); 4] {
+    pub fn kept_free(&self, place: &str, depth: f32, shown: impl Fn(Island) -> bool) -> [(Edge, f32); 4] {
         let gap = if self.bar.gap_around { f32::from(self.bar.work_area_gap) } else { 0.0 };
         let taken = |row: Row| match row {
             // Alone, the bar is there even with nothing on it.
-            Row::Bar => self.bar.reserve_space && self.bar.hide == Hide::Never && (!self.dock.on || self.line(row).into_iter().any(&shown)),
-            Row::Dock => self.dock.reserve_space && self.dock.hide == Hide::Never && self.line(row).into_iter().any(&shown),
+            Row::Bar => self.bar.reserve_space && self.hide_on(row, place) == Hide::Never && (!self.dock.on || self.line(row).into_iter().any(&shown)),
+            Row::Dock => self.dock.reserve_space && self.hide_on(row, place) == Hide::Never && self.line(row).into_iter().any(&shown),
         };
         [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].map(|e| (e, if Row::ALL.into_iter().any(|r| self.edge(r) == e && taken(r)) { depth } else { gap }))
     }
@@ -423,8 +442,27 @@ mod tests {
         assert_eq!((c.dock.on, c.line(Row::Dock)), (true, vec![Apps]));
     }
     #[test]
+    fn a_screen_can_hide_its_rows_in_its_own_way() {
+        let mut c = with_dock();
+        (c.bar.all_screens, c.bar.hide, c.dock.hide) = (true, Hide::Never, Hide::Never);
+        let (oled, other) = ("0,0", "3840,0");
+        c.bar.hides.insert(oled.into(), Hide::Always);
+        c.dock.hides.insert(oled.into(), Hide::Covered);
+        let at = |c: &Config, p: &str| Row::ALL.map(|r| c.hide_on(r, p));
+        assert_eq!(at(&c, oled), [Hide::Never; 2], "not before it is switched on");
+        (c.bar.hide_apart, c.dock.hide_apart) = (true, true);
+        assert_eq!((at(&c, oled), at(&c, other)), ([Hide::Always, Hide::Covered], [Hide::Never; 2]));
+        assert!([Hide::Never, Hide::Covered, Hide::Always].iter().all(|h| c.hides(*h)));
+        // Windows keep off where they stay, and only there.
+        let kept = |c: &Config, p: &str| c.kept_free(p, 60.0, |_| true).iter().filter(|k| k.1 > 0.0).count();
+        assert_eq!((kept(&c, oled), kept(&c, other)), (0, 2));
+        // With one bar there is only one way.
+        c.bar.all_screens = false;
+        assert!(at(&c, oled) == [Hide::Never; 2] && !c.hides(Hide::Always));
+    }
+    #[test]
     fn windows_stay_between_the_two() {
-        let at = |c: &Config| [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].map(|e| c.kept_free(60.0, |_| true).into_iter().find(|s| s.0 == e).unwrap().1);
+        let at = |c: &Config| [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right].map(|e| c.kept_free("", 60.0, |_| true).into_iter().find(|s| s.0 == e).unwrap().1);
         let mut c = Config::parse(FILE);
         assert_eq!(at(&c), [0.0, 60.0, 0.0, 0.0]);
         c.switch_dock(true);
@@ -448,9 +486,9 @@ mod tests {
         sound(&c);
         // On a screen without the apps there is no dock. The bar alone is there as before.
         let mut c = with_dock();
-        assert_eq!(c.kept_free(60.0, |i| i != Apps).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
+        assert_eq!(c.kept_free("", 60.0, |i| i != Apps).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
         c.switch_dock(false);
-        assert_eq!(c.kept_free(60.0, |_| false).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
+        assert_eq!(c.kept_free("", 60.0, |_| false).map(|s| s.1), [0.0, 60.0, 0.0, 0.0]);
     }
     #[test]
     fn however_it_is_arranged() {

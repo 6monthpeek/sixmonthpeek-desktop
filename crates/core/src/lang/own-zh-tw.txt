@@ -82,3 +82,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = 麥克風使用中
 Camera in use = 相機使用中
 A sign beside the clock while a program uses it = 有程式使用時在時鐘旁顯示標記
+Brand theme = 品牌主題
+Colours and corners only. Not made by these brands = 僅顏色和圓角，並非由這些品牌製作
+Differently on each screen = 每個螢幕不同
+The bar can stay on one and hide on another = 可以在一個螢幕上保留，在另一個上隱藏

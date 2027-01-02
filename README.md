@@ -74,5 +74,5 @@ whose model or plan is meant.
 
 `motion`, `shapes` and `compose` can be used in anything, under MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 
-An independent project, not affiliated with or endorsed by Smooth Desktop, Hull, File Pilot, RustWTM, Nous Research or Microsoft. Windows is a trademark of Microsoft.
+An independent project, not affiliated with or endorsed by Smooth Desktop, Hull, File Pilot, RustWTM, Nous Research, Microsoft or any of the brands whose colours the themes are in. Windows is a trademark of Microsoft; the names of the brands are trademarks of their owners and only say which colours are meant.
 Problems with this version belong [here](https://github.com/6monthpeek/sixmonthpeek-desktop/issues), not there.

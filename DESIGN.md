@@ -55,6 +55,7 @@ Only those of `Palette`: `text`, `dim` for what belongs to it, `faint` for what 
 
 - Text has a contrast of 4.5 : 1 with what is behind it, signs 3 : 1, measured in the finished picture (`--render`), in light as well as in dark.
 - `warn` and `bad` are made for signs. Small words in them take 45% of the ink of the text on light glass (`views/agents.rs`, `ink`).
+- A brand theme (`core/brands.rs`) changes the accent, the ground of the dark glass and the corners, and nothing else. Its colour is lightened until it can be read on that ground, which a test checks. Two that share a colour have to differ in both of the others. No logos, and the settings say that they are not made by the brands.
 - **A colour never says anything alone.** Each state of an agent has a shape and a word as well.
 
 ## States

@@ -1,7 +1,9 @@
 # Changes
 
-## Not released yet
+## 0.2.3
 
+- Themes in the colours of brands (Settings, Appearance, Brand theme): Logitech G, Razer, SteelSeries, Havit, Rampage, ASUS, ASUS ROG and MSI. Each has its accent, a ground for the dark glass and corners of its own. They are only colours and corners, not made or approved by these brands. Off brings back what was there at first.
+- Each screen can hide its bar in its own way, and its dock too (Settings, Bar and Layout, Differently on each screen, Smooth #99): always on one that burns in, never on the other. The way to do it for the bar is from Smooth Desktop 1.0.14.
 - Keys of your own for the home panel, the one that opens from the pill (Settings, Shortcuts, Smooth #102). There are none until you choose some. The same keys close it.
 - The home panel opens with the list you chose last, be it what you copied, your to-dos or the notifications, and still does after a restart. Win+N and a file dragged to the pill show another one only for that time.
 - The signs beside the clock for a microphone and a camera in use can be switched off, each on its own (Settings, Bar, Smooth #98). Both are on at first.

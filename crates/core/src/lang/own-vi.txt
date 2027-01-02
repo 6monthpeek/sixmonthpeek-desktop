@@ -82,3 +82,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = Micrô đang được dùng
 Camera in use = Camera đang được dùng
 A sign beside the clock while a program uses it = Dấu hiệu bên cạnh đồng hồ khi có chương trình đang dùng
+Brand theme = Chủ đề thương hiệu
+Colours and corners only. Not made by these brands = Chỉ màu sắc và góc. Không do các thương hiệu này làm
+Differently on each screen = Khác nhau trên mỗi màn hình
+The bar can stay on one and hide on another = Thanh có thể ở lại màn hình này và ẩn ở màn hình khác

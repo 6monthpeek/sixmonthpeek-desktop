@@ -82,3 +82,7 @@ Animation effects are switched off in Windows, so icons light up under the point
 Microphone in use = Микрофон используется
 Camera in use = Камера используется
 A sign beside the clock while a program uses it = Значок рядом с часами, пока их использует программа
+Brand theme = Тема бренда
+Colours and corners only. Not made by these brands = Только цвета и углы. Создана не этими брендами
+Differently on each screen = По-разному на каждом экране
+The bar can stay on one and hide on another = На одном панель остаётся, на другом скрывается
