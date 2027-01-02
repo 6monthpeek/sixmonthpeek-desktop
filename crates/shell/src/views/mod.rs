@@ -5,6 +5,7 @@ pub mod find;
 pub mod home;
 pub mod menu;
 pub mod quick;
+pub mod run;
 pub mod settings;
 pub mod start;
 pub mod switcher;
@@ -58,6 +59,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Find => tr("Quick search").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
+        What::Run => tr("Run").into(),
         What::Shot => tr("Screenshot").into(),
         What::StartFolder(_) => st.start_folder().map_or_else(|| tr("Folder").into(), |f| f.name),
         What::Quick(_) => tr("Quick settings").into(),
@@ -94,6 +96,7 @@ pub fn topics(w: &What) -> u32 {
         What::Find => SEARCH | ICONS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
+        What::Run => EDIT | VIEW,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
@@ -169,6 +172,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Find => find::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
+        What::Run => run::size(ctx),
         What::Shot => clips::shot_size(st),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
@@ -193,7 +197,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 /// The shadow that goes with those corners, and how much larger than usual it is.
 pub fn shadow(w: &What, ctx: Ctx) -> (Cast, f32) {
     match w {
-        What::Find => (Cast::Find, find::zoom(ctx)),
+        What::Find => (Cast::Find, find::zoom(ctx) * find::larger()),
         What::Menu(_) | What::Carried(_) => (Cast::Menu, 1.0),
         What::Tip(_) => (Cast::Tip, 1.0),
         What::Island(_) => (Cast::Island, 1.0),
@@ -223,6 +227,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Find => find::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
+        What::Run => run::draw(ui),
         What::Shot => clips::shot(ui),
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),

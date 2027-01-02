@@ -170,6 +170,10 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.what == MODIFY && at.is_none() {
                 return None;
             }
+            if at.is_none() {
+                // Now it speaks for itself.
+                list.retain(|i| i.stand_in.is_none() || i.hwnd != r.hwnd || r.hwnd == 0);
+            }
             let i = at.unwrap_or_else(|| {
                 list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, pin_key: pin_key(r, by_guid), ..Default::default() });
                 list.len() - 1
@@ -458,6 +462,8 @@ fn recorded() -> Vec<Icon> {
         Shell_NotifyIconGetRect(&n).is_ok()
     };
     let mut out: Vec<Icon> = vec![];
+    // Whether Windows itself says that the icon is there, by their place in `out`.
+    let mut sure: Vec<bool> = vec![];
     for key in crate::util::reg_keys(HKEY_CURRENT_USER, LIST) {
         let key = format!("{LIST}\\{key}");
         let bytes = |n: &str| crate::util::reg_bytes(HKEY_CURRENT_USER, &key, n);
@@ -477,9 +483,22 @@ fn recorded() -> Vec<Icon> {
             let made_for_it = || windows.iter().find(|h| for_tray(**h));
             let owner = if named { made_for_it().or_else(|| windows.first().filter(|_| there(HWND::default(), 0, guid))) } else { windows.iter().find(|h| there(**h, uid, guid)).or_else(made_for_it) };
             let Some(owner) = owner else { continue };
+            let known = there(if named { HWND::default() } else { *owner }, if named { 0 } else { uid }, guid);
             let Some(image) = bytes("IconSnapshot").and_then(|b| image::decode(&b, 64).ok()) else { continue };
             let (tip, name) = (string("InitialTooltip"), crate::util::file_stem(exe));
             let guid = if named { unsafe { std::mem::transmute::<GUID, u128>(guid) } } else { 0 };
+            // A program that gives its icon a new name at every start, as Riot Vanguard does, has a record for each of them.
+            // Its window has made only one.
+            if let Some(i) = out.iter().position(|o| o.hwnd == id(*owner)) {
+                if !known {
+                    break;
+                }
+                if !sure[i] {
+                    out.remove(i);
+                    sure.remove(i);
+                }
+            }
+            sure.push(known);
             out.push(Icon {
                 hwnd: id(*owner),
                 uid,

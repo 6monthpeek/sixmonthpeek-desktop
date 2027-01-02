@@ -201,6 +201,29 @@ impl List<'_, '_, '_> {
             self.ui.toggle(r, CTL_PAD, ROW_RADIUS, on, title, act);
         }
     }
+    /// A choice with too many answers to stand beside its title: they go below it.
+    fn wide(&mut self, title: &str, items: &[Pick]) {
+        self.finish_row();
+        if !self.wanted(title, "") {
+            return;
+        }
+        let r = self.a.cut_top(86.0).inset(0.0, 3.0);
+        if self.dry {
+            return;
+        }
+        if self.viewport.is_some_and(|(top, bottom)| r.y < top || r.bottom() > bottom) {
+            self.ui.p.clip(rect(0.0, 0.0, 0.0, 0.0));
+            self.clipped = true;
+        }
+        let c = self.ui.c;
+        self.ui.p.fill(r, ROW_RADIUS, c.card);
+        let inner = r.w - ROW_PAD - CTL_PAD;
+        self.ui.text(title, rect(r.x + ROW_PAD, r.y + 8.0, inner, 20.0), 13.5, 400, c.text);
+        let items: Vec<_> = items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect();
+        let from = self.ui.out.spots.len();
+        self.ui.segments(rect(r.x + CTL_PAD, r.bottom() - 34.0 - 9.0, r.w - 2.0 * CTL_PAD, 34.0), &items);
+        self.ui.out.spots[from..].iter_mut().for_each(|s| s.detail = title.into());
+    }
     fn pick(&mut self, title: &str, sub: &str, items: &[Pick]) {
         self.choose(title, sub, &items.iter().map(|(l, on, f)| (l.to_string(), *on, Act::Set(f.clone()))).collect::<Vec<_>>());
     }
@@ -394,6 +417,7 @@ fn rows(l: &mut List, p: Page) {
                 let items = [(tr("Built-in").to_string(), !other, Act::Set(Rc::new(|c| c.general.tasks_exe.clear()))), (name, other, Act::ChooseTasks)];
                 l.choose(tr("Task Manager"), tr("Which one opens with Ctrl+Shift+Esc and from everywhere else"), &items);
             }
+            l.toggle(crate::parts::TERMINAL_NAME, tr("Tabs of PowerShell and Command Prompt, among the apps and with Ctrl+Alt+T"), cfg.general.terminal, |c| c.general.terminal ^= true);
             l.toggle(tr("Step aside for games"), tr("Hide the bar in full-screen games"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
             l.section(tr("Default settings"));
             l.button(tr("Restore default settings"), tr("Your pins, folders, name, places and accounts stay"), if st.restoring { tr("Click again to restore") } else { tr("Restore") }, Act::Restore);
@@ -418,6 +442,7 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.field(tr("Typeface"), "", Field::Font, "Segoe UI");
+            l.toggle(tr("Glass in the file manager and the terminal"), tr("Their bars are see-through, in the colours of the bar"), cfg.look.files_glass, |c| c.look.files_glass ^= true);
             l.section(tr("Shadow"));
             let (s, on) = (cfg.look.shadow, cfg.look.shadow.on(st.permanent.active));
             l.toggle(tr("Shadow under the islands"), "", on, if on { |c| c.look.shadow.shown = Some(false) } else { |c| c.look.shadow.shown = Some(true) });
@@ -472,6 +497,12 @@ fn rows(l: &mut List, p: Page) {
                 let color = l.ui.c.text;
                 let base = if cfg.bar.same_height { crate::views::bar::H } else { crate::views::bar::PILL_H };
                 l.ui.right(&format!("{} px", base as u32 + u32::from(extra)), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
+            if !cfg.bar.edge.upright() {
+                l.toggle(tr("Stretch the islands"), tr("Drag an end of an island to make it wider"), cfg.bar.widen, |c| c.bar.widen ^= true);
+                if cfg.bar.widen && !cfg.bar.widths.is_empty() {
+                    l.button(tr("Width of the islands"), "", tr("Reset"), Act::Set(Rc::new(|c| c.bar.widths.clear())));
+                }
             }
             if cfg.bar.edge.upright() {
                 l.note(tr("Beside an upright bar panels always float."));
@@ -534,6 +565,7 @@ fn rows(l: &mut List, p: Page) {
                 l.note(tr("The pill, the apps and the clock have to be on one of them."));
                 l.section(tr("Islands"));
             }
+            l.toggle(tr("Microphone and camera in use"), tr("A sign beside the clock while a program listens or looks"), cfg.bar.in_use, |c| c.bar.in_use ^= true);
             l.toggle(tr("Keyboard layout"), tr("Beside the clock. A click switches to the next one"), cfg.bar.layout, |c| c.bar.layout ^= true);
             l.pick(tr("Battery icon"), "", picks!(cfg.bar.battery, bar.battery; tr("Classic") => BatteryLook::Classic, tr("Ring") => BatteryLook::Ring, tr("Rounded") => BatteryLook::Rounded));
             l.section(tr("Island order"));
@@ -613,7 +645,22 @@ fn rows(l: &mut List, p: Page) {
                 let there = !cfg.search.everything || smooth_platform::everything::runs();
                 l.toggle(tr("Find them with Everything"), tr(if there { "For those who have this program: it knows every disk" } else { "Everything does not run, so Windows is asked" }), cfg.search.everything, |c| c.search.everything ^= true);
             }
+            l.section(tr("Quick search"));
+            l.wide(
+                tr("Position"),
+                picks!(cfg.search.position, search.position; tr("Normal") => FindAt::Upper, tr("Middle") => FindAt::Middle, tr("Top") => FindAt::Top, tr("Bottom") => FindAt::Bottom, tr("Left") => FindAt::Left, tr("Right") => FindAt::Right, tr("Pointer") => FindAt::Pointer),
+            );
+            l.wide(tr("Size"), picks!(cfg.search.size, search.size; tr("Small") => FindSize::Small, tr("Normal") => FindSize::Normal, tr("Large") => FindSize::Large, tr("Larger") => FindSize::Larger, tr("Huge") => FindSize::Huge));
+            l.pick(tr("Width"), "", picks!(cfg.search.width, search.width; tr("Narrow") => FindWidth::Narrow, tr("Normal") => FindWidth::Normal, tr("Wide") => FindWidth::Wide));
+            l.pick(tr("Results shown"), "", picks!(cfg.search.rows, search.rows; "3" => 3, "5" => 5, "7" => 7, "10" => 10));
             l.section(tr("Start"));
+            l.pick(tr("Layout"), "", picks!(cfg.bar.start_view, bar.start_view; tr("Grid") => StartView::Grid, tr("List") => StartView::List, tr("Compact") => StartView::Compact));
+            l.pick(tr("Size"), "", picks!(cfg.bar.start_size, bar.start_size; tr("Normal") => StartSize::Normal, tr("Large") => StartSize::Large, tr("Larger") => StartSize::Larger));
+            l.field(tr("New group of apps"), tr("Type a name and press Enter"), Field::Group, "");
+            for g in &cfg.bar.start_groups {
+                let name = g.name.clone();
+                l.button(&g.name, tr("Right-click an app to add it"), tr("Delete"), Act::Set(Rc::new(move |c| c.bar.start_groups.retain(|g| g.name != name))));
+            }
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
             l.section(tr("Shortcuts in Start"));
@@ -670,6 +717,7 @@ fn rows(l: &mut List, p: Page) {
             );
             l.button(tr("Touchpad window switching"), tr("Advanced gestures: swipe Ctrl+Alt+Tab (Shift to reverse), tap Win+S"), tr("Open touchpad settings"), Act::Url("ms-settings:devices-touchpad".into()));
             l.toggle(&st.chord(0), tr("Quick search in the middle of the screen, in any program"), cfg.general.find_key, |c| c.general.find_key ^= true);
+            l.toggle("Win+R", tr("Our Run window instead of the one of Windows"), cfg.general.run_window, |c| c.general.run_window ^= true);
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(tr("Brightness"), tr("The pill shows it when it changes"), cfg.general.brightness, |c| c.general.brightness ^= true);
             l.toggle(

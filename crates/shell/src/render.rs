@@ -56,6 +56,20 @@ pub fn run(args: &[String]) -> Result<()> {
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
         st.cfg.bar.extra_height = if has("tall") { smooth_core::config::Bar::HEIGHT_MAX } else { 0 };
+        {
+            use smooth_core::config::*;
+            let pick = |name: &str, n: usize| val(name).and_then(|v| v.parse::<usize>().ok()).filter(|v| *v < n).unwrap_or(0);
+            st.cfg.bar.start_view = StartView::ALL[pick("view", 3)];
+            st.cfg.bar.start_size = StartSize::ALL[pick("start", 3)];
+            (st.cfg.search.size, st.cfg.search.width) = (FindSize::ALL[pick("size", 5)], FindWidth::ALL[pick("width", 3)]);
+            if has("groups") {
+                st.cfg.bar.start_groups = vec![StartGroup { name: "Work".into(), apps: vec!["Notes".into(), "Code".into()] }, StartGroup { name: "Games".into(), apps: vec![] }];
+            }
+            if let Some(by) = val("wider").and_then(|v| v.parse().ok()) {
+                st.cfg.bar.widen = true;
+                st.cfg.bar.order.clone().into_iter().for_each(|i| st.cfg.bar.set_wider(i, by));
+            }
+        }
         if let Some(playback) = val("playback") {
             st.cfg.bar.pill_only_playing = true;
             st.code = None;
@@ -149,6 +163,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "start" => What::Start,
+        "run" => {
+            st.field = Some(Field::Run);
+            What::Run
+        }
         "start-folders" | "start-folder" | "start-rename" | "start-group" | "start-insert" => {
             use smooth_core::start::{Drag, Tile, Zone};
             let mut pins = st.start_pins();
@@ -521,7 +539,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                     for (i, t) in d.tiles.iter().enumerate().filter(|(i, _)| *i != d.from) {
                         p.inner(o.pin_cells[d.position(i)], |p| {
                             let ui = Ui::new(p, st, ctx);
-                            views::start::paint_tile(&ui, ui.p.area(), t, d.preview(i));
+                            views::start::paint_tile(&ui, ui.p.area(), t, d.preview(i), d.folder.is_some());
                         });
                     }
                 }

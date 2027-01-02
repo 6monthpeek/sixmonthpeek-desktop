@@ -1,5 +1,34 @@
 # Changes
 
+## 1.0.14
+
+New, and all of it off or as it was until you choose otherwise (most of it by Anderneku, #47):
+
+- Smooth Terminal: a window with tabs of PowerShell and Command Prompt. Switched on, it is among the apps, in the menu of the bar, and opens with Ctrl+Alt+T (Settings, General).
+- A Run window of our own for Win+R, no larger than the one of Windows. Ctrl+Shift+Enter runs as administrator, and the arrows bring back what you typed before (Settings, Shortcuts).
+- Quick search: choose where it opens, how large and how wide it is, and how many results are seen at once (Settings, Start and search; #21).
+- Start as a grid, a list or close together, in three sizes, and with groups of apps under names of your own (Settings, Start and search; #7).
+- Stretch the islands of the bar: drag an end to make one wider (Settings, Bar).
+- Glass in the file manager and the terminal: their bars are see-through, in the colours of the bar. Nothing in them gets larger (Settings, Appearance; Windows 11).
+- Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
+- A taller bar (Settings, Bar; #82, by vrobot-2).
+
+Mended:
+
+- In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.
+- Changing the brightness showed both the pill and the bubble of Windows. Now it is only the pill, as with the volume.
+- A screenshot across two screens is finished even if Windows does not say that the button was let go, and it waits longer for a busy clipboard.
+- Updating works where the folder of the program belongs to administrators, such as Program Files: the new version waits elsewhere, and "Install now" asks Windows for permission (#93).
+- Files dragged out of 7-Zip and other archivers arrive. They used to be deleted before they were copied (#96).
+- Icons pinned in the tray are still pinned after a restart, also those of programs that give them another number each time (#85).
+- The icon of Riot Vanguard is there once, and not a dozen times (#84).
+- Fences on the desktop no longer flicker (#87).
+- In Permanent mode the keys for playing, pausing and skipping music work in every program (#89).
+- The bar comes back after a game without a border was minimised, even if nobody says so (#94).
+- The sign for a microphone or a camera in use, beside the clock, can be switched off (Settings, Bar; #98).
+- With two folders side by side, the pane with quick access and the drives stays (#86).
+- The preview in the details pane grows with the pane, which can be much wider now (#50).
+
 ## 1.0.13
 
 - The bigger picture beside the pointer in the explorer goes away when it should. With "Animation effects" switched off in Windows it stayed on the screen and went along with the pointer until the explorer was closed (#76).

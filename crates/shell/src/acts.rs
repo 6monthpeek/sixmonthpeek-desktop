@@ -471,6 +471,23 @@ impl App {
                 let own = if files { g.own_files } else { g.own_tasks };
                 util::thread("open", move || crate::parts::open(files, own));
             }
+            Act::Terminal => {
+                self.expect();
+                self.close(false);
+                util::thread("open", crate::parts::terminal);
+            }
+            Act::RunLine(line, admin) => {
+                let line = line.trim().to_string();
+                if line.is_empty() {
+                    return;
+                }
+                self.expect();
+                self.close(false);
+                self.set(|c| smooth_core::run::remember(&mut c.search.ran, &line));
+                util::thread("run", move || crate::tools::open_line(&line, admin));
+            }
+            // The same window as with Win+R.
+            Act::Run(line, _) if self.st.general().run_window && line == crate::tools::RUN => self.open(What::Run, Some(at.monitor), None),
             Act::Run(line, admin) => {
                 self.expect();
                 self.close(false);
@@ -843,6 +860,16 @@ impl App {
         match f {
             Field::FolderName => self.set_field(None),
             Field::Search | Field::Filter | Field::Clips | Field::Find => {}
+            Field::Run => self.act(Act::RunLine(self.st.draft(f).to_string(), false), self.keyboard()),
+            Field::Group => {
+                clear(self);
+                self.set_field(None);
+                if !text.is_empty() {
+                    // A second one of the same name would be dropped.
+                    self.set(|c| if !c.bar.start_groups.iter().any(|g| g.name == text) { c.bar.start_groups.push(smooth_core::config::StartGroup { name: text, apps: vec![] }) });
+                }
+                self.dirty |= topic::VIEW;
+            }
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

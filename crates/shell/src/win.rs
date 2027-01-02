@@ -87,7 +87,7 @@ pub enum Call {
 
 thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
-    static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
+    static POINTER: Cell<Pointer> = const { Cell::new(Pointer::Arrow) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     /// The windows with lists that a finger can move, and where on the desktop those are.
@@ -137,11 +137,26 @@ pub fn lists(h: isize, at: Vec<RECT>) {
 fn on_list(h: isize, (x, y): (i32, i32)) -> bool {
     LISTS.with_borrow(|l| l.iter().filter(|w| w.0 == h).flat_map(|w| &w.1).any(|r| (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y)))
 }
-/// The pointer over text: a text cursor.
-pub fn text_cursor(on: bool) {
-    if TEXT_CURSOR.replace(on) != on {
+/// What the pointer looks like over text, and over the end of an island that can be drawn wider.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Pointer {
+    Arrow,
+    Text,
+    Wider,
+}
+impl Pointer {
+    fn shape(self) -> PCWSTR {
+        match self {
+            Pointer::Arrow => IDC_ARROW,
+            Pointer::Text => IDC_IBEAM,
+            Pointer::Wider => IDC_SIZEWE,
+        }
+    }
+}
+pub fn pointer(to: Pointer) {
+    if POINTER.replace(to) != to {
         unsafe {
-            if let Ok(c) = LoadCursorW(None, if on { IDC_IBEAM } else { IDC_ARROW }) {
+            if let Ok(c) = LoadCursorW(None, to.shape()) {
                 SetCursor(Some(c));
             }
         }
@@ -239,7 +254,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 }
             }
             WM_SETCURSOR => {
-                if let Ok(c) = LoadCursorW(None, if TEXT_CURSOR.get() { IDC_IBEAM } else { IDC_ARROW }) {
+                if let Ok(c) = LoadCursorW(None, POINTER.get().shape()) {
                     SetCursor(Some(c));
                 }
                 return LRESULT(1);

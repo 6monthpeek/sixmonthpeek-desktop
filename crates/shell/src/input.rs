@@ -57,7 +57,10 @@ pub enum Grab {
     Tray(String, isize, Slot),
     /// How far from its middle it was taken.
     Island(Island, f32),
-    /// A window hanging on the pointer by its picture.
+    /// The end of an island being drawn: where the pointer was, how much wider it was then, and how much it grows with each
+    /// step of the pointer to the right.
+    Widen(Island, f32, f32, f32),
+    /// A window of an app on the pointer by its picture.
     Window,
 }
 
@@ -136,6 +139,10 @@ impl App {
         let edge = self.screens[n].edge;
         let along = edge.turn((x, y)).0;
         match &self.grab {
+            &Grab::Widen(i, from, was, by) => {
+                self.set(|c| c.bar.set_wider(i, was + (x - from) * by));
+                self.dirty |= topic::VIEW;
+            }
             Grab::Settings(dx, dy) => {
                 self.shown.settings_pos = Some((x - dx, y - dy));
                 self.dirty |= topic::POSITION;
@@ -325,7 +332,11 @@ impl App {
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
-        win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
+        win::pointer(match &spot {
+            Some(s) if s.role == Role::Field => win::Pointer::Text,
+            _ if at.is_some_and(|(x, y)| self.end_of_island(n, x, y).is_some()) => win::Pointer::Wider,
+            _ => win::Pointer::Arrow,
+        });
         // Pointing chooses in the switcher only after the cursor has moved.
         if let (Some(What::Switcher), Some(Act::Window(w) | Act::CloseWindow(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
             if self.switch_cursor.is_none() {
@@ -474,6 +485,11 @@ impl App {
         // Whatever else is clicked, the name of the folder is done.
         if self.st.field == Some(Field::FolderName) && !place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Field(Field::FolderName))) {
             self.set_field(None);
+        }
+        if let Some((i, by)) = self.end_of_island(n, x, y).filter(|_| button == Button::Left) {
+            win::capture(Some(h));
+            self.grab = Grab::Widen(i, x, self.st.cfg.bar.wider(i), by);
+            return;
         }
         if slot == Slot::Sheet && place.is_none() && button == Button::Left
             && matches!(self.panel(), Some(What::Settings(_)))
@@ -712,7 +728,7 @@ impl App {
                     self.point(n, None);
                 }
             }
-            Grab::Text(..) | Grab::Settings(..) => {}
+            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) => {}
         }
     }
 
@@ -785,6 +801,20 @@ impl App {
         }
         .map(|id| Tile::App(id.clone()))
     }
+    /// The island whose left or right end is under the point, and how much wider it gets with each step to the right.
+    fn end_of_island(&self, n: usize, x: f32, y: f32) -> Option<(Island, f32)> {
+        const NEAR: f32 = 6.0;
+        let bar = &self.st.cfg.bar;
+        if !bar.widen || bar.edge.upright() || self.shown.panel.is_some() || self.shown.menu.is_some() {
+            return None;
+        }
+        let (i, r) = self.screens[n].bar.iter().filter(|(_, s)| matches!(s.what, What::Island(_))).map(|(i, s)| (*i, s.rect)).find(|(_, r)| r.contains(x, y))?;
+        let side = if x - r.x <= NEAR { -1.0 } else if r.right() - x <= NEAR { 1.0 } else { return None };
+        // In the middle of the screen it grows to both sides, so each end moves by half of it.
+        let middle = bar.stand(i) == smooth_core::config::Stand::Row && (!bar.locked || i == Island::Pill);
+        Some((i, side * if middle { 2.0 } else { 1.0 }))
+    }
+
     /// A pin of Start is at that point: the others make room, or become a folder with it.
     fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
         let Grab::Start { win, slot, icon, tile } = &self.grab else { return };
@@ -839,7 +869,7 @@ impl App {
         let Some((w, slot, p)) = self.focus else { return false };
         let Some(Act::StartTile(tile)) = self.index(w).and_then(|n| self.screens[n].spot(slot, p)).map(|s| s.0.act.clone()) else { return false };
         let folder = self.st.start_folder;
-        let row = crate::views::start::cols(folder.is_some()) as isize;
+        let row = crate::views::start::cols(&self.st, folder.is_some()) as isize;
         let by = match k {
             VK_LEFT => -1,
             VK_RIGHT => 1,
@@ -1077,6 +1107,7 @@ impl App {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start | What::Find => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Run => Some(Field::Run),
             What::Settings(_) => Some(Field::Find),
             _ => None,
         }
@@ -1280,8 +1311,10 @@ impl App {
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
                 let n = self.st.results.len();
-                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { crate::views::start::ROWS - 1 });
-                if self.panel() == Some(&What::Find) {
+                let (find, rows) = (self.panel() == Some(&What::Find), usize::from(self.st.cfg.search.rows));
+                let page = if find { rows } else { crate::views::start::ROWS } - 1;
+                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { page });
+                if find {
                     self.st.selected = (0..by).fold(self.st.selected, |at, _| crate::views::find::step(&self.st.results, at, down));
                 } else if n > 0 {
                     // It stops at both ends: a key held down would otherwise jump round and round.
@@ -1291,6 +1324,17 @@ impl App {
                 self.dirty |= topic::SEARCH;
                 return;
             }
+            // What was typed before, the newest first.
+            VK_UP | VK_DOWN if self.st.field == Some(Field::Run) && self.focus.is_none() => {
+                let ran = &self.st.cfg.search.ran;
+                let at = ran.iter().position(|l| l == self.st.draft(Field::Run));
+                let to = if k == VK_UP { at.map_or(0, |i| i + 1) } else { at.map_or(usize::MAX, |i| i.wrapping_sub(1)) };
+                if let Some(text) = ran.get(to).cloned().or((k == VK_DOWN && at == Some(0)).then(String::new)) {
+                    self.st.drafts.insert(Field::Run, TextBox::new(&text));
+                    self.dirty |= topic::EDIT;
+                }
+                return;
+            }
             VK_RETURN if self.focus.is_none() => {
                 if searching {
                     let hit = self.st.results.get(self.st.selected).cloned();
@@ -1298,6 +1342,8 @@ impl App {
                         let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_) | Act::Run(_, true))).map(|m| m.2.clone());
                         self.act(admin.unwrap_or(h.act), self.keyboard());
                     }
+                } else if self.st.field == Some(Field::Run) && ctrl && shift {
+                    self.act(Act::RunLine(self.st.draft(Field::Run).to_string(), true), self.keyboard());
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
                 } else if let Some(What::Welcome(n)) = self.panel() {
@@ -1605,6 +1651,8 @@ impl App {
             Key::Search => toggle(self, What::Start, false),
             Key::Find => toggle(self, What::Find, false),
             Key::Clips => toggle(self, What::Clips, false),
+            Key::Run => toggle(self, What::Run, false),
+            Key::Terminal => self.act(Act::Terminal, self.keyboard()),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Files => {
@@ -1709,6 +1757,7 @@ impl App {
                 let own = self.st.general().own_files;
                 return util::thread("open", move || crate::parts::open(true, own));
             }
+            VK_R if self.st.general().run_window => return self.key(keys::Key::Run),
             VK_R => {
                 self.close(false);
                 return util::thread("run", || {

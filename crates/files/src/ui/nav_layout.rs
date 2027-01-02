@@ -2,6 +2,27 @@
 use super::*;
 use super::nav_pins::NAV;
 
+/// Is the window wide enough for the pane on the left? With two folders side by side the first one keeps it for longer: it is
+/// the only one then, and the way to all other places.
+pub(crate) fn nav_fits(cw: i32) -> bool {
+    cw > sc(if crate::split::on() && !crate::split::is_half() { 520 } else { 760 })
+}
+
+/// Glass behind the bars of the window, where that was chosen. The field for addresses and names is a window of Windows that
+/// knows nothing of it: as a layer of its own it stays solid.
+pub(crate) unsafe fn see_through(h: HWND, left: i32, top: i32, bottom: i32) {
+    use winrust_common::frost;
+    let was = frost::on(h);
+    frost::frame(h, left, top, bottom);
+    if frost::on(h) != was {
+        let edit = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.edit));
+        if edit.is_null() { return; }
+        let ex = GetWindowLongPtrW(edit, GWL_EXSTYLE) & !(WS_EX_LAYERED as isize);
+        SetWindowLongPtrW(edit, GWL_EXSTYLE, ex | if was { 0 } else { WS_EX_LAYERED as isize });
+        if !was { SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA); }
+    }
+}
+
 /// Moves only `nav` and the file list views atomically (used during sidebar drag without repainting `chrome`).
 pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
     let (active_list, main_list, glist) = ST.with(|c| c.try_borrow().map_or((ptr::null_mut(), ptr::null_mut(), ptr::null_mut()), |s| (s.list, s.main_list, s.glist)));
@@ -17,12 +38,13 @@ pub(crate) unsafe fn layout_nav_and_list(cw: i32, ch: i32) {
         rest = (1..4).map(|k| SendMessageW(main_list, LVM_GETCOLUMNWIDTH, k, 0) as i32).sum();
         old_client_w = lr.right;
     }
-    let mut nw = if cw > sc(760) { sc(clamp_nav_w(nav_w_vis().round() as i32, cw, SCALE.get())) } else { 0 };
+    let mut nw = if nav_fits(cw) { sc(clamp_nav_w(nav_w_vis().round() as i32, cw, SCALE.get())) } else { 0 };
     if nw > 0 && !main_list.is_null() {
         let max_nw = (cw - rest - nc_w - sc(80) - sc(LIST_MARGIN)).max(sc(NAV_MIN_W));
         nw = nw.min(max_nw);
     }
     let h = (ch - top - status).max(0);
+    see_through(GetParent(nav), nw, top, status);
     let lx = nw + sc(LIST_MARGIN);
     let side = crate::details::window();
     let dw = crate::details::pane_w((cw - sc(LIST_MARGIN)).max(0), nw);

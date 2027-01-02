@@ -20,6 +20,8 @@ pub struct Look {
     /// 0x00BBGGRR
     pub accent: u32,
     pub lang: crate::Lang,
+    /// Whether the bars of the file manager and the terminal let what is behind them through, in the colours of the bar.
+    pub clear: bool,
     /// Is there glass at all, and how dark is it?
     pub glass: bool,
     pub tint: f32,

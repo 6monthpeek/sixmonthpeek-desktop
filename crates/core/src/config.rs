@@ -48,6 +48,55 @@ choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(
+    /// Where the quick search appears.
+    FindAt { Upper, Middle, Top, Bottom, Left, Right, Pointer }
+);
+choice!(FindSize { Normal, Small, Large, Larger, Huge });
+choice!(FindWidth { Normal, Narrow, Wide });
+choice!(
+    /// How Start lays out apps.
+    StartView { Grid, List, Compact }
+);
+choice!(StartSize { Normal, Large, Larger });
+
+impl FindSize {
+    pub fn factor(self) -> f32 {
+        match self {
+            FindSize::Small => 0.85,
+            FindSize::Normal => 1.0,
+            FindSize::Large => 1.25,
+            FindSize::Larger => 1.5,
+            FindSize::Huge => 1.8,
+        }
+    }
+}
+impl FindWidth {
+    pub fn factor(self) -> f32 {
+        match self {
+            FindWidth::Narrow => 0.8,
+            FindWidth::Normal => 1.0,
+            FindWidth::Wide => 1.35,
+        }
+    }
+}
+impl StartSize {
+    pub fn factor(self) -> f32 {
+        match self {
+            StartSize::Normal => 1.0,
+            StartSize::Large => 1.2,
+            StartSize::Larger => 1.4,
+        }
+    }
+}
+
+/// Apps that stand together in Start under a name of their own, such as games or work.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartGroup {
+    pub name: String,
+    pub apps: Vec<String>,
+}
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -161,6 +210,10 @@ pub struct General {
     /// Ctrl+Shift+Esc and Ctrl+Alt+Del open the task manager in here.
     pub smooth_snip: Option<bool>,
     pub own_tasks: bool,
+    /// The terminal in here: among the apps, in the menus, and with Ctrl+Alt+T.
+    pub terminal: bool,
+    /// Win+R opens the Run window in here.
+    pub run_window: bool,
     /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
     pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
@@ -199,6 +252,8 @@ pub struct Look {
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub genie: bool,
+    /// The bars of the file manager are see-through, in the colours of the bar.
+    pub files_glass: bool,
     pub marquee: bool,
     pub album_colour: bool,
     /// The pill is equally wide for every song.
@@ -291,6 +346,10 @@ pub struct Bar {
     pub same_height: bool,
     /// How much thicker than usual the bar is, in device-independent pixels.
     pub extra_height: u8,
+    /// Islands can be drawn wider by their ends. Switched off, they are as wide as what is in them again.
+    pub widen: bool,
+    /// How much wider each of them was drawn.
+    pub widths: BTreeMap<Island, u16>,
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
@@ -310,6 +369,8 @@ pub struct Bar {
     pub battery: BatteryLook,
     /// The keyboard layout stands beside the clock.
     pub layout: bool,
+    /// So do a microphone and a camera while a program uses them.
+    pub in_use: bool,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -328,6 +389,9 @@ pub struct Bar {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub start_folders: BTreeMap<String, String>,
     pub start_pins: Option<crate::start::StartPins>,
+    pub start_view: StartView,
+    pub start_size: StartSize,
+    pub start_groups: Vec<StartGroup>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
@@ -344,7 +408,30 @@ pub fn move_key(order: &mut Vec<String>, key: &str, other: &str) {
     }
 }
 
+/// The program an icon of the tray belongs to, without the number that it gave to the icon.
+fn of_program(key: &str) -> Option<&str> {
+    key.strip_prefix("app:").and_then(|k| k.rsplit_once(':')).map(|(p, _)| p)
+}
+
 impl Bar {
+    /// Some programs give their icon another number at every start. A pinned one that is not there stands for the only other icon
+    /// of its program, then. `icons`: the keys of those that are there. Says whether anything has changed.
+    pub fn follow_tray(&mut self, icons: &[&str]) -> bool {
+        let mut changed = false;
+        for n in 0..self.tray_pins.len() {
+            let key = self.tray_pins[n].clone();
+            let Some(program) = of_program(&key).filter(|_| !icons.contains(&key.as_str())) else { continue };
+            let missing = self.tray_pins.iter().filter(|k| of_program(k) == Some(program) && !icons.contains(&k.as_str())).count();
+            let mut others = icons.iter().filter(|k| of_program(k) == Some(program) && !self.tray_pins.iter().any(|p| p == *k));
+            if let (1, Some(new), None) = (missing, others.next(), others.next()) {
+                let new = new.to_string();
+                self.tray_order.iter_mut().filter(|k| **k == key).for_each(|k| *k = new.clone());
+                self.tray_pins[n] = new;
+                changed = true;
+            }
+        }
+        changed
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -370,6 +457,17 @@ impl Bar {
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GAP_MAX: u8 = 32;
     pub const HEIGHT_MAX: u8 = 24;
+    pub const WIDER_MAX: f32 = 320.0;
+    /// How much wider an island is than what is in it. An upright bar is as wide as it is.
+    pub fn wider(&self, i: Island) -> f32 {
+        if !self.widen || self.edge.upright() { 0.0 } else { self.widths.get(&i).map_or(0.0, |w| f32::from(*w).min(Self::WIDER_MAX)) }
+    }
+    pub fn set_wider(&mut self, i: Island, by: f32) {
+        match by.clamp(0.0, Self::WIDER_MAX).round() as u16 {
+            0 => self.widths.remove(&i),
+            w => self.widths.insert(i, w),
+        };
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -406,6 +504,13 @@ pub struct SearchCfg {
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// Where the quick search stands, how large and how wide it is, and how many results are seen at once.
+    pub position: FindAt,
+    pub size: FindSize,
+    pub width: FindWidth,
+    pub rows: u8,
+    /// Lines typed into Run, the newest first.
+    pub ran: Vec<String>,
     /// Folders beside the power button of Start. Off until they are wanted.
     pub explorer: bool,
     pub downloads: bool,
@@ -461,6 +566,8 @@ impl Default for General {
             typing_filters: false,
             smooth_snip: None,
             own_tasks: true,
+            terminal: false,
+            run_window: false,
             tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
@@ -491,6 +598,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             genie: false,
+            files_glass: false,
             marquee: true,
             album_colour: true,
             steady_song: false,
@@ -571,6 +679,8 @@ impl Default for Bar {
             floating_panels: false,
             same_height: false,
             extra_height: 0,
+            widen: false,
+            widths: BTreeMap::new(),
             pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
@@ -586,6 +696,7 @@ impl Default for Bar {
             labels: true,
             battery: BatteryLook::Classic,
             layout: false,
+            in_use: true,
             stands: BTreeMap::new(),
             disk: DiskShows::Free,
             pins: None,
@@ -596,6 +707,9 @@ impl Default for Bar {
             start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,
+            start_view: StartView::Grid,
+            start_size: StartSize::Normal,
+            start_groups: vec![],
             tray_pins: vec![],
             tray_order: vec![],
             all_tray_icons: false,
@@ -614,7 +728,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, ran: vec![], explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -709,6 +823,10 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.search.rows = self.search.rows.clamp(3, 10);
+        self.search.ran.truncate(crate::run::REMEMBERED);
+        let mut names = std::collections::HashSet::new();
+        self.bar.start_groups.retain(|g| !g.name.trim().is_empty() && names.insert(g.name.clone()));
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -719,7 +837,8 @@ impl Config {
         (g.language, g.name, g.welcomed) = (was.general.language, was.general.name, was.general.welcomed);
         (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
         (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
-        (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
+        (b.start_pins, b.start_folders, b.start_groups) = (was.bar.start_pins, was.bar.start_folders, was.bar.start_groups);
+        self.search.ran = was.search.ran;
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
         self.games.exes = was.games.exes;
@@ -841,7 +960,32 @@ mod tests {
         c.bar.set_stand(Island::Cpu, Stand::End);
         assert_eq!((c.bar.in_line()[0], c.bar.in_line().last()), (Island::ShowDesktop, Some(&Island::Cpu)));
         assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Start);
+        c.bar.set_wider(Island::Cpu, 40.4);
+        c.bar.start_groups.push(StartGroup { name: "Gry".into(), apps: vec!["a".into()] });
+        c.search.ran = vec!["cmd".into()];
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
+    #[test]
+    fn islands_are_wider_only_while_that_is_wanted() {
+        let mut b = Bar::default();
+        b.set_wider(Island::Cpu, 40.4);
+        assert_eq!(b.wider(Island::Cpu), 0.0);
+        b.widen = true;
+        assert_eq!((b.wider(Island::Cpu), b.wider(Island::Disk)), (40.0, 0.0));
+        b.edge = Edge::Left;
+        assert_eq!(b.wider(Island::Cpu), 0.0);
+        b.edge = Edge::Top;
+        b.set_wider(Island::Cpu, 9000.0);
+        assert_eq!(b.wider(Island::Cpu), Bar::WIDER_MAX);
+        b.set_wider(Island::Cpu, -3.0);
+        assert!(b.widths.is_empty());
+    }
+
+    #[test]
+    fn groups_of_start_have_names_of_their_own() {
+        let c = Config::parse("[search]\nrows = 90\n[[bar.start_groups]]\nname = \"Gry\"\napps = [\"a\"]\n[[bar.start_groups]]\nname = \"Gry\"\n[[bar.start_groups]]\nname = \" \"");
+        assert_eq!((c.bar.start_groups.len(), c.bar.start_groups[0].apps.len(), c.search.rows), (1, 1, 10));
     }
 
     #[test]
@@ -853,6 +997,17 @@ mod tests {
         assert_eq!(Config::parse("[bar]\nedge_gap = 240").bar.edge_gap, Bar::GAP_MAX);
     }
 
+    #[test]
+    fn a_pinned_icon_is_known_again_under_another_number() {
+        let of = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let mut b = Bar { tray_pins: of("app:chat:7 app:disk:1 guid:12"), tray_order: of("app:disk:1 app:chat:7"), ..Bar::default() };
+        assert!(!b.follow_tray(&["app:chat:7", "app:chat:9", "app:disk:1"]), "all are there, or not running");
+        assert!(b.follow_tray(&["app:chat:9", "app:disk:1"]));
+        assert_eq!((b.tray_pins.clone(), b.tray_order.clone()), (of("app:chat:9 app:disk:1 guid:12"), of("app:disk:1 app:chat:9")));
+        // Nobody can tell which of the two it was.
+        assert!(!b.follow_tray(&["app:chat:3", "app:chat:4", "app:disk:1"]));
+        assert!(!b.follow_tray(&["app:other:9", "app:disk:1"]));
+    }
     #[test]
     fn a_dragged_icon_takes_the_place_of_another() {
         let of = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();

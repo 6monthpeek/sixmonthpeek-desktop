@@ -533,7 +533,8 @@ impl Overlay {
                     });
                     layout::above(st, ctx, anchor, s, 10.0)
                 }
-                What::Find => layout::upper(ctx, s),
+                What::Find => layout::find(st, ctx, p.from, s, views::find::tallest(st, ctx)),
+                What::Run => layout::corner(st, ctx, s),
                 What::StartFolder(_) => p.from.center(s.0, s.1),
                 What::Settings(_) => {
                     let mut r = layout::middle(ctx, s);
@@ -659,7 +660,7 @@ impl Overlay {
             // One that closes is no longer in the state, but still here.
             let change = sheet.as_ref().map(|p| &p.what).xor(self.sheet.as_ref().map(|s| &s.what));
             if let Some(What::StartFolder(id)) = change {
-                folder_icon = self.surface(grown.map_or(Slot::Pop, |(i, _)| Slot::Bar(i))).and_then(|s| s.folder_icon(*id, self.scale));
+                folder_icon = self.surface(grown.map_or(Slot::Pop, |(i, _)| Slot::Bar(i))).and_then(|s| s.folder_icon(st, *id, self.scale));
             }
         }
         let under = [&self.pop, &self.sheet].into_iter().flatten().map(|s| s.rect).collect::<Vec<_>>();

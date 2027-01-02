@@ -93,6 +93,7 @@ pub unsafe fn restyle(h: HWND) {
     }
     dark_title(h);
     dark_mode();
+    if !list.is_null() && !crate::desk() { let cr = crate::split::client(h); super::nav_layout::layout_nav_and_list(cr.right, cr.bottom); } // with glass now, or without
     // the window class was registered with the old background brush (shows while a pane resizes)
     let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
     DeleteObject(old as HGDIOBJ);

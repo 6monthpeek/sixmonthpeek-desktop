@@ -90,6 +90,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             watch_desktop(h as isize);
             fences::load_and_show(h); // the saved fences appear with the desktop
             slideshow::start();
+            wallserve::start();
             windows_sys::Win32::UI::WindowsAndMessaging::SetCoalescableTimer(h, 7, 2000, None, 1000); // live wallpaper on / off (desk::check_live)
         } else {
             SetTimer(h, 11, listing::TICK_MS, None); // refresh_if_changed

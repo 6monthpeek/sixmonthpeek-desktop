@@ -84,7 +84,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    if let Some(part) = [parts::FILES, parts::TASKS].into_iter().find(|p| *p == first) {
+    if let Some(part) = [parts::FILES, parts::TASKS, parts::TERMINAL].into_iter().find(|p| *p == first) {
         return parts::be(part);
     }
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -110,6 +110,7 @@ fn main() {
             }
         }
         "--handover" => update::hand_over(arg(1).parse().unwrap_or(0), arg(2), args.get(3..).unwrap_or_default()),
+        "--place" => std::process::exit(!update::place_me(arg(1)) as i32),
         "--keys" => win::keys_above(),
         instead::FLAG => instead::asked(&args[1..]),
         // asked for by the line above, with the rights that the one of Windows needs

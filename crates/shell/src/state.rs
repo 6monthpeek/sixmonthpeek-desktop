@@ -32,6 +32,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// A line to open, as in the Run window of Windows.
+    Run,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -119,6 +121,10 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The line of Run.
+    Run,
+    /// The name of a new group in Start.
+    Group,
     /// The search in the settings.
     Find,
 }
@@ -257,6 +263,9 @@ pub enum Act {
     /// Our file manager and task manager, or those of Windows.
     Files,
     Tasks,
+    Terminal,
+    /// What was typed into Run, and whether as administrator.
+    RunLine(String, bool),
     Reveal(String),
     Copy(String),
     Town(Town),

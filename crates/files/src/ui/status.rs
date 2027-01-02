@@ -25,7 +25,7 @@ pub unsafe fn paint_status(h: HWND) {
     // The window paints the left margin. The list and its header paint the right one, before the scrollbar.
     let (top, bottom) = (bar_height(h) + chrome_height(cr.right), cr.bottom - sc(STATUS_H));
     let nav = NAVWND.get() as HWND;
-    let mut nw = if cr.right > sc(760) { sc(clamp_nav_w(nav_w_vis().round() as i32, cr.right, SCALE.get())) } else { 0 };
+    let mut nw = if super::nav_layout::nav_fits(cr.right) { sc(clamp_nav_w(nav_w_vis().round() as i32, cr.right, SCALE.get())) } else { 0 };
     if !nav.is_null() {
         let mut nr: RECT = std::mem::zeroed();
         if GetWindowRect(nav, &mut nr) != 0 {
@@ -54,6 +54,11 @@ pub unsafe fn paint_status(h: HWND) {
     }
 
     let strip = rc(0, cr.bottom - sc(STATUS_H), cr.right, cr.bottom);
+    // With glass behind it, it is put together apart: half done it would be seen through.
+    thread_local!(static STRIP: winrust_common::backbuf::BackBuffer = const { winrust_common::backbuf::BackBuffer::new() });
+    let (window, glass) = (dc, winrust_common::frost::on(h));
+    let apart = if glass { STRIP.with(|b| b.get(window, cr.right, cr.bottom)) } else { ptr::null_mut() };
+    let dc = if apart.is_null() { window } else { apart };
     let bg = CreateSolidBrush(pal().bg);
     FillRect(dc, &strip, bg);
     DeleteObject(bg);
@@ -87,6 +92,10 @@ pub unsafe fn paint_status(h: HWND) {
         text(dc, &left, rc(strip.left + sc(14), strip.top, strip.right - sc(14), strip.bottom), pal().dim, DT_LEFT);
         SelectObject(dc, of);
         DeleteObject(f);
+    }
+    if !apart.is_null() {
+        winrust_common::frost::retouch(dc, strip, &[pal().bg]);
+        BitBlt(window, strip.left, strip.top, strip.right - strip.left, strip.bottom - strip.top, dc, strip.left, strip.top, SRCCOPY);
     }
     EndPaint(h, &ps);
 }

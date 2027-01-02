@@ -73,6 +73,8 @@ pub enum Tick {
     /// The pointer left a preview.
     Unhover,
     Snip,
+    /// Nobody else has answered a key for the player.
+    MediaKey,
     DragStrip,
     DragActivate,
     /// Nothing has come of what was started.
@@ -293,6 +295,10 @@ pub struct App {
     pub shots: smooth_core::stash::ShotOffers,
     /// What Windows shows the volume in, and whether the pill does it instead.
     bubble: (isize, smooth_core::bubble::Bubble),
+    /// The same window of Windows, when it is about the brightness.
+    light_bubble: smooth_core::bubble::Bubble,
+    /// What a key asks of the player, and how that was then.
+    asked_player: Option<(media::Cmd, Option<(String, bool)>)>,
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
@@ -430,6 +436,8 @@ impl App {
             flight: None,
             shots: Default::default(),
             bubble: Default::default(),
+            light_bubble: Default::default(),
+            asked_player: None,
             sketch: None,
             taking: None,
             snipping: false,
@@ -811,6 +819,7 @@ impl App {
             Tick::Record => self.recorded(None),
             Tick::StartGroup => self.arm_start_group(),
             Tick::Snip => crate::snip::start(self),
+            Tick::MediaKey => self.media_key(),
             Tick::DragStrip => {
                 let held = unsafe { windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(1) < 0 };
                 let pt = if held { self.pointer() } else { (0,0) };
@@ -1116,6 +1125,13 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        // `HSHELL_APPCOMMAND`: a key for music or the volume that the program in front did not want. Explorer would answer it.
+        if code == 12 {
+            if self.st.permanent.active {
+                self.app_command(h as usize as u32 >> 16 & 0xfff);
+            }
+            return;
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -1142,6 +1158,31 @@ impl App {
             }
         }
         self.after(Tick::Windows, 40);
+    }
+    fn app_command(&mut self, what: u32) {
+        let playing = self.heard.track.as_ref().is_some_and(|t| t.playing);
+        let cmd = match what {
+            // Mute, down and up, where our keys are switched off.
+            8..=10 if !keys::VOLUME.load(Relaxed) => return self.key([keys::Key::Mute, keys::Key::VolumeDown, keys::Key::VolumeUp][what as usize - 8]),
+            11 => media::Cmd::Next,
+            12 => media::Cmd::Prev,
+            14 => media::Cmd::Toggle,
+            // Stop, play, pause.
+            13 | 47 if playing => media::Cmd::Toggle,
+            46 if !playing => media::Cmd::Toggle,
+            _ => return,
+        };
+        self.asked_player = Some((cmd, self.player_now()));
+        // Some other part of Windows may see to it. Twice would be as good as never.
+        self.later(Tick::MediaKey, 220);
+    }
+    fn player_now(&self) -> Option<(String, bool)> {
+        self.heard.track.as_ref().map(|t| (t.title.clone(), t.playing))
+    }
+    fn media_key(&mut self) {
+        if let Some((cmd, _)) = self.asked_player.take().filter(|(_, was)| *was == self.player_now()) {
+            self.act(Act::Media(cmd), self.keyboard());
+        }
     }
     /// Something is about to be started: its window is to have the keyboard.
     pub fn expect(&mut self) {
@@ -1324,6 +1365,9 @@ impl App {
                         self.timers.push((Tick::Glide, Instant::now()));
                         st.volume_until = Some(Instant::now() + Duration::from_millis(1500));
                         self.dirty |= topic::PILL;
+                        if self.light_bubble.volume(Instant::now()) && !self.game {
+                            wins::hide_bubble(self.bubble.0);
+                        }
                     }
                     st.screens = v;
                     self.dirty |= topic::SOUND;
@@ -1364,7 +1408,12 @@ impl App {
             }
             Msg::Windows(wins::Change::Bubble(h)) => {
                 self.bubble.0 = h;
-                if self.bubble.1.window(Instant::now()) {
+                let now = Instant::now();
+                // Only a brightness the pill has shown is remembered there.
+                if self.light_bubble.window(now) && self.st.cfg.general.brightness && !self.game {
+                    wins::hide_bubble(h);
+                }
+                if self.bubble.1.window(now) {
                     self.instead_of_bubble();
                 }
             }
@@ -1378,6 +1427,9 @@ impl App {
             Msg::Fetched(done) => {
                 st.update = done.map_or_else(Stage::Failed, Stage::Ready);
                 self.dirty |= topic::VIEW;
+                if matches!(self.st.update, Stage::Ready(_)) && crate::update::by_hand() {
+                    self.say(&self.st.update.text(false), tr("Install it in the settings, under About. Windows will ask for permission."));
+                }
                 self.after(Tick::Swap, 0);
             }
             Msg::Swapped(Ok(())) => self.quit(),
@@ -1438,7 +1490,7 @@ impl App {
             }
             Msg::Apps(mut v) => {
                 // Ours are found under the names of those they stand in for, unless there is none or one was pinned.
-                let ours = crate::parts::apps().into_iter().enumerate();
+                let ours = crate::parts::apps(st.cfg.general.terminal).into_iter().enumerate();
                 let ours: Vec<_> = ours.filter(|(i, a)| crate::parts::stands_for(*i, &v).is_none() || st.pins().contains(&a.id)).map(|(_, a)| a).collect();
                 v.extend(ours);
                 v.sort_by_cached_key(|a| a.name.to_lowercase());
@@ -1806,6 +1858,8 @@ impl App {
         keys::NOTES.store(on && self.st.cfg.home.notifications, Relaxed);
         keys::FILES.store(on && g.own_files, Relaxed);
         keys::TASKS.store(on && g.own_tasks, Relaxed);
+        keys::TERMINAL.store(on && g.terminal, Relaxed);
+        keys::RUN.store(on && g.run_window, Relaxed);
         keys::FIND.store(on && g.find_key && g.find_chord == 0, Relaxed);
         // The permanent list handles WM_CONTEXTMENU and Space itself.
         let explorer_desk = on && g.own_desktop && !self.st.permanent.active;
@@ -1815,7 +1869,7 @@ impl App {
             // Refresh Windows' live desktop layout while Explorer still owns the desktop.
             util::thread("win-layout", || { rust_explorer::capture_windows_layout(); });
         }
-        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
+        if snip || layouts || self.st.cfg.bar.layout || win_only || alt_tab || on && (win || g.media_keys || clips || g.own_files || g.own_tasks || g.own_desktop || g.find_key || g.terminal || g.run_window || g.settings_key != 0 || g.settings_chord != 0 || g.snip_chord != 0) {
             keys::start(self.link.post(Msg::Key));
         } else {
             keys::stop();
@@ -2049,6 +2103,10 @@ impl App {
             }
         }
         self.covered = covered;
+        // Some games say nothing when they are minimised, and the bar must not stay away for ever.
+        if self.game {
+            self.after(Tick::Look, 2000);
+        }
         // The settings stay open next to other windows, but not on top of a video.
         if !wins::screenshot_in_progress() && self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -2216,6 +2274,11 @@ impl App {
             None => self.here(),
         });
         let mut from = from.or_else(|| self.place_for(&what, monitor));
+        // The quick search may open where the pointer is.
+        if what == What::Find && self.st.cfg.search.position == smooth_core::config::FindAt::Pointer {
+            let (x, y) = self.pointer();
+            from = self.screen(monitor).map(|s| s.desktop_point(x, y)).map(|(x, y)| rect(x, y, 0.0, 0.0));
+        }
         // Start or another panel of the bar closes for it, and what it belongs to goes back to its place.
         if crate::overlay::grows_from(&self.st, &what).is_none() && self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && crate::overlay::grows_from(&self.st, &p.what).is_some()) {
             let island = match &what {
@@ -2320,6 +2383,10 @@ impl App {
                 self.refresh_apps();
             }
             What::Clips => self.open_clips(),
+            What::Run => {
+                self.st.drafts.insert(Field::Run, TextBox::default());
+                self.set_field(Some(Field::Run));
+            }
             What::Home => {
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -2624,6 +2691,11 @@ impl App {
                 let seen = |t: &tray::Icon| self.shown.panel.is_some() || self.shown.tip.is_some() || self.st.cfg.bar.all_tray_icons || self.st.cfg.bar.tray_pins.contains(&t.pin_key);
                 let news = v.len() != self.st.tray.len() || v.iter().zip(&self.st.tray).any(|(a, b)| a != b && (seen(a) || a.available() != b.available() || a.pin_key != b.pin_key));
                 self.st.tray = v;
+                let there: Vec<&str> = self.st.tray.iter().filter(|t| t.available()).map(|t| t.pin_key.as_str()).collect();
+                if self.st.cfg.bar.clone().follow_tray(&there) {
+                    let there: Vec<String> = there.into_iter().map(String::from).collect();
+                    self.set(|c| drop(c.bar.follow_tray(&there.iter().map(String::as_str).collect::<Vec<_>>())));
+                }
                 if news {
                     self.dirty |= topic::TRAY;
                 }
@@ -2719,7 +2791,8 @@ impl App {
     }
     /// The bar is gone for a moment while the versions change places. Nobody should have to see that.
     fn swap_when_away(&mut self) {
-        if !matches!(self.st.update, Stage::Ready(_)) || !self.st.cfg.general.updates {
+        // Nobody is there to say yes when Windows asks.
+        if !matches!(self.st.update, Stage::Ready(_)) || !self.st.cfg.general.updates || crate::update::by_hand() {
             return;
         }
         let idle = util::idle_seconds();
@@ -2791,7 +2864,7 @@ impl App {
             }
             // The windows of the parts read the settings themselves, so these have to be written first.
             let square = |c: &Config| crate::parts::square(&c.look);
-            if was.look.theme != now.look.theme || square(&was) != square(&now) || was.general.language != now.general.language {
+            if was.look.theme != now.look.theme || square(&was) != square(&now) || was.look.files_glass != now.look.files_glass || was.general.language != now.general.language {
                 self.save();
                 crate::parts::restyle();
             }
@@ -2811,7 +2884,7 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            ((g.own_files, g.own_tasks, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            ((g.own_files, g.own_tasks, g.terminal, g.run_window, g.own_desktop, g.smooth_snip, (g.settings_key, g.settings_chord, g.find_chord, g.clips_chord, g.snip_chord), g.touchpad_gestures), g.find_key, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2822,6 +2895,9 @@ impl App {
         if was.bar.layout != now.bar.layout {
             self.take_keys();
             self.layout();
+        }
+        if was.general.terminal != now.general.terminal {
+            self.apps_changed(0);
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();

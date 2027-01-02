@@ -86,6 +86,18 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 }
             }
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            for g in &st.cfg.bar.start_groups {
+                let (inside, name, app) = (g.apps.contains(id), g.name.clone(), id.clone());
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| {
+                    if let Some(g) = c.bar.start_groups.iter_mut().find(|g| g.name == name) {
+                        g.apps.retain(|a| *a != app);
+                        if !inside {
+                            g.apps.push(app.clone());
+                        }
+                    }
+                }));
+                v.push(i(if inside { g::CHECK } else { g::ADD }, &g.name, act));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
@@ -109,6 +121,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v.extend(crate::tools::TOOLS[..crate::tools::IN_MENU].iter().map(|t| i(t.glyph, tr(t.name), Act::Run(t.line.into(), false))));
             v.extend([None, i(g::FOLDER, tr("Files"), Act::Files), i(g::SPEED, tr("Task Manager"), Act::Tasks)]);
+            if st.cfg.general.terminal {
+                v.push(i(g::PROMPT, crate::parts::TERMINAL_NAME, Act::Terminal));
+            }
             if !st.permanent.active {
                 v.push(i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer));
             }

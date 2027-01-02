@@ -3,7 +3,7 @@ use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{Island, Stand};
+use smooth_core::config::{Edge, FindAt, Island, Stand};
 use smooth_core::layout::{fit_apps, grow, row, row_around, Item, Placed, Seat};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -44,7 +44,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let n = st.tasks_on(ctx.monitor).len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + bar::SLOT, width - MARGIN * 2.0 - others);
+        let (least, room) = (10.0 + bar::SLOT, width - MARGIN * 2.0 - others - st.cfg.bar.wider(Island::Apps));
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
@@ -163,12 +163,38 @@ pub fn upper(ctx: Ctx, s: (f32, f32)) -> Rect {
     let y = (ctx.h * 0.2).min(ctx.h - s.1 - MARGIN).max(MARGIN);
     rect(((ctx.w - s.0) / 2.0).round(), y.round(), s.0, s.1)
 }
+/// How far from the left, the right, the top and the bottom of the screen nothing is in the way of the bar.
+fn clear(st: &State) -> [f32; 4] {
+    let bar = reserved_depth(st).max(MARGIN);
+    let of = |e: Edge| if st.cfg.bar.edge == e { bar } else { MARGIN };
+    [of(Edge::Left), of(Edge::Right), of(Edge::Top), of(Edge::Bottom)]
+}
+/// The quick search where it is wanted. `pointer`: where that was when it was asked for; `tallest`: with as many results as it
+/// shows, so that the line stays where it is while the list under it grows. Only at the lower edge does the line give way.
+pub fn find(st: &State, ctx: Ctx, pointer: Rect, s: (f32, f32), tallest: f32) -> Rect {
+    let usual = upper(ctx, s);
+    let [left, right, top, bottom] = clear(st);
+    let fit = |x: f32, y: f32, h: f32| rect(x.min(ctx.w - s.0 - right).max(left).round(), y.min(ctx.h - h - bottom).max(top).round(), s.0, s.1);
+    match st.cfg.search.position {
+        FindAt::Upper => usual,
+        FindAt::Middle => fit(usual.x, ctx.h * 0.42, tallest),
+        FindAt::Top => fit(usual.x, top + 12.0, tallest),
+        FindAt::Bottom => fit(usual.x, ctx.h - bottom - 12.0 - s.1, s.1),
+        FindAt::Left => fit(left + 16.0, usual.y, tallest),
+        FindAt::Right => fit(ctx.w - s.0 - right - 16.0, usual.y, tallest),
+        FindAt::Pointer => fit(pointer.x - 30.0, pointer.y - 26.0, tallest),
+    }
+}
+/// The lower left corner, where the Run window of Windows is, clear of the bar.
+pub fn corner(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let [left, _, _, bottom] = clear(st);
+    rect(left + 4.0, (ctx.h - bottom - 4.0 - s.1).max(MARGIN).round(), s.0, s.1)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use smooth_compose::Gfx;
-    use smooth_core::config::Edge;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
@@ -493,6 +519,56 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
+        }
+    }
+    #[test]
+    fn quick_search_stays_on_the_screen_and_off_the_bar_wherever_it_is() {
+        for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (1080.0, 1920.0)] {
+            for edge in Edge::ALL.iter().copied() {
+                for at in FindAt::ALL.iter().copied() {
+                    for size in smooth_core::config::FindSize::ALL.iter().copied() {
+                        let (ctx, mut st) = screen(w, h);
+                        (st.cfg.bar.edge, st.cfg.search.position, st.cfg.search.size, st.cfg.search.rows) = (edge, at, size, 10);
+                        let tall = crate::views::find::tallest(&st, ctx);
+                        let line = crate::views::find::size(&st, ctx);
+                        for p in [rect(0.0, 0.0, 0.0, 0.0), rect(w, h, 0.0, 0.0), rect(w / 2.0, h / 2.0, 0.0, 0.0)] {
+                            let small = find(&st, ctx, p, line, tall);
+                            let full = find(&st, ctx, p, (line.0, tall), tall);
+                            for r in [small, full] {
+                                assert!(r.x >= 0.0 && r.y >= 0.0 && r.right() <= w + 0.5 && r.bottom() <= h + 0.5, "{w}x{h} {edge:?} {at:?} {size:?} {r:?}");
+                            }
+                            assert!(at == FindAt::Bottom || at == FindAt::Upper || small.y == full.y, "the line moved: {edge:?} {at:?} {size:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn run_is_small_and_stands_in_the_corner() {
+        for edge in Edge::ALL.iter().copied() {
+            let (ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.edge = edge;
+            let s = crate::views::run::size(ctx);
+            assert!(s.0 <= 414.0 && s.1 <= 200.0, "no larger than that of Windows");
+            let r = corner(&st, ctx, s);
+            assert!(r.x < 100.0 && r.bottom() <= 1080.0 - MARGIN);
+            assert!(edge != Edge::Bottom || r.bottom() <= 1080.0 - reserved_depth(&st));
+        }
+    }
+    #[test]
+    fn a_stretched_island_is_that_much_wider() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(2560.0, 1440.0);
+        st.cfg.bar.order = vec![Island::Memory, Island::Cpu, Island::Network, Island::Disk, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Status, Island::Pill, Island::Apps, Island::ShowDesktop];
+        st.cfg.bar.widen = true;
+        let of = |st: &State, ctx: &mut Ctx, i: Island| islands(st, &sh, ctx, None).into_iter().find(|p| p.0 == i).map(|p| p.1.w);
+        for i in st.cfg.bar.order.clone() {
+            st.cfg.bar.widths.clear();
+            let was = of(&st, &mut ctx, i).unwrap();
+            st.cfg.bar.set_wider(i, 60.0);
+            let now = of(&st, &mut ctx, i).unwrap();
+            assert!((now - was - 60.0).abs() <= 1.5, "{i:?}: {was} {now}");
         }
     }
 }
