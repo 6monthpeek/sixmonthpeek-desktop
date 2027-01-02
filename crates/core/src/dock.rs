@@ -97,6 +97,10 @@ impl Config {
     pub fn hides(&self, how: Hide) -> bool {
         self.row_hides(Row::Bar, how) || self.dock.on && self.row_hides(Row::Dock, how)
     }
+    /// How much wider an island is than what is in it. An upright row is as wide as it is.
+    pub fn wider(&self, i: Island) -> f32 {
+        if self.edge_of(i).upright() { 0.0 } else { self.bar.wider(i) }
+    }
     /// As `Bar::stand`, for either row.
     pub fn stand(&self, row: Row, i: Island) -> Stand {
         let (order, stands) = self.parts(row);

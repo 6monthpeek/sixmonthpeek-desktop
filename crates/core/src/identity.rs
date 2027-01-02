@@ -12,14 +12,14 @@ pub const EXE: &str = "sixmonthpeek-desktop.exe";
 pub const KEYS_EXE: &str = "sixmonthpeek-keys.exe";
 pub const SHELL_EXE: &str = "sixmonthpeek-shell.exe";
 /// What the file manager and the task manager are called by Windows. Pins in the settings go by these names.
-pub const PARTS: [&str; 2] = ["SixmonthpeekDesktop.Files", "SixmonthpeekDesktop.Tasks"];
+pub const PARTS: [&str; 3] = ["SixmonthpeekDesktop.Files", "SixmonthpeekDesktop.Tasks", "SixmonthpeekDesktop.Terminal"];
 
 /// The same names in Smooth Desktop.
 pub const ORIGIN_EXES: [&str; 3] = ["smooth-desktop", "smooth-shell", "smooth-keys"];
 /// Its hidden window, and the message that window ends the program for (with 2 for the first parameter).
 pub const ORIGIN_HOST: &str = "SmoothShellHost";
 pub const ORIGIN_CALL: &str = "SmoothShellCall";
-const ORIGIN_PARTS: [&str; 2] = ["SmoothDesktop.Files", "SmoothDesktop.Tasks"];
+const ORIGIN_PARTS: [&str; 3] = ["SmoothDesktop.Files", "SmoothDesktop.Tasks", "SmoothDesktop.Terminal"];
 
 /// Does this line start a program of Smooth Desktop? It writes the same lines into the registry as we do.
 pub fn of_origin(line: &str) -> bool {

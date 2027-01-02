@@ -7,10 +7,13 @@ use smooth_core::i18n::{month_year, span};
 use smooth_core::listing::letters;
 use smooth_platform::apps::App;
 use std::collections::HashMap;
+use std::ops::Range;
 
 const HEAD: f32 = 34.0;
 /// A line of the list.
 const LISTED: f32 = 36.0;
+/// The heading of a letter in the grid.
+const LETTER: f32 = 26.0;
 
 pub fn order_name(by: AppsBy) -> &'static str {
     match by {
@@ -20,13 +23,36 @@ pub fn order_name(by: AppsBy) -> &'static str {
     }
 }
 pub fn height(st: &State) -> f32 {
-    let list = st.cfg.search.apps_view == AppsView::List;
+    let tiles = Tiles::of(st, false);
     match listed(st).len() {
         // They take a moment after the start.
         0 => 0.0,
-        n if list => HEAD + n as f32 * LISTED,
-        n => HEAD + n.div_ceil(COLS) as f32 * TILE,
+        n if st.cfg.search.apps_view == AppsView::List => HEAD + n as f32 * LISTED,
+        _ if lettered(st) => HEAD + runs(st).iter().map(|(_, r)| LETTER + tiles.height(r.len())).sum::<f32>(),
+        n => HEAD + tiles.height(n),
     }
+}
+/// Whether all letters stand beside them, to jump to. Only names are in the order of their letters.
+pub fn lettered(st: &State) -> bool {
+    st.cfg.search.letters && st.cfg.search.apps_by == AppsBy::Name && !listed(st).is_empty()
+}
+/// The letters there are, and which apps stand under each.
+pub fn runs(st: &State) -> Vec<(char, Range<usize>)> {
+    let mut v: Vec<(char, Range<usize>)> = vec![];
+    for (i, head) in letters(listed(st).iter().map(|a| a.name.as_str())).into_iter().enumerate() {
+        match (head, v.last_mut()) {
+            (Some(c), _) => v.push((c, i..i + 1)),
+            (None, Some(last)) => last.1.end = i + 1,
+            (None, None) => {}
+        }
+    }
+    v
+}
+/// How far below the pins and the files the apps with that letter begin.
+pub fn letter_at(st: &State, c: char) -> Option<f32> {
+    let (all, tiles) = (runs(st), Tiles::of(st, false));
+    let n = all.iter().position(|r| r.0 == c)?;
+    Some(HEAD + if st.cfg.search.apps_view == AppsView::List { all[n].1.start as f32 * LISTED } else { all[..n].iter().map(|(_, r)| LETTER + tiles.height(r.len())).sum() })
 }
 /// What put an app where it is in the list: how long it was used, or when it came.
 fn reason(st: &State, used: &HashMap<&str, i64>, a: &App) -> String {
@@ -56,10 +82,14 @@ pub fn draw(ui: &mut Ui, a: &mut Rect) {
     ui.p.icon_mid(g::DOWN, r.cut_left(22.0), 10.0, c.dim);
     ui.text(tr("All apps"), head, 13.0, 600, c.dim);
     if st.cfg.search.apps_view == AppsView::Grid {
-        for row in listed(st).chunks(COLS) {
-            for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
-                tile(ui, r, &app.id);
+        let all = listed(st);
+        if lettered(st) {
+            for (l, r) in runs(st) {
+                ui.text(&l.to_string(), a.cut_top(LETTER).inset(6.0, 0.0), 12.5, 600, c.accent);
+                row_of(ui, a, all[r].iter().map(|a| a.id.as_str()));
             }
+        } else {
+            row_of(ui, a, all.iter().map(|a| a.id.as_str()));
         }
         return;
     }
@@ -116,6 +146,20 @@ mod tests {
         st.cfg.search.apps_by = AppsBy::Used;
         st.order_apps();
         assert_eq!(names(&st), ["Cihazlar", "Zoom", "7-Zip", "Audacity", "Çizim"], "what is longer ago than thirty days does not count");
+    }
+    #[test]
+    fn a_letter_leads_to_its_apps() {
+        let mut st = state();
+        st.order_apps();
+        assert!(!lettered(&st), "only where it is wanted");
+        st.cfg.search.letters = true;
+        assert_eq!(runs(&st), [('#', 0..1), ('A', 1..2), ('C', 2..4), ('Z', 4..5)]);
+        assert_eq!((height(&st), letter_at(&st, 'C')), (HEAD + 4.0 * (LETTER + TILE), Some(HEAD + 2.0 * (LETTER + TILE))));
+        st.cfg.search.apps_view = AppsView::List;
+        assert_eq!((height(&st), letter_at(&st, 'C'), letter_at(&st, 'Q')), (HEAD + 5.0 * LISTED, Some(HEAD + 2.0 * LISTED), None));
+        // In another order no letter has a place of its own.
+        st.cfg.search.apps_by = AppsBy::New;
+        assert!(!lettered(&st));
     }
     #[test]
     fn a_list_says_why() {

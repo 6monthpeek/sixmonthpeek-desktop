@@ -2,7 +2,7 @@
 use crate::rows;
 use crate::state::State;
 use crate::ui::Ctx;
-use crate::views::{bar, find};
+use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, FindAt, Island, Stand};
 use smooth_core::layout::{fit_apps, grow, row, row_around, Item, Placed, Seat};
@@ -52,7 +52,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     let n = st.tasks_on(ctx.monitor).len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
-        let (least, room) = (10.0 + bar::SLOT, width - MARGIN * 2.0 - others);
+        let (least, room) = (10.0 + bar::SLOT, width - MARGIN * 2.0 - others - st.cfg.wider(Island::Apps));
         ctx.apps = fit_apps(n, bar::SLOT, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
@@ -199,15 +199,37 @@ pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
 
-/// The quick search: its line stays where it is while the list under it grows. So it stands no lower than the longest list allows.
-pub fn quick(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
-    let (line, all) = find::heights(st, ctx);
-    let (y, end) = match st.cfg.search.place {
-        FindAt::Top => (ctx.h * 0.2, ctx.h),
-        FindAt::Middle => ((ctx.h - line) / 2.0, if st.cfg.edge(ctx.row) == Edge::Bottom { ctx.h - bar_depth(st) } else { rows::free(st, ctx).bottom() }),
-    };
-    let lowest = (end - all).min(ctx.h - s.1) - MARGIN;
-    rect(((ctx.w - s.0) / 2.0).round(), y.round().min(lowest.floor()).max(MARGIN), s.0, s.1)
+/// The quick search: its line stays where it is while the list under it grows.
+pub fn upper(ctx: Ctx, s: (f32, f32)) -> Rect {
+    let y = (ctx.h * 0.2).min(ctx.h - s.1 - MARGIN).max(MARGIN);
+    rect(((ctx.w - s.0) / 2.0).round(), y.round(), s.0, s.1)
+}
+/// How far from the left, the right, the top and the bottom of the screen nothing is in the way of the bar or the dock.
+fn margins(st: &State, ctx: Ctx) -> [f32; 4] {
+    let (free, own) = (rows::free(st, ctx), reserved_depth(st).max(MARGIN));
+    let of = |e: Edge, other: f32| if st.cfg.edge(ctx.row) == e { own } else { other.max(MARGIN) };
+    [of(Edge::Left, free.x), of(Edge::Right, ctx.w - free.right()), of(Edge::Top, free.y), of(Edge::Bottom, ctx.h - free.bottom())]
+}
+/// The quick search where it is wanted. `pointer`: where that was when it was asked for; `tallest`: with as many results as it
+/// shows, so that the line stays where it is while the list under it grows. Only at the lower edge does the line give way.
+pub fn find(st: &State, ctx: Ctx, pointer: Rect, s: (f32, f32), tallest: f32) -> Rect {
+    let usual = upper(ctx, s);
+    let [left, right, top, bottom] = margins(st, ctx);
+    let fit = |x: f32, y: f32, h: f32| rect(x.min(ctx.w - s.0 - right).max(left).round(), y.min(ctx.h - h - bottom).max(top).round(), s.0, s.1);
+    match st.cfg.search.position {
+        FindAt::Upper => usual,
+        FindAt::Middle => fit(usual.x, ctx.h * 0.42, tallest),
+        FindAt::Top => fit(usual.x, top + 12.0, tallest),
+        FindAt::Bottom => fit(usual.x, ctx.h - bottom - 12.0 - s.1, s.1),
+        FindAt::Left => fit(left + 16.0, usual.y, tallest),
+        FindAt::Right => fit(ctx.w - s.0 - right - 16.0, usual.y, tallest),
+        FindAt::Pointer => fit(pointer.x - 30.0, pointer.y - 26.0, tallest),
+    }
+}
+/// The lower left corner, where the Run window of Windows is, clear of the bar.
+pub fn corner(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
+    let [left, _, _, bottom] = margins(st, ctx);
+    rect(left + 4.0, (ctx.h - bottom - 4.0 - s.1).max(MARGIN).round(), s.0, s.1)
 }
 
 #[cfg(test)]
@@ -544,41 +566,6 @@ mod tests {
         }
     }
     #[test]
-    fn the_quick_search_keeps_its_line_in_place() {
-        use smooth_core::config::Size;
-        let (ctx, mut st) = screen(1920.0, 1080.0);
-        // Who has chosen nothing finds it where it was.
-        assert_eq!(quick(&st, ctx, (600.0, 52.0)), rect(660.0, 216.0, 600.0, 52.0));
-        for (w, h) in [(1536.0, 864.0), (2048.0, 1152.0), (1366.0, 768.0), (1080.0, 1920.0), (1024.0, 560.0)] {
-            assert_eq!(quick(&st, screen(w, h).0, (300.0, 52.0)).y, (h * 0.2_f32).round(), "{w}x{h}");
-        }
-        // The line is in the middle, not the line with its list.
-        st.cfg.search.place = FindAt::Middle;
-        assert_eq!(quick(&st, ctx, (600.0, 52.0)), rect(660.0, 514.0, 600.0, 52.0));
-        for (w, h) in [(1920.0, 1080.0), (3840.0, 2160.0), (2048.0, 1152.0), (1366.0, 768.0), (1080.0, 1920.0), (1024.0, 560.0), (900.0, 420.0)] {
-            for edge in Edge::ALL.iter().copied() {
-                for size in [Size::Small, Size::Normal, Size::Large, Size::Larger] {
-                    for place in [FindAt::Top, FindAt::Middle] {
-                        let (ctx, mut st) = screen(w, h);
-                        (st.cfg.bar.edge, st.cfg.search.size, st.cfg.search.place) = (edge, size, place);
-                        let (line, all) = find::heights(&st, ctx);
-                        let (first, last) = (quick(&st, ctx, (300.0, line)), quick(&st, ctx, (300.0, all)));
-                        let on = format!("{w}x{h} {edge:?} {size:?} {place:?}: {first:?} {last:?}");
-                        assert_eq!((first.x, first.y), (last.x, last.y), "{on}");
-                        assert!(last.y >= MARGIN && last.bottom() <= h - MARGIN, "{on}");
-                        assert!(first.cy() <= h / 2.0 + 0.5, "{on}");
-                        if place == FindAt::Middle && edge == Edge::Bottom && all + bar_depth(&st) + 2.0 * MARGIN <= h {
-                            assert!(last.bottom() <= h - bar_depth(&st), "its list ends above the bar: {on}");
-                        }
-                        // More than was reckoned with still stays on the screen.
-                        let more = quick(&st, ctx, (300.0, all + 60.0));
-                        assert!(more.y >= MARGIN && (more.bottom() <= h - MARGIN || more.y == MARGIN), "{on} {more:?}");
-                    }
-                }
-            }
-        }
-    }
-    #[test]
     fn panels_and_menus_stay_on_the_screen() {
         let (ctx, st) = screen(1366.0, 768.0);
         for x in [0.0, 700.0, 1366.0] {
@@ -586,6 +573,56 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
+        }
+    }
+    #[test]
+    fn quick_search_stays_on_the_screen_and_off_the_bar_wherever_it_is() {
+        for (w, h) in [(1920.0, 1080.0), (1280.0, 720.0), (1080.0, 1920.0)] {
+            for edge in Edge::ALL.iter().copied() {
+                for at in FindAt::ALL.iter().copied() {
+                    for size in smooth_core::config::FindSize::ALL.iter().copied() {
+                        let (ctx, mut st) = screen(w, h);
+                        (st.cfg.bar.edge, st.cfg.search.position, st.cfg.search.size, st.cfg.search.rows) = (edge, at, size, 10);
+                        let tall = crate::views::find::tallest(&st, ctx);
+                        let line = crate::views::find::size(&st, ctx);
+                        for p in [rect(0.0, 0.0, 0.0, 0.0), rect(w, h, 0.0, 0.0), rect(w / 2.0, h / 2.0, 0.0, 0.0)] {
+                            let small = find(&st, ctx, p, line, tall);
+                            let full = find(&st, ctx, p, (line.0, tall), tall);
+                            for r in [small, full] {
+                                assert!(r.x >= 0.0 && r.y >= 0.0 && r.right() <= w + 0.5 && r.bottom() <= h + 0.5, "{w}x{h} {edge:?} {at:?} {size:?} {r:?}");
+                            }
+                            assert!(at == FindAt::Bottom || at == FindAt::Upper || small.y == full.y, "the line moved: {edge:?} {at:?} {size:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn run_is_small_and_stands_in_the_corner() {
+        for edge in Edge::ALL.iter().copied() {
+            let (ctx, mut st) = screen(1920.0, 1080.0);
+            st.cfg.bar.edge = edge;
+            let s = crate::views::run::size(&st, ctx);
+            assert!(s.0 <= 414.0 && s.1 <= 200.0, "no larger than that of Windows");
+            let r = corner(&st, ctx, s);
+            assert!(r.x < 100.0 && r.bottom() <= 1080.0 - MARGIN);
+            assert!(edge != Edge::Bottom || r.bottom() <= 1080.0 - reserved_depth(&st));
+        }
+    }
+    #[test]
+    fn a_stretched_island_is_that_much_wider() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(2560.0, 1440.0);
+        st.cfg.bar.order = vec![Island::Memory, Island::Cpu, Island::Network, Island::Disk, Island::Github, Island::ScreenTime, Island::Wallpaper, Island::Status, Island::Pill, Island::Apps, Island::ShowDesktop];
+        st.cfg.bar.widen = true;
+        let of = |st: &State, ctx: &mut Ctx, i: Island| islands(st, &sh, ctx, None).into_iter().find(|p| p.0 == i).map(|p| p.1.w);
+        for i in st.cfg.bar.order.clone() {
+            st.cfg.bar.widths.clear();
+            let was = of(&st, &mut ctx, i).unwrap();
+            st.cfg.bar.set_wider(i, 60.0);
+            let now = of(&st, &mut ctx, i).unwrap();
+            assert!((now - was - 60.0).abs() <= 1.5, "{i:?}: {was} {now}");
         }
     }
 }

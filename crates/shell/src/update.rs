@@ -48,7 +48,7 @@ impl Stage {
             Stage::Newest => tr("This is the newest version").into(),
             Stage::Silence => tr("GitHub does not answer").into(),
             Stage::Fetching(v) => tr("Version {} is on its way").replace("{}", &v.to_string()),
-            Stage::Ready(v) if auto => tr("Version {} takes over once you are away").replace("{}", &v.to_string()),
+            Stage::Ready(v) if auto && !by_hand() => tr("Version {} takes over once you are away").replace("{}", &v.to_string()),
             Stage::Ready(v) => tr("Version {} is ready").replace("{}", &v.to_string()),
             Stage::Failed(e) => e.clone(),
         }
@@ -68,6 +68,14 @@ fn new(exe: &Path) -> PathBuf {
 }
 fn old(exe: &Path) -> PathBuf {
     exe.with_extension("old.exe")
+}
+/// Where the one to come waits instead when that folder belongs to administrators, or is guarded.
+fn apart() -> PathBuf {
+    smooth_platform::util::data_dir().join("update").join(smooth_core::identity::EXE)
+}
+/// It waits there: then somebody has to be at the computer and say yes to Windows.
+pub fn by_hand() -> bool {
+    apart().is_file() && !new(&exe()).is_file()
 }
 /// Windows of the file manager may still be open from the version before the one before. Their file steps aside.
 fn aside(exe: &Path) -> impl Iterator<Item = PathBuf> + use<'_> {
@@ -104,33 +112,41 @@ pub fn look(link: &Link) {
 /// Fetch it, check it and try it. Nothing is replaced yet.
 pub fn fetch(link: &Link, r: Release) {
     let link = link.clone();
-    thread("update", move || link.send(Msg::Fetched(put(&exe(), &r).map(|()| r.version))));
+    thread("update", move || link.send(Msg::Fetched(put(&exe(), &apart(), &r).map(|()| r.version))));
 }
-fn put(exe: &Path, r: &Release) -> Result<(), String> {
-    let new = new(exe);
+fn put(exe: &Path, apart: &Path, r: &Release) -> Result<(), String> {
     // It may lie there since the last run.
-    if std::fs::read(&new).is_ok_and(|b| right(&b, r)) {
+    if waiting(exe, apart, r).is_some() {
         return Ok(());
     }
     let b = web::fetch(&r.url, LARGEST as usize, |_| {}).map_err(|e| e.message())?;
     if !right(&b, r) {
         return Err(tr("What arrived is not what was published").into());
     }
-    place(exe, &b, r)
+    place(exe, apart, &b, r)
+}
+/// The new version, where it lies and is what was published.
+fn waiting(exe: &Path, apart: &Path, r: &Release) -> Option<PathBuf> {
+    [new(exe), apart.into()].into_iter().find(|p| std::fs::read(p).is_ok_and(|b| right(&b, r)))
 }
 fn right(b: &[u8], r: &Release) -> bool {
     b.len() as u64 == r.size && sha256(b) == r.sum
 }
-fn place(exe: &Path, bytes: &[u8], r: &Release) -> Result<(), String> {
-    let new = new(exe);
-    let write = || {
+fn place(exe: &Path, apart: &Path, bytes: &[u8], r: &Release) -> Result<(), String> {
+    let write = |to: &Path| {
         use std::io::Write;
-        let mut f = std::fs::File::create(&new)?;
+        let mut f = std::fs::File::create(to)?;
         f.write_all(bytes)?;
         f.sync_all()
     };
-    // A folder that belongs to administrators, for example.
-    write().map_err(|e| format!("{} {e}", tr("Sixmonthpeek Desktop cannot change its own file:")))?;
+    let mut new = new(exe);
+    if write(&new).is_err() {
+        // A folder that belongs to administrators, or one that a guard against viruses keeps programs out of.
+        let _ = std::fs::remove_file(&new);
+        new = apart.into();
+        let made = apart.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| write(&new));
+        made.map_err(|e| format!("{} {e}", tr("Sixmonthpeek Desktop cannot change its own file:")))?;
+    }
     if says(&new).as_deref() != Some(&format!("{} {}", smooth_core::APP, r.version)) {
         let _ = std::fs::remove_file(&new);
         return Err(tr("The new version does not start on this computer").into());
@@ -139,11 +155,11 @@ fn place(exe: &Path, bytes: &[u8], r: &Release) -> Result<(), String> {
 }
 
 /// The new version takes the place of this one. When that has worked, this program only has to end.
-pub fn swap(link: &Link, r: Release, trial: bool) {
+pub fn swap(link: &Link, r: Release, trial: bool, asked: bool) {
     let link = link.clone();
     thread("update", move || {
         let exe = exe();
-        let done = exchange(&exe, &r).and_then(|()| {
+        let done = exchange(&exe, &apart(), &r, asked).and_then(|()| {
             let mut c = Command::new(old(&exe));
             c.args(["--handover", &std::process::id().to_string(), &r.version.to_string()]).args(trial.then_some("--try"));
             c.creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn().map(drop).map_err(|e| {
@@ -155,16 +171,38 @@ pub fn swap(link: &Link, r: Release, trial: bool) {
         link.send(Msg::Swapped(done));
     });
 }
-fn exchange(exe: &Path, r: &Release) -> Result<(), String> {
-    let (new, old) = (new(exe), old(exe));
+fn exchange(exe: &Path, apart: &Path, r: &Release, asked: bool) -> Result<(), String> {
     // It may have waited for days, so it is looked at once more.
-    if !std::fs::read(&new).is_ok_and(|b| right(&b, r)) {
-        return Err(tr("What arrived is not what was published").into());
+    let Some(from) = waiting(exe, apart, r) else { return Err(tr("What arrived is not what was published").into()) };
+    let swapped = take_place(exe, &from).or_else(|e| {
+        if !asked || e.kind() != std::io::ErrorKind::PermissionDenied {
+            return Err(e);
+        }
+        // The new one does it itself, with the rights of an administrator. Windows asks.
+        match crate::permanent::elevated(&from, &format!("--place \"{}\"", exe.display())) {
+            Ok(0) => Ok(()),
+            _ => Err(e),
+        }
+    });
+    // Whoever has said no may ask again.
+    if swapped.is_ok() {
+        let _ = std::fs::remove_file(apart);
+    }
+    swapped.map_err(|e| format!("{} {e}", tr("Sixmonthpeek Desktop cannot change its own file:")))
+}
+fn take_place(exe: &Path, from: &Path) -> std::io::Result<()> {
+    let (new, old) = (new(exe), old(exe));
+    if from != new {
+        std::fs::copy(from, &new)?;
     }
     make_room(exe);
     // Windows lets a program that is running be renamed, but not overwritten.
-    let swapped = std::fs::rename(exe, &old).and_then(|()| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))));
-    swapped.map_err(|e| format!("{} {e}", tr("Sixmonthpeek Desktop cannot change its own file:")))
+    std::fs::rename(exe, &old).and_then(|()| std::fs::rename(&new, exe).inspect_err(|_| drop(std::fs::rename(&old, exe))))
+}
+/// Started as administrator by the version before: take its place. Only ever that of another copy of us.
+pub fn place_me(target: &str) -> bool {
+    let (me, exe) = (exe(), Path::new(target));
+    me != exe && exe.is_absolute() && works(exe) && take_place(exe, &me).is_ok()
 }
 /// The name of the one before must be free.
 fn make_room(exe: &Path) {
@@ -233,8 +271,11 @@ pub fn hand_over(pid: u32, version: &str, args: &[String]) {
         let mut m: Memory = store::load(&memory_file());
         m.failed = version.into();
         let _ = store::save(&memory_file(), &m);
+        let _ = start();
+    } else {
+        // Without the rights to put it back, this one goes on as it is.
+        let _ = Command::new(&me).args(args).creation_flags(CREATE_NEW_PROCESS_GROUP.0 | DETACHED_PROCESS.0).spawn();
     }
-    let _ = start();
 }
 
 #[cfg(test)]
@@ -267,30 +308,49 @@ mod tests {
     fn files_change_places() {
         use std::os::windows::fs::OpenOptionsExt;
         let d = dir("swap");
-        let exe = d.join("smooth-desktop.exe");
+        let exe = d.join(smooth_core::identity::EXE);
         std::fs::write(&exe, "one").unwrap();
         std::fs::write(new(&exe), "two").unwrap();
         std::fs::write(old(&exe), "zero").unwrap();
         // Like a program that runs: it can be renamed, but its name cannot be taken.
         let held = std::fs::OpenOptions::new().read(true).share_mode(1 | 4).open(old(&exe)).unwrap();
-        exchange(&exe, &release(b"two")).unwrap();
+        exchange(&exe, &d.join("none"), &release(b"two"), false).unwrap();
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "two");
         assert_eq!(std::fs::read_to_string(old(&exe)).unwrap(), "one");
         assert!(!new(&exe).exists());
         drop(held);
         std::fs::remove_dir_all(d).unwrap();
     }
+    /// Where the folder of the program takes nothing in, the new version waits somewhere else and comes from there.
+    #[test]
+    fn a_closed_folder_is_no_obstacle() {
+        let d = dir("closed");
+        let (exe, apart) = (d.join(smooth_core::identity::EXE), d.join("update").join(smooth_core::identity::EXE));
+        std::fs::write(&exe, "one").unwrap();
+        // Nothing can be written under that name.
+        std::fs::create_dir(new(&exe)).unwrap();
+        // It is no program, so it is thrown away again: but it was written there.
+        assert!(place(&exe, &apart, b"two", &release(b"two")).is_err());
+        assert!(apart.parent().unwrap().is_dir() && !apart.exists());
+        std::fs::remove_dir(new(&exe)).unwrap();
+        std::fs::write(&apart, "two").unwrap();
+        assert_eq!(waiting(&exe, &apart, &release(b"two")), Some(apart.clone()));
+        exchange(&exe, &apart, &release(b"two"), false).unwrap();
+        assert_eq!((std::fs::read_to_string(&exe).unwrap(), std::fs::read_to_string(old(&exe)).unwrap()), ("two".into(), "one".into()));
+        assert!(!apart.exists() && !new(&exe).exists());
+        std::fs::remove_dir_all(d).unwrap();
+    }
     /// Something that is not the program must leave the running one alone.
     #[test]
     fn a_wrong_file_changes_nothing() {
         let d = dir("wrong");
-        let exe = d.join("smooth-desktop.exe");
+        let exe = d.join(smooth_core::identity::EXE);
         std::fs::write(&exe, "the old one").unwrap();
-        assert!(place(&exe, b"not a program", &release(b"not a program")).is_err());
+        assert!(place(&exe, &d.join("apart.exe"), b"not a program", &release(b"not a program")).is_err());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
         // One that changed while it waited.
         std::fs::write(new(&exe), "changed").unwrap();
-        assert!(exchange(&exe, &release(b"as it was")).is_err());
+        assert!(exchange(&exe, &d.join("none"), &release(b"as it was"), false).is_err());
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "the old one");
         std::fs::remove_dir_all(d).unwrap();
     }

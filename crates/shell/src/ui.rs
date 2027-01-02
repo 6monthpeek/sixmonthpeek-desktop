@@ -32,6 +32,7 @@ pub mod g {
     pub const ADD: char = '\u{E710}';
     pub const DELETE: char = '\u{E74D}';
     pub const PIN: char = '\u{E718}';
+    pub const STAR: char = '\u{E735}';
     pub const UNPIN: char = '\u{E77A}';
     pub const CLOSE: char = '\u{E711}';
     pub const CHECK: char = '\u{E73E}';
@@ -98,6 +99,7 @@ pub mod g {
     pub const STOP: char = '\u{E71A}';
     pub const VIDEO: char = '\u{E714}';
     pub const DOWNLOAD: char = '\u{E896}';
+    pub const QR: char = '\u{ED14}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }

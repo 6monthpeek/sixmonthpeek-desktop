@@ -72,6 +72,41 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             }
             v
         }
+        Menu::Todo(n) => {
+            use smooth_core::config::{Repeat, TodoSort};
+            let (n, today) = (*n, st.today());
+            let Some(t) = st.todos.get(n) else { return vec![] };
+            let set = |f: fn(&mut smooth_core::store::Todo)| Act::TodoSet(n, std::rc::Rc::new(f));
+            let due = |days: i64| Act::TodoSet(n, std::rc::Rc::new(move |t| t.due = Some(today.add(days))));
+            let mark = |on: bool, glyph: char| if on { g::CHECK } else { glyph };
+            let mut v = vec![
+                i(g::EDIT, tr("Rename"), Act::TodoRename(n)),
+                i(g::STAR, if t.star { tr("Not important") } else { tr("Important") }, set(|t| t.star ^= true)),
+                None,
+                i(mark(t.due == Some(today), g::CLOCK), tr("Today"), due(0)),
+                i(mark(t.due == Some(today.add(1)), g::CLOCK), tr("Tomorrow"), due(1)),
+                i(mark(t.due == Some(today.add(7)), g::CLOCK), tr("In a week"), due(7)),
+            ];
+            if t.due.is_some() {
+                v.push(i(g::CLOSE, tr("No date"), set(|t| t.due = None)));
+            }
+            v.push(None);
+            v.push(i(mark(t.repeat == Repeat::Daily, g::RESTART), tr("Every day"), set(|t| t.repeat = if t.repeat == Repeat::Daily { Repeat::Never } else { Repeat::Daily })));
+            v.push(i(mark(t.repeat == Repeat::Weekly, g::RESTART), tr("Every week"), set(|t| t.repeat = if t.repeat == Repeat::Weekly { Repeat::Never } else { Repeat::Weekly })));
+            if st.cfg.home.todo_sort == TodoSort::Own {
+                // What dragging does, for the keyboard.
+                let order = smooth_core::todo::order(&st.todos, TodoSort::Own);
+                let at = order.iter().position(|o| *o == n).unwrap_or(0);
+                let beside = |to: Option<usize>| to.and_then(|k| order.get(k).copied()).filter(|o| st.todos[*o].star == t.star);
+                let moves: Vec<_> = [(beside(at.checked_sub(1)), g::UP, tr("Move up")), (beside(Some(at + 1)), g::DOWN, tr("Move down"))].into_iter().filter_map(|(to, gl, l)| Some(i(gl, l, Act::TodoMove(n, to?)))).collect();
+                if !moves.is_empty() {
+                    v.push(None);
+                    v.extend(moves);
+                }
+            }
+            v.extend([None, bad(g::DELETE, tr("Delete"), Act::TodoDelete(n))]);
+            v
+        }
         Menu::StartFolder(id) => {
             vec![i(g::FOLDER, tr("Open folder"), Act::StartTile(Tile::Folder(*id))), i(g::EDIT, tr("Rename"), Act::EditFolder(*id)), i(g::APPS, tr("Ungroup"), Act::Ungroup(*id))]
         }
@@ -91,6 +126,18 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 }
             }
             v.extend(pins.into_iter().map(|(glyph, label, act)| i(glyph, label, act)));
+            for g in &st.cfg.bar.start_groups {
+                let (inside, name, app) = (g.apps.contains(id), g.name.clone(), id.clone());
+                let act = Act::Set(std::rc::Rc::new(move |c: &mut smooth_core::config::Config| {
+                    if let Some(g) = c.bar.start_groups.iter_mut().find(|g| g.name == name) {
+                        g.apps.retain(|a| *a != app);
+                        if !inside {
+                            g.apps.push(app.clone());
+                        }
+                    }
+                }));
+                v.push(i(if inside { g::CHECK } else { g::ADD }, &g.name, act));
+            }
             if !gone.is_empty() {
                 v.push(None);
                 v.extend(gone.into_iter().map(|(glyph, label, act)| bad(glyph, label, act)));
@@ -115,6 +162,9 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v.extend(crate::tools::TOOLS[..crate::tools::IN_MENU].iter().map(|t| i(t.glyph, tr(t.name), Act::Run(t.line.into(), false))));
             v.extend([None, i(g::FOLDER, tr("Files"), Act::Files), i(g::SPEED, tr("Task Manager"), Act::Tasks)]);
+            if st.cfg.general.terminal {
+                v.push(i(g::PROMPT, crate::parts::TERMINAL_NAME, Act::Terminal));
+            }
             if !st.permanent.active {
                 v.push(i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer));
             }
@@ -228,7 +278,7 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                         v.push(i(g::FOLDER, tr("Show in folder"), Act::Reveal(f.clone())));
                     }
                 }
-                StashKind::Text(_) if x.link().is_some() => v.extend(x.link().map(|l| i(g::GLOBE, tr("Open link"), Act::Url(l.into())))),
+                StashKind::Text(_) if x.link().is_some() => v.extend(x.link().into_iter().flat_map(|l| [i(g::GLOBE, tr("Open link"), Act::Url(l.into())), i(g::QR, tr("QR code"), Act::StashQr(*id))])),
                 StashKind::Image(p) => {
                     v.extend([i(g::WINDOW, tr("Open"), Act::Url(p.clone())), i(g::EDIT, tr("Draw on it"), Act::Edit(p.clone())), i(g::FOLDER, tr("Show in folder"), Act::Reveal(p.clone()))])
                 }

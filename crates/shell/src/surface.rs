@@ -135,6 +135,8 @@ struct Body {
     strips: BTreeMap<i32, Layer>,
     /// Only while a pin of Start is moved: each of the others, with its name.
     pins: HashMap<Tile, (Layer, Rect, bool)>,
+    /// Only while a to-do is moved: each of them, and where it is.
+    rows: HashMap<usize, (Layer, f32)>,
     hover: Frame,
     ring: Option<Frame>,
     focus: Option<Frame>,
@@ -165,7 +167,7 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), pins: HashMap::new(), rows: HashMap::new(), hover, ring: None, focus: None, caret: None, letter: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -218,6 +220,9 @@ impl Body {
         });
         if !self.pins.is_empty() || !self.out.pin_cells.is_empty() && cx.st.pin_drag.is_some() {
             self.moving_pins(cx, w)?;
+        }
+        if !self.rows.is_empty() || cx.st.todo_drag.is_some() && matches!(w, What::Home) {
+            self.moving_rows(cx)?;
         }
         match self.out.ring {
             Some((r, q)) => {
@@ -282,7 +287,7 @@ impl Body {
                     layer.paint(cell.w, cell.h, cx.scale, |p| {
                         p.zoomed(cx.zoom(w), |p| {
                             let ui = Ui::new(p, cx.st, cx.ctx);
-                            views::start::paint_tile(&ui, ui.p.area(), tile, d.preview(i));
+                            views::start::paint_tile(&ui, ui.p.area(), tile, d.preview(i), d.folder.is_some());
                         })
                     })?;
                 }
@@ -298,6 +303,50 @@ impl Body {
         }
         for (layer, ..) in old.into_values() {
             kids.Remove(&layer.visual)?;
+        }
+        Ok(())
+    }
+
+    /// The to-dos make room for the one that is moved, which goes along with the pointer and glides into its place.
+    fn moving_rows(&mut self, cx: &Cx) -> Result<()> {
+        use views::home::{TODO_ROW, todo_row};
+        let kids = self.scroller.Children()?;
+        let Some(d) = cx.st.todo_drag.as_ref().filter(|d| d.ids.len() == cx.st.todos.len()) else {
+            for (_, (l, _)) in self.rows.drain() {
+                kids.Remove(&l.visual)?;
+            }
+            return Ok(());
+        };
+        let k = cx.scale;
+        for (row, i) in smooth_core::todo::order(&cx.st.todos, cx.st.cfg.home.todo_sort).into_iter().enumerate() {
+            let (id, place) = (d.ids[i], row as f32 * TODO_ROW);
+            let mine = id == d.id;
+            if !self.rows.contains_key(&id) {
+                let l = cx.gfx.layer()?;
+                l.paint(self.area.w, TODO_ROW, k, |p| {
+                    let a = p.area();
+                    if mine {
+                        // It lies on the others while it passes over them.
+                        p.fill(a.inset(0.0, 1.0), 10.0, cx.st.pal.solid);
+                        p.fill(a.inset(0.0, 1.0), 10.0, cx.st.pal.raised);
+                    }
+                    todo_row(&mut Ui::new(p, cx.st, cx.ctx), a, i)
+                })?;
+                if mine { kids.InsertAtTop(&l.visual)? } else { kids.InsertAbove(&l.visual, &self.hover.visual)? }
+                glide(&l.visual, 0.0, (place * k).round(), None)?;
+                self.rows.insert(id, (l, place));
+            }
+            let (l, at) = self.rows.get_mut(&id).unwrap();
+            let to = if mine && d.held { d.y } else { place };
+            if *at != to {
+                *at = to;
+                glide(&l.visual, 0.0, (to * k).round(), if mine && d.held { None } else { cx.motion.follow() })?;
+            }
+        }
+        // Those above all others: one that came later does not hide it.
+        if let Some((l, _)) = self.rows.get(&d.id) {
+            kids.Remove(&l.visual)?;
+            kids.InsertAtTop(&l.visual)?;
         }
         Ok(())
     }
@@ -853,6 +902,9 @@ impl Page {
         Some(Zone::at(i, (x - r.x) / r.w, (y - r.y) / r.h))
     }
     /// The picture of a pin, to hang on the pointer.
+    pub fn carry_todo(&mut self, cx: &Cx) -> Result<()> {
+        self.body.as_mut().map_or(Ok(()), |b| b.moving_rows(cx))
+    }
     pub fn drag_icon(&self, cx: &Cx, tile: &Tile) -> Result<DragIcon> {
         let layer = cx.gfx.layer()?;
         let size = DRAG_SIZE * self.zoom;
@@ -967,6 +1019,10 @@ impl Page {
             None => Ok(()),
         }
     }
+    /// How far the list is scrolled.
+    pub fn scrolled(&self) -> f32 {
+        self.body.as_ref().map_or(0.0, |b| b.scroll)
+    }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
     pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
         let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
@@ -1055,10 +1111,10 @@ impl Surface {
         Shape { rect: px(r, cx.scale), radius: views::radius(cx.st, cx.ctx, &self.what, r) * cx.scale }
     }
     /// Where the icon of a folder of Start is right now, if it can be seen.
-    pub fn folder_icon(&self, id: u32, scale: f32) -> Option<Shape> {
+    pub fn folder_icon(&self, st: &State, id: u32, scale: f32) -> Option<Shape> {
         let index = self.page.body.as_ref()?.out.spots.iter().position(|s| matches!(s.act, Act::StartTile(Tile::Folder(f)) if f == id))?;
         let z = self.page.zoom;
-        let icon = views::start::folder_plate(self.page.place(Place::Body(index))?.scale(1.0 / z)).scale(z);
+        let icon = views::start::folder_plate(st, self.page.place(Place::Body(index))?.scale(1.0 / z)).scale(z);
         self.page.in_view(icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * z * scale })
     }
     /// Open out of that icon.

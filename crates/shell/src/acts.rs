@@ -275,6 +275,17 @@ impl App {
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
             Act::Edit(p) => self.draw_on(p),
+            Act::StashQr(id) => {
+                let on = self.st.qr != Some(id);
+                if !matches!(self.panel(), Some(What::Clips)) {
+                    self.open(What::Clips, Some(at.monitor), None);
+                }
+                if let Some(i) = self.st.clips.iter().position(|c| *c == id) {
+                    self.st.selected = i;
+                }
+                self.st.qr = on.then_some(id);
+                self.dirty |= topic::LISTS | topic::SEARCH;
+            }
             Act::StashPin(id) => {
                 if let Some(i) = self.st.stash.items.iter_mut().find(|i| i.id == id) {
                     i.pinned ^= true;
@@ -290,11 +301,33 @@ impl App {
                 self.forget_pictures(gone);
             }
             Act::TodoDone(i) => {
+                let today = self.st.today();
                 if let Some(t) = self.st.todos.get_mut(i) {
-                    t.done ^= true;
+                    t.tick(today);
                 }
                 self.todos_changed();
             }
+            Act::TodoRename(i) => {
+                let Some(t) = self.st.todos.get(i) else { return };
+                let mut name = TextBox::new(&t.text);
+                name.select_all();
+                self.st.todo_edit = Some(i);
+                self.st.drafts.insert(Field::TodoName, name);
+                self.set_field(Some(Field::TodoName));
+                self.dirty |= topic::LISTS;
+            }
+            Act::TodoSet(i, f) => {
+                if let Some(t) = self.st.todos.get_mut(i) {
+                    f(t);
+                }
+                self.todos_changed();
+            }
+            Act::TodoMove(from, to) => {
+                if smooth_core::todo::shift(&mut self.st.todos, from, to) {
+                    self.todos_changed();
+                }
+            }
+            Act::Letter(c) => self.to_letter(c),
             Act::TodoDelete(i) => {
                 if i < self.st.todos.len() {
                     self.st.todos.remove(i);
@@ -487,6 +520,35 @@ impl App {
                 let own = if files { g.own_files } else { g.own_tasks };
                 util::thread("open", move || crate::parts::open(files, own));
             }
+            Act::Terminal => {
+                self.expect();
+                self.close(false);
+                util::thread("open", crate::parts::terminal);
+            }
+            Act::RunLine(line, admin) => {
+                let line = line.trim().to_string();
+                if line.is_empty() {
+                    return;
+                }
+                self.expect();
+                self.close(false);
+                util::thread("run", move || {
+                    smooth_platform::ran::add(&line);
+                    crate::tools::open_line(&line, admin);
+                });
+            }
+            Act::RunList => {
+                self.st.ran_open ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::RunBrowse => {
+                let was = self.st.draft(Field::Run).to_string();
+                self.expect();
+                self.close(false);
+                jobs::choose_run(&self.link, was);
+            }
+            // The same window as with Win+R.
+            Act::Run(line, _) if self.st.general().run_window && line == crate::tools::RUN => self.open(What::Run, Some(at.monitor), None),
             Act::Run(line, admin) => {
                 self.expect();
                 self.close(false);
@@ -824,7 +886,16 @@ impl App {
         }
         clipboard::write(self.link_host(), &clipboard::Clip::Text(t.into()))
     }
-    fn todos_changed(&mut self) {
+    /// The list of Start goes to the apps with that letter.
+    fn to_letter(&mut self, c: char) {
+        let Some(y) = crate::views::start::letter_at(&self.st, c) else { return };
+        let Some((n, slot)) = self.front() else { return };
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let (what, at) = (s.what.clone(), s.page.scrolled());
+            s.page.scroll(cx, &what, y - at)
+        });
+    }
+    pub fn todos_changed(&mut self) {
         self.unsaved.todos = true;
         self.after(Tick::Save, 500);
         self.dirty |= topic::LISTS;
@@ -868,8 +939,18 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::FolderName => self.set_field(None),
+            Field::FolderName | Field::TodoName => self.set_field(None),
             Field::Search | Field::Filter | Field::Clips | Field::Find => {}
+            Field::Run => self.act(Act::RunLine(self.st.draft(f).to_string(), false), self.keyboard()),
+            Field::Group => {
+                clear(self);
+                self.set_field(None);
+                if !text.is_empty() {
+                    // A second one of the same name would be dropped.
+                    self.set(|c| if !c.bar.start_groups.iter().any(|g| g.name == text) { c.bar.start_groups.push(smooth_core::config::StartGroup { name: text, apps: vec![] }) });
+                }
+                self.dirty |= topic::VIEW;
+            }
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.
@@ -878,7 +959,8 @@ impl App {
                 let day = e.day;
                 match (f, e.minutes) {
                     (Field::Todo, None) => {
-                        self.st.todos.push(Todo { text: e.title, done: false, day });
+                        let due = (day != today).then_some(day);
+                        self.st.todos.push(Todo { due, ..Todo::new(e.title, day) });
                         self.todos_changed();
                     }
                     (_, m) => {
@@ -920,7 +1002,7 @@ impl App {
                     });
                 }
             }
-            Field::Name | Field::ClockFormat | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::ClockFormat | Field::Font | Field::Github | Field::Engine => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -935,6 +1017,12 @@ impl App {
                     self.arrange(|p| p.rename(id, &t));
                 }
             }
+            Field::TodoName => {
+                if let Some(todo) = self.st.todo_edit.take().and_then(|i| self.st.todos.get_mut(i)).filter(|_| !t.is_empty()) {
+                    todo.text = t;
+                }
+                self.todos_changed();
+            }
             Field::Name => self.set(|c| c.general.name = t),
             Field::ClockFormat => {
                 let format = smooth_core::bar_clock::pattern(&t);
@@ -942,6 +1030,11 @@ impl App {
                 self.set(|c| c.general.clock_format = format.into());
             }
             Field::Font => self.set(|c| c.look.font = t),
+            Field::Engine => {
+                let url = smooth_core::config::SearchCfg::own_engine(&t);
+                self.st.drafts.insert(f, TextBox::new(&url));
+                self.set(|c| c.search.engine_url = url);
+            }
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
@@ -969,7 +1062,7 @@ impl App {
     /// To-dos ticked off before today have done their duty.
     pub fn tidy(&mut self) {
         let today = self.st.today();
-        self.st.todos.retain(|t| !(t.done && t.day < today));
+        smooth_core::todo::tidy(&mut self.st.todos, today);
         let old = self.st.now - 90 * 86400;
         self.st.own.retain(|e| e.start > old);
     }

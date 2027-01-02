@@ -57,10 +57,15 @@ pub enum Grab {
     App(String, isize),
     /// An icon of the tray being moved, on the bar or in the list.
     Tray(String, isize, Slot),
+    /// A to-do being put elsewhere in the list.
+    Todo(usize),
     /// How far from its middle it was taken.
     Island(Island, f32),
     /// The same in the picture of the screen in the settings, and the window that is in.
     Chip(Island, isize),
+    /// The end of an island being drawn: where the pointer was, how much wider it was then, and how much it grows with each
+    /// step of the pointer to the right.
+    Widen(Island, f32, f32, f32),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -121,7 +126,7 @@ impl App {
             return;
         }
         let along = self.screens[n].along(self.last.0, self.last.1);
-        self.screens[n].touched(self.motion, along);
+        self.screens[n].touched(&self.st, self.motion, along);
         self.after(Tick::Reveal, 30);
     }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
@@ -140,6 +145,10 @@ impl App {
         let edge = self.screens[n].edge;
         let along = edge.turn((x, y)).0;
         match &self.grab {
+            &Grab::Widen(i, from, was, by) => {
+                self.set(|c| c.bar.set_wider(i, was + (x - from) * by));
+                self.dirty |= topic::VIEW;
+            }
             Grab::Settings(dx, dy) => {
                 self.shown.settings_pos = Some((x - dx, y - dy));
                 self.dirty |= topic::POSITION;
@@ -169,6 +178,39 @@ impl App {
                     self.grab = Grab::Start { win: h, slot, icon, tile: pin };
                     self.dirty |= topic::SEARCH;
                     self.drag_pin(n, x, y);
+                }
+            }
+            Grab::Press { slot, place, x: px, y: py, button: Button::Left, .. } if (y - py).abs() > APP_DRAG && self.todo_at(n, *slot, Some(*place)).is_some() && self.st.cfg.home.todo_sort == smooth_core::config::TodoSort::Own => {
+                let (slot, place) = (*slot, *place);
+                let Some(i) = self.todo_at(n, slot, Some(place)) else { return };
+                self.feel(n, slot, place, None);
+                let row = smooth_core::todo::order(&self.st.todos, self.st.cfg.home.todo_sort).iter().position(|n| *n == i).unwrap_or(0);
+                let top = row as f32 * crate::views::home::TODO_ROW;
+                self.point(n, None);
+                self.cancel(Tick::TodoDrop);
+                self.st.todo_drag = Some(TodoDrag { ids: (0..self.st.todos.len()).collect(), id: i, y: top, grip: y - top, held: true });
+                self.grab = Grab::Todo(i);
+                self.dirty |= topic::LISTS;
+            }
+            &Grab::Todo(i) => {
+                let under = self.screens[n].hit(x, y);
+                let last = self.st.todos.len().saturating_sub(1) as f32 * crate::views::home::TODO_ROW;
+                if let Some(d) = &mut self.st.todo_drag {
+                    d.y = (y - d.grip).clamp(-8.0, last + 8.0);
+                }
+                if let Some((slot, _)) = under {
+                    self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.carry_todo(cx));
+                }
+                let to = under.and_then(|(slot, place)| self.todo_at(n, slot, place));
+                if let Some(to) = to.filter(|to| *to != i) {
+                    if smooth_core::todo::shift(&mut self.st.todos, i, to) {
+                        if let Some(d) = &mut self.st.todo_drag {
+                            let id = d.ids.remove(i);
+                            d.ids.insert(to, id);
+                        }
+                        self.grab = Grab::Todo(to);
+                        self.todos_changed();
+                    }
                 }
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
@@ -351,7 +393,11 @@ impl App {
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
-        win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
+        win::pointer(match &spot {
+            Some(s) if s.role == Role::Field => win::Pointer::Text,
+            _ if at.is_some_and(|(x, y)| self.end_of_island(n, x, y).is_some()) => win::Pointer::Wider,
+            _ => win::Pointer::Arrow,
+        });
         // Pointing chooses in the switcher only after the cursor has moved.
         if let (Some(What::Switcher), Some(Act::Window(w) | Act::CloseWindow(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
             if self.switch_cursor.is_none() {
@@ -504,6 +550,11 @@ impl App {
         // Whatever else is clicked, the name of the folder is done.
         if self.st.field == Some(Field::FolderName) && !place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Field(Field::FolderName))) {
             self.set_field(None);
+        }
+        if let Some((i, by)) = self.end_of_island(n, x, y).filter(|_| button == Button::Left) {
+            win::capture(Some(h));
+            self.grab = Grab::Widen(i, x, self.st.cfg.wider(i), by);
+            return;
         }
         if slot == Slot::Sheet && place.is_none() && button == Button::Left
             && matches!(self.panel(), Some(What::Settings(_)))
@@ -713,6 +764,7 @@ impl App {
                 self.arranged();
             }
             Grab::Window => self.drop_window(),
+            Grab::Todo(_) => self.drop_todo(),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -762,7 +814,8 @@ impl App {
                     self.point(n, None);
                 }
             }
-            Grab::Text(..) | Grab::Settings(..) => {}
+            Grab::Todo(_) => self.drop_todo(),
+            Grab::Text(..) | Grab::Settings(..) | Grab::Widen(..) => {}
         }
     }
 
@@ -835,6 +888,36 @@ impl App {
         }
         .map(|id| Tile::App(id.clone()))
     }
+    /// The to-do at that place.
+    /// It glides into its place, and then the list is one picture again.
+    fn drop_todo(&mut self) {
+        if let Some(d) = &mut self.st.todo_drag {
+            d.held = false;
+        }
+        self.after(Tick::TodoDrop, 260);
+        self.dirty |= topic::LISTS;
+    }
+    fn todo_at(&self, n: usize, slot: Slot, place: Option<Place>) -> Option<usize> {
+        match self.screens[n].spot(slot, place?)?.0.act {
+            Act::TodoDone(i) => Some(i),
+            _ => None,
+        }
+    }
+    /// The island whose left or right end is under the point, and how much wider it gets with each step to the right.
+    fn end_of_island(&self, n: usize, x: f32, y: f32) -> Option<(Island, f32)> {
+        const NEAR: f32 = 6.0;
+        let cfg = &self.st.cfg;
+        let row = self.screens[n].row;
+        if !cfg.bar.widen || cfg.edge(row).upright() || self.shown.panel.is_some() || self.shown.menu.is_some() {
+            return None;
+        }
+        let (i, r) = self.screens[n].bar.iter().filter(|(_, s)| matches!(s.what, What::Island(_))).map(|(i, s)| (*i, s.rect)).find(|(_, r)| r.contains(x, y))?;
+        let side = if x - r.x <= NEAR { -1.0 } else if r.right() - x <= NEAR { 1.0 } else { return None };
+        // In the middle of the screen it grows to both sides, so each end moves by half of it.
+        let middle = cfg.stand(row, i) == smooth_core::config::Stand::Row && (!cfg.bar.locked || i == Island::Pill);
+        Some((i, side * if middle { 2.0 } else { 1.0 }))
+    }
+
     /// A pin of Start is at that point: the others make room, or become a folder with it.
     fn drag_pin(&mut self, n: usize, x: f32, y: f32) {
         let Grab::Start { win, slot, icon, tile } = &self.grab else { return };
@@ -889,7 +972,7 @@ impl App {
         let Some((w, slot, p)) = self.focus else { return false };
         let Some(Act::StartTile(tile)) = self.index(w).and_then(|n| self.screens[n].spot(slot, p)).map(|s| s.0.act.clone()) else { return false };
         let folder = self.st.start_folder;
-        let row = crate::views::start::cols(folder.is_some()) as isize;
+        let row = crate::views::start::cols(&self.st, folder.is_some()) as isize;
         let by = match k {
             VK_LEFT => -1,
             VK_RIGHT => 1,
@@ -1198,6 +1281,7 @@ impl App {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start | What::Find => Some(Field::Search),
             What::Clips => Some(Field::Clips),
+            What::Run => Some(Field::Run),
             What::Settings(_) => Some(Field::Find),
             _ => None,
         }
@@ -1375,12 +1459,23 @@ impl App {
             }
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && (self.move_tile(k) || self.move_chip(k)) => return,
             VK_Z if ctrl && !menu && self.panel() == Some(&What::Settings(Page::Layout)) && self.st.draft(Field::Find).is_empty() => return self.undo(),
+            VK_ESCAPE if self.panel() == Some(&What::Run) && self.st.ran_open => {
+                self.st.ran_open = false;
+                self.dirty |= topic::VIEW;
+                return;
+            }
             VK_ESCAPE => {
                 match self.st.field {
                     Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);
+                    }
+                    Some(Field::TodoName) => {
+                        // As it was.
+                        self.st.todo_edit = None;
+                        self.set_field(None);
+                        self.dirty |= topic::LISTS;
                     }
                     Some(Field::WifiPassword) => {
                         self.set_field(None);
@@ -1398,12 +1493,22 @@ impl App {
                 self.dirty |= topic::EDIT;
                 return;
             }
+            // The to-do under the pointer, or the one the keyboard is at.
+            VK_F2 if !menu && self.panel() == Some(&What::Home) => {
+                let at = self.focus.or(self.hover.and_then(|(w, slot, p)| Some((w, slot, p?))));
+                if let Some(i) = at.and_then(|(w, slot, p)| self.todo_at(self.index(w)?, slot, Some(p))) {
+                    self.act(Act::TodoRename(i), self.keyboard());
+                }
+                return;
+            }
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT if searching && self.focus.is_none() => {
                 let n = self.st.results.len();
-                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { crate::views::start::ROWS - 1 });
-                if self.panel() == Some(&What::Find) {
+                let (find, rows) = (self.panel() == Some(&What::Find), usize::from(self.st.cfg.search.rows));
+                let page = if find { rows } else { crate::views::start::ROWS } - 1;
+                let (down, by) = (matches!(k, VK_DOWN | VK_NEXT), if matches!(k, VK_UP | VK_DOWN) { 1 } else { page });
+                if find {
                     self.st.selected = (0..by).fold(self.st.selected, |at, _| crate::views::find::step(&self.st.results, at, down));
                 } else if n > 0 {
                     // It stops at both ends: a key held down would otherwise jump round and round.
@@ -1413,6 +1518,23 @@ impl App {
                 self.dirty |= topic::SEARCH;
                 return;
             }
+            // Down the list of what was typed before, which shows itself, and up again.
+            VK_UP | VK_DOWN if self.st.field == Some(Field::Run) && self.focus.is_none() && !self.st.ran.is_empty() => {
+                let at = self.st.ran.iter().position(|l| l == self.st.draft(Field::Run));
+                let last = self.st.ran.len() - 1;
+                let to = match at {
+                    Some(_) if !self.st.ran_open => at.unwrap_or(0),
+                    Some(i) if k == VK_DOWN => (i + 1).min(last),
+                    Some(i) => i.saturating_sub(1),
+                    None => 0,
+                };
+                self.st.ran_open = true;
+                let mut line = TextBox::new(&self.st.ran[to]);
+                line.select_all();
+                self.st.drafts.insert(Field::Run, line);
+                self.dirty |= topic::EDIT | topic::VIEW;
+                return;
+            }
             VK_RETURN if self.focus.is_none() => {
                 if searching {
                     let hit = self.st.results.get(self.st.selected).cloned();
@@ -1420,6 +1542,8 @@ impl App {
                         let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_) | Act::Run(_, true))).map(|m| m.2.clone());
                         self.act(admin.unwrap_or(h.act), self.keyboard());
                     }
+                } else if self.st.field == Some(Field::Run) && ctrl && shift {
+                    self.act(Act::RunLine(self.st.draft(Field::Run).to_string(), true), self.keyboard());
                 } else if let Some(f) = self.st.field {
                     self.submit(f);
                 } else if let Some(What::Welcome(n)) = self.panel() {
@@ -1748,6 +1872,8 @@ impl App {
                 self.to_its_list();
                 toggle(self, What::Home, false)
             }
+            Key::Run => toggle(self, What::Run, false),
+            Key::Terminal => self.act(Act::Terminal, self.keyboard()),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),
             Key::Files => {
@@ -1852,6 +1978,7 @@ impl App {
                 let own = self.st.general().own_files;
                 return util::thread("open", move || crate::parts::open(true, own));
             }
+            VK_R if self.st.general().run_window => return self.key(keys::Key::Run),
             VK_R => {
                 self.close(false);
                 return util::thread("run", || {

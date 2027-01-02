@@ -31,13 +31,14 @@ mod zipx; // our own ZIP engine (deflate, inflate, container)
 mod jobs; // our own copier, ZIP packer, ZIP/7z unpacker (background, progress in the status line)
 mod in_use; mod exact; // exact: files whose name an ordinary path cannot say
 mod ask_box; // our questions and notices, in place of the white boxes of Windows
+mod chooser;
 mod progress; // the Windows 11 style file-operation dialog: percentage, speed, remaining time, Pause / Resume and Cancel
 mod shellwin; // registers the window as a shell window: "Show in folder" from other apps selects the file
 mod classic; // the desktop hands Explorer's own folder windows (explorer.exe /select) over to us (#342)
 pub use menu::shared as shared_menu;
 mod menu; // the folder's own menu, painted in our colours
 mod look; // the space bar: a card with the file's picture, or its music or video playing
-mod preview; // the picture next to the pointer over pictures and videos
+mod preview; // the file lists and the preview of the space bar
 mod copy_conflicts;
 mod task_dialog; mod checksum; // "SHA-256 checksum" of a file, compared with the one on the clipboard
 mod power; // the desktop's Alt+F4: shut down, restart, sleep, sign out
@@ -50,6 +51,7 @@ mod desk_alpha; // unified 32-bit ARGB dirty-rect desktop compositor (live wallp
 mod desk_thumbs; // desktop file thumbnails loaded in the background (#1109)
 mod desk_metrics; // icon / cell / label numbers for the desktop size presets (pure, tested without Windows)
 mod places;
+mod wallserve; // the wallpaper for Windows' Settings and other programs, while Explorer is not there to offer it
 mod slideshow; // Windows' desktop slideshow, moved on while Explorer is not there to do it (#1934)
 mod desktop; mod desk_sys; mod fences; // desktop system rows + desktop fences
 mod newfile; // "New" submenu: registry ShellNew file types with their icons, plus "New file type…"
@@ -281,6 +283,7 @@ pub fn run() {
                     }
                 }
             }
+            if chooser::escape(browser, &msg) { continue; }
             if wndproc::dispatch_loop_key(&msg, list) { continue; }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);

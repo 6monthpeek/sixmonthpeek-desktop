@@ -630,6 +630,9 @@ pub fn under_another(h: isize) -> bool {
 }
 
 /// The monitor a window covers completely, taskbar area included.
+pub fn zoomed(h: isize) -> bool {
+    unsafe { IsZoomed(hwnd(h)) }.as_bool()
+}
 pub fn fullscreen(h: isize) -> Option<isize> {
     if is_screenshot_tool(h) {
         return None;
@@ -678,6 +681,12 @@ pub fn reach(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> Op
         }
         (q.left < r && q.right > l && q.top < b && q.bottom > t).then_some((q.left, q.top, q.right, q.bottom))
     }
+}
+/// Is there anything to be seen of this window?
+pub fn seen(h: isize) -> bool {
+    let w = hwnd(h);
+    let mut r = RECT::default();
+    unsafe { IsWindowVisible(w).as_bool() && !cloaked(w) && GetWindowRect(w, &mut r).is_ok() && r.right > r.left && r.bottom > r.top }
 }
 fn is_shell_overlay(class: &str, exe: &str) -> bool {
     if matches!(class, "MultitaskingViewFrame" | "XamlExplorerHostIslandWindow" | "ForegroundStaging") {

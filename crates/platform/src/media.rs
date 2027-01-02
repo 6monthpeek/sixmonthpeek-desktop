@@ -77,19 +77,6 @@ pub enum Cmd {
     Preview(u64, Button),
 }
 
-/// What a key for media on the keyboard asks for, from what Windows then sends to the shell (`HSHELL_APPCOMMAND`).
-pub fn key(what: isize, playing: bool) -> Option<Cmd> {
-    match what >> 16 & 0xFFF {
-        11 => Some(Cmd::Next),
-        12 => Some(Cmd::Prev),
-        14 => Some(Cmd::Toggle),
-        // Keys that stop it or start it, and no more than that.
-        13 | 47 if playing => Some(Cmd::Toggle),
-        46 if !playing => Some(Cmd::Toggle),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Button {
     Previous,
@@ -362,20 +349,4 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         }
     });
     tx
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_keys_for_media() {
-        // As it comes from a keyboard: the command, whether a mouse or a key sent it, and which keys are held besides.
-        let sent = |command: isize| command << 16 | 0x8;
-        assert_eq!([11, 12, 14].map(|c| key(sent(c), true)), [Some(Cmd::Next), Some(Cmd::Prev), Some(Cmd::Toggle)]);
-        assert_eq!([13, 47].map(|c| (key(sent(c), true), key(sent(c), false))), [(Some(Cmd::Toggle), None); 2]);
-        assert_eq!((key(sent(46), false), key(sent(46), true)), (Some(Cmd::Toggle), None));
-        assert_eq!([8, 9, 10, 1, 0].map(|c| key(sent(c), true)), [None; 5], "volume and the rest are somebody else's");
-        assert_eq!(key(sent(0xF000 | 14), false), Some(Cmd::Toggle), "from a mouse or another device");
-    }
 }

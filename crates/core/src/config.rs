@@ -63,11 +63,70 @@ choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave, Qwant });
+choice!(Engine { Google, DuckDuckGo, Bing, Brave, Startpage, Own, Qwant });
 choice!(
-    /// Where the line of the quick search stands.
-    FindAt { Top, Middle }
+    /// Where the quick search appears.
+    FindAt { Upper, Middle, Top, Bottom, Left, Right, Pointer }
 );
+choice!(FindSize { Normal, Small, Large, Larger, Huge });
+choice!(FindWidth { Normal, Narrow, Wide });
+choice!(
+    /// How Start lays out apps.
+    StartView { Grid, List, Compact }
+);
+choice!(StartSize { Normal, Large, Larger });
+choice!(
+    /// The order of the to-dos.
+    TodoSort { Own, Name, Date }
+);
+choice!(Repeat { Never, Daily, Weekly });
+choice!(
+    /// Whether the bar lies on one strip of glass from side to side: never, while a window is maximised, or always.
+    Backing { Off, Filled, Always }
+);
+choice!(
+    /// Where the bar starts to come in from behind its edge, and where it leaves last. Left and right are the top and the bottom
+    /// of an upright one.
+    ComesFrom { Auto, Middle, Left, Right, Pointer }
+);
+
+impl FindSize {
+    pub fn factor(self) -> f32 {
+        match self {
+            FindSize::Small => 0.85,
+            FindSize::Normal => 1.0,
+            FindSize::Large => 1.25,
+            FindSize::Larger => 1.5,
+            FindSize::Huge => 1.8,
+        }
+    }
+}
+impl FindWidth {
+    pub fn factor(self) -> f32 {
+        match self {
+            FindWidth::Narrow => 0.8,
+            FindWidth::Normal => 1.0,
+            FindWidth::Wide => 1.35,
+        }
+    }
+}
+impl StartSize {
+    pub fn factor(self) -> f32 {
+        match self {
+            StartSize::Normal => 1.0,
+            StartSize::Large => 1.2,
+            StartSize::Larger => 1.4,
+        }
+    }
+}
+
+/// Apps that stand together in Start under a name of their own, such as games or work.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StartGroup {
+    pub name: String,
+    pub apps: Vec<String>,
+}
 choice!(
     /// How all apps are shown in Start.
     AppsView { Grid, List }
@@ -88,24 +147,64 @@ impl Size {
     }
 }
 
+impl ComesFrom {
+    /// Not chosen, a bar that hides comes to the pointer, which called it. One that always stays comes out of its middle.
+    pub fn for_bar(self, hide: Hide) -> ComesFrom {
+        match (self, hide) {
+            (ComesFrom::Auto, Hide::Never) => ComesFrom::Middle,
+            (ComesFrom::Auto, _) => ComesFrom::Pointer,
+            (chosen, _) => chosen,
+        }
+    }
+}
+
+impl SearchCfg {
+    /// Where the chosen search engine looks for `q`. In an address of one's own `%s` is what was typed; without it that comes last.
+    pub fn web(&self, q: &str) -> String {
+        let q = crate::search::encode(q);
+        match self.engine {
+            Engine::Own if !self.engine_url.is_empty() => if self.engine_url.contains("%s") { self.engine_url.replace("%s", &q) } else { format!("{}{q}", self.engine_url) },
+            e => e.base().to_string() + &q,
+        }
+    }
+    pub fn engine_name(&self) -> String {
+        match self.engine {
+            Engine::Own => Self::site(&self.engine_url).unwrap_or(Engine::Google.name()).to_string(),
+            e => e.name().to_string(),
+        }
+    }
+    /// `https://www.example.com/find?q=%s` is `example.com`.
+    fn site(url: &str) -> Option<&str> {
+        let s = url.split_once("://")?.1.split(['/', '?', ':']).next()?;
+        Some(s.strip_prefix("www.").unwrap_or(s)).filter(|s| !s.is_empty())
+    }
+    /// What was typed as an address of a search engine. Nothing but the web is opened with it.
+    pub fn own_engine(typed: &str) -> String {
+        let t = typed.trim();
+        let low = t.to_ascii_lowercase();
+        if t.is_empty() || low.starts_with("https://") || low.starts_with("http://") { t.into() } else if low.contains("://") { String::new() } else { format!("https://{t}") }
+    }
+}
+
 impl Engine {
-    pub fn url(self, q: &str) -> String {
-        let base = match self {
-            Engine::Google => "https://www.google.com/search?q=",
+    fn base(self) -> &'static str {
+        match self {
+            Engine::Google | Engine::Own => "https://www.google.com/search?q=",
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
+            Engine::Startpage => "https://www.startpage.com/sp/search?query=",
             Engine::Qwant => "https://www.qwant.com/?q=",
-        };
-        format!("{base}{}", crate::search::encode(q))
+        }
     }
     pub fn name(self) -> &'static str {
         match self {
-            Engine::Google => "Google",
+            Engine::Google | Engine::Own => "Google",
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
             Engine::Qwant => "Qwant",
+            Engine::Startpage => "Startpage",
         }
     }
 }
@@ -199,6 +298,15 @@ pub struct General {
     pub tasks_in: TasksIn,
     /// Whoever has neither has been asked whether to install them.
     pub guests_offered: bool,
+    /// The terminal in here: among the apps, in the menus, and with Ctrl+Alt+T.
+    pub terminal: bool,
+    /// Win+R opens the Run window in here.
+    pub run_window: bool,
+    /// What lets somebody choose a file, in any program, is the file manager in here. Not chosen: where it replaces
+    /// that of Windows anyway.
+    pub choose_files: Option<bool>,
+    /// The bar takes the same share of each screen as of the main one, whatever their resolutions are.
+    pub same_share: bool,
     /// Another task manager that opens instead of the built-in one. Empty: the built-in one.
     pub tasks_exe: String,
     /// A right click on the desktop opens the menu in here, and Ctrl+V there copies with us.
@@ -240,6 +348,9 @@ pub struct Look {
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     pub genie: bool,
+    /// The file manager and the terminal are solid, as they were until 1.0.13. Otherwise their bars are see-through, in the
+    /// colours of the bar.
+    pub old_files: bool,
     pub marquee: bool,
     pub album_colour: bool,
     /// The pill is equally wide for every song.
@@ -334,12 +445,21 @@ pub struct Bar {
     pub same_height: bool,
     /// How much thicker than usual the bar is, in device-independent pixels.
     pub extra_height: u8,
+    /// Islands can be drawn wider by their ends. Switched off, they are as wide as what is in them again.
+    pub widen: bool,
+    /// How much wider each of them was drawn.
+    pub widths: BTreeMap<Island, u16>,
     /// Keep the pill's place in the saved order, but only show it during media playback.
     pub pill_only_playing: bool,
     pub hide: Hide,
     /// Each screen hides its bar in its own way: those in `hides`, by the place of the screen, and the others as `hide` says.
     pub hide_apart: bool,
     pub hides: BTreeMap<String, Hide>,
+    pub backing: Backing,
+    #[serde(rename = "comes_out_of")]
+    pub comes_from: ComesFrom,
+    /// The edge lights up where the pointer touches it to bring the bar back.
+    pub edge_glow: bool,
     /// Only while the bar never hides.
     pub reserve_space: bool,
     pub work_area_gap: u8,
@@ -351,6 +471,8 @@ pub struct Bar {
     pub magnify: bool,
     /// An app lights up under the pointer, as everything else does.
     pub app_glow: bool,
+    /// The badges programs put on their buttons, such as the number of unread messages.
+    pub badges: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub battery: BatteryLook,
@@ -359,6 +481,9 @@ pub struct Bar {
     /// A sign beside the clock while a program uses the microphone, and one for the camera.
     pub mic_sign: bool,
     pub camera_sign: bool,
+    /// How Smooth Desktop says it, for both at once.
+    #[serde(skip_serializing)]
+    in_use: Option<bool>,
     pub disk: DiskShows,
     /// Where islands stand that have been told. See `stand`.
     pub stands: BTreeMap<Island, Stand>,
@@ -377,6 +502,9 @@ pub struct Bar {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub start_folders: BTreeMap<String, String>,
     pub start_pins: Option<crate::start::StartPins>,
+    pub start_view: StartView,
+    pub start_size: StartSize,
+    pub start_groups: Vec<StartGroup>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
     pub all_tray_icons: bool,
@@ -419,6 +547,16 @@ impl Bar {
     pub const ICON_SIZE_MAX: f32 = 32.0;
     pub const GAP_MAX: u8 = 32;
     pub const HEIGHT_MAX: u8 = 24;
+    pub const WIDER_MAX: f32 = 320.0;
+    pub(crate) fn wider(&self, i: Island) -> f32 {
+        if !self.widen { 0.0 } else { self.widths.get(&i).map_or(0.0, |w| f32::from(*w).min(Self::WIDER_MAX)) }
+    }
+    pub fn set_wider(&mut self, i: Island, by: f32) {
+        match by.clamp(0.0, Self::WIDER_MAX).round() as u16 {
+            0 => self.widths.remove(&i),
+            w => self.widths.insert(i, w),
+        };
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -433,6 +571,7 @@ pub struct Home {
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
+    pub todo_sort: TodoSort,
     pub notifications: bool,
     pub calendar: bool,
     pub focus_minutes: i64,
@@ -450,16 +589,25 @@ pub struct WeatherCfg {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchCfg {
-    /// Of the quick search.
-    pub place: FindAt,
-    pub size: Size,
+    /// Where the quick search stood until 0.2.3, see `repair`.
+    #[serde(skip_serializing)]
+    place: Option<String>,
     pub engine: Engine,
+    /// The address of a search engine of one's own.
+    pub engine_url: String,
     pub files: bool,
     /// Ask Everything for them, where it runs.
     pub everything: bool,
     pub recent: bool,
     /// Every app below the pins in Start; without it the search still finds them.
     pub all_apps: bool,
+    /// They stand under their first letter, and beside them are all letters to jump to.
+    pub letters: bool,
+    /// Where the quick search stands, how large and how wide it is, and how many results are seen at once.
+    pub position: FindAt,
+    pub size: FindSize,
+    pub width: FindWidth,
+    pub rows: u8,
     pub apps_view: AppsView,
     pub apps_by: AppsBy,
     /// Folders beside the power button of Start. Off until they are wanted.
@@ -522,6 +670,10 @@ impl Default for General {
             files_in: FilesIn::FilePilot,
             tasks_in: TasksIn::Rustwtm,
             guests_offered: false,
+            terminal: false,
+            run_window: false,
+            choose_files: None,
+            same_share: false,
             tasks_exe: String::new(),
             own_desktop: true,
             find_key: true,
@@ -554,6 +706,7 @@ impl Default for Look {
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             genie: true,
+            old_files: false,
             marquee: true,
             album_colour: true,
             steady_song: false,
@@ -636,12 +789,17 @@ impl Default for Bar {
             floating_panels: true,
             same_height: false,
             extra_height: 0,
+            widen: false,
+            widths: BTreeMap::new(),
             pill_only_playing: false,
             locked: false,
             locked_at: BTreeMap::new(),
             hide: Hide::Covered,
             hide_apart: false,
             hides: BTreeMap::new(),
+            backing: Backing::Off,
+            comes_from: ComesFrom::Auto,
+            edge_glow: true,
             reserve_space: true,
             work_area_gap: 8,
             gap_around: false,
@@ -649,12 +807,14 @@ impl Default for Bar {
             icon_size: 26.0,
             magnify: true,
             app_glow: false,
+            badges: true,
             middle_click_closes: false,
             labels: true,
             battery: BatteryLook::Classic,
             layout: false,
             mic_sign: true,
             camera_sign: true,
+            in_use: None,
             stands: [Status, Agents, ShowDesktop].map(|i| (i, Stand::End)).into(),
             disk: DiskShows::Free,
             pins: None,
@@ -665,6 +825,9 @@ impl Default for Bar {
             start_on_left: None,
             start_folders: BTreeMap::new(),
             start_pins: None,
+            start_view: StartView::Grid,
+            start_size: StartSize::Normal,
+            start_groups: vec![],
             tray_pins: vec![],
             tray_order: vec![],
             all_tray_icons: false,
@@ -673,7 +836,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25, tab: Tab::Stash }
+        Self { media: true, media_pill: true, players: false, player: String::new(), timer: true, stash: true, todo: true, todo_sort: TodoSort::Own, notifications: true, calendar: true, focus_minutes: 25, tab: Tab::Stash }
     }
 }
 impl Default for WeatherCfg {
@@ -683,7 +846,7 @@ impl Default for WeatherCfg {
 }
 impl Default for SearchCfg {
     fn default() -> Self {
-        Self { place: FindAt::Top, size: Size::Normal, engine: Engine::Google, files: true, everything: false, recent: true, all_apps: true, apps_view: AppsView::Grid, apps_by: AppsBy::Name, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
+        Self { engine: Engine::Google, engine_url: String::new(), files: true, everything: false, recent: true, all_apps: true, letters: false, apps_view: AppsView::Grid, apps_by: AppsBy::Name, place: None, position: FindAt::Upper, size: FindSize::Normal, width: FindWidth::Normal, rows: 7, explorer: false, downloads: false, documents: false, pictures: false, videos: false }
     }
 }
 impl Default for Alerts {
@@ -778,6 +941,13 @@ impl Config {
             }
         }
         self.repair_dock();
+        if self.bar.in_use.take() == Some(false) {
+            (self.bar.mic_sign, self.bar.camera_sign) = (false, false);
+        }
+        // Until 0.2.3 there were only two places, the usual one and the middle.
+        if self.search.place.take().is_some_and(|p| p == "middle") && self.search.position == FindAt::Upper {
+            self.search.position = FindAt::Middle;
+        }
         // Only the left was a choice; the right was simply how it came.
         if self.bar.start_on_left.take() == Some(true) {
             self.bar.start_far = !self.bar.pill_left();
@@ -796,6 +966,9 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.search.rows = self.search.rows.clamp(3, 10);
+        let mut names = std::collections::HashSet::new();
+        self.bar.start_groups.retain(|g| !g.name.trim().is_empty() && names.insert(g.name.clone()));
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -806,7 +979,7 @@ impl Config {
         (g.language, g.name, g.welcomed, g.guests_offered) = (was.general.language, was.general.name, was.general.welcomed, was.general.guests_offered);
         (b.pins, b.hidden_apps, b.icons) = (was.bar.pins, was.bar.hidden_apps, was.bar.icons);
         (b.tray_pins, b.tray_order) = (was.bar.tray_pins, was.bar.tray_order);
-        (b.start_pins, b.start_folders) = (was.bar.start_pins, was.bar.start_folders);
+        (b.start_pins, b.start_folders, b.start_groups) = (was.bar.start_pins, was.bar.start_folders, was.bar.start_groups);
         self.weather = was.weather;
         self.alerts.muted = was.alerts.muted;
         self.games.exes = was.games.exes;
@@ -871,6 +1044,30 @@ mod tests {
             assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         }
         assert!(Config::parse("[bar]\nedge = 'top'\n[dock]\non = true\n").dock.on);
+    }
+    #[test]
+    fn what_was_chosen_before_is_still_chosen() {
+        let c = Config::parse("[search]\nplace = 'middle'\nsize = 'larger'\napps_view = 'list'\napps_by = 'used'\nengine = 'qwant'\n");
+        assert_eq!((c.search.position, c.search.size, c.search.apps_view, c.search.apps_by, c.search.engine), (FindAt::Middle, FindSize::Larger, AppsView::List, AppsBy::Used, Engine::Qwant));
+        assert_eq!(Config::parse("[search]\nplace = 'top'\n").search.position, FindAt::Upper, "where it always was");
+        // What is chosen since then counts.
+        assert_eq!(Config::parse("[search]\nplace = 'middle'\nposition = 'left'\n").search.position, FindAt::Left);
+        assert!(!toml::to_string(&c).unwrap().contains("place ="));
+        // And from Smooth Desktop, which has one switch for two signs.
+        let c = Config::parse("[bar]\nin_use = false\n");
+        assert!(!c.bar.mic_sign && !c.bar.camera_sign && Config::default().bar.mic_sign);
+    }
+    #[test]
+    fn a_search_engine_of_ones_own() {
+        let mut s = SearchCfg { engine: Engine::Startpage, ..Default::default() };
+        assert_eq!(s.web("a b"), "https://www.startpage.com/sp/search?query=a%20b");
+        s.engine = Engine::Own;
+        assert!(s.web("x").starts_with("https://www.google.com/") && s.engine_name() == "Google", "none was given yet");
+        s.engine_url = SearchCfg::own_engine(" www.example.com/find?q=%s&safe=1 ");
+        assert_eq!((s.web("a&b").as_str(), s.engine_name().as_str()), ("https://www.example.com/find?q=a%26b&safe=1", "example.com"));
+        s.engine_url = "https://example.org/?q=".into();
+        assert_eq!(s.web("x"), "https://example.org/?q=x");
+        assert_eq!((SearchCfg::own_engine("file://c/x"), SearchCfg::own_engine("")), (String::new(), String::new()));
     }
     #[test]
     fn everything_as_at_first_but_what_is_ones_own() {
@@ -971,7 +1168,34 @@ mod tests {
         c.bar.set_stand(Island::Cpu, Stand::End);
         assert_eq!((c.bar.in_line()[0], c.bar.in_line().last()), (Island::ShowDesktop, Some(&Island::Cpu)));
         assert_eq!(c.bar.stand(Island::ShowDesktop), Stand::Start);
+        c.bar.set_wider(Island::Cpu, 40.4);
+        c.bar.start_groups.push(StartGroup { name: "Gry".into(), apps: vec!["a".into()] });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
+    #[test]
+    fn islands_are_wider_only_while_that_is_wanted() {
+        let mut c = Config::default();
+        c.bar.set_wider(Island::Cpu, 40.4);
+        c.bar.set_wider(Island::Apps, 20.0);
+        assert_eq!(c.wider(Island::Cpu), 0.0);
+        c.bar.widen = true;
+        assert_eq!((c.wider(Island::Cpu), c.wider(Island::Disk), c.wider(Island::Apps)), (40.0, 0.0, 20.0));
+        // An upright row is as wide as it is, whatever the other one does.
+        c.bar.edge = Edge::Left;
+        assert_eq!((c.wider(Island::Cpu), c.wider(Island::Apps)), (0.0, 20.0));
+        c.bar.edge = Edge::Top;
+        c.bar.set_wider(Island::Cpu, 9000.0);
+        assert_eq!(c.wider(Island::Cpu), Bar::WIDER_MAX);
+        c.bar.set_wider(Island::Cpu, -3.0);
+        c.bar.set_wider(Island::Apps, 0.0);
+        assert!(c.bar.widths.is_empty());
+    }
+
+    #[test]
+    fn groups_of_start_have_names_of_their_own() {
+        let c = Config::parse("[search]\nrows = 90\n[[bar.start_groups]]\nname = \"Gry\"\napps = [\"a\"]\n[[bar.start_groups]]\nname = \"Gry\"\n[[bar.start_groups]]\nname = \" \"");
+        assert_eq!((c.bar.start_groups.len(), c.bar.start_groups[0].apps.len(), c.search.rows), (1, 1, 10));
     }
 
     #[test]

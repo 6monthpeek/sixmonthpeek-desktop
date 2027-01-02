@@ -1,5 +1,13 @@
 # Changes
 
+## Not released yet
+
+- All of Smooth Desktop 1.0.14, see below. What you had chosen here stays chosen: the place and the size of the quick search, all apps as a grid or a list and their order, the signs for microphone and camera each on its own, badges on, and the keys for the home panel. The sizes of the quick search are those of Smooth Desktop now, so the largest of before is a little larger, and its middle is a little above that of the screen.
+- Letters to jump to also stand beside the list of all apps, not only beside the grid. They are there while the apps are in the order of their names.
+- Islands on the dock can be stretched as well. One strip of glass lies behind the bar only.
+- Sixmonthpeek Terminal is the name of Smooth Terminal here. It is off until you want it, and so is the Run window.
+- Who has File Pilot for folders keeps the window of Windows to choose files in. The one in here can be switched on in Settings, General.
+
 ## 0.2.3
 
 - Themes in the colours of brands (Settings, Appearance, Brand theme): Logitech G, Razer, SteelSeries, Havit, Rampage, ASUS, ASUS ROG and MSI. Each has its accent, a ground for the dark glass and corners of its own. They are only colours and corners, not made or approved by these brands. Off brings back what was there at first.
@@ -70,7 +78,75 @@ The first version to download, and the first that replaces itself with the next 
 - On a small screen the panel of the agents shows as many of the limits as fit. It used to leave out all of them.
 - A button for every window, if you like (Settings, Bar, Apps): named after the window, in the order in which they were opened, and closing one closes only that. An app with a single window looks as before. After Hull, #47.
 
-What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.13, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
+What follows are the changes of [Smooth Desktop](https://github.com/laroping/smooth-desktop) up to 1.0.14, all of which are in here. Where it says another task manager can be chosen, that is a third choice beside RustWTM and the built-in one.
+
+## 1.0.14
+
+New, and apart from the glass of the file manager off or as it was until you choose otherwise (most of it by Anderneku, #47):
+
+- Smooth Terminal: a window with tabs of PowerShell and Command Prompt. Switched on, it is among the apps, in the menu of the bar, and opens with Ctrl+Alt+T (Settings, General).
+- A Run window of our own for Win+R, no larger than the one of Windows. It knows what you typed there before, and looks for files. Ctrl+Shift+Enter runs as administrator (Settings, Shortcuts).
+- Quick search: choose where it opens, how large and how wide it is, and how many results are seen at once (Settings, Start and search; #21).
+- Start as a grid, a list or close together, in three sizes, and with groups of apps under names of your own (Settings, Start and search; #7).
+- Stretch the islands of the bar: drag an end to make one wider (Settings, Bar).
+- The file manager is made of glass, all of it, in the colours of the bar, with softer corners, and so are its menus and the one of the desktop. Nothing in it got larger. "Old file manager" brings back the solid one (Settings, General; glass needs Windows 11).
+- Choose files with our file manager, in browsers and other programs, too, where Windows would open a window of its own. On where it replaces File Explorer. Hold Shift to get the one of Windows (Settings, General).
+- Startpage, or any search engine you have the address of (Settings, Start and search; #104).
+- The same share of every screen: for two screens of different resolution (Settings, General).
+- One strip of glass behind all of the bar, always or only while a window is maximised (Settings, Bar; from Smooth by fursonek).
+- QR codes: a copied link as a code for the camera of your phone, under Win+V or in its menu (from Smooth by fursonek).
+- Alt+Tab with the windows of this screen only (Settings, Shortcuts; #81, by vrobot-2).
+- A taller bar (Settings, Bar; #82, by vrobot-2).
+- Badges on the icons of the bar, such as how many messages wait in Discord (Settings, Bar; #80, by vrobot-2).
+- Letters in the list of all apps in Start: click one to get there (Settings, Start and search; #101).
+- Hide the bar on some screens only (Settings, Bar; #99).
+- The glow where you touch the edge of the screen to bring back a hidden bar can be switched off (Settings, Bar).
+- Keys that open the home panel (Settings, Shortcuts; #102).
+- To-dos can have a day, a star and come back daily or weekly. Rename them with F2, drag them into order, where the others make room, or have them sorted by name or day (#100).
+
+- The bar comes in from its middle, also after something in full screen. It used to start wherever the pointer was, mostly in a corner. One that hides comes to the pointer. Anything else can be chosen (Settings, Bar).
+- The settings are in shorter groups with clearer headings. Nothing was taken out.
+- Sizes and gaps of the bar are shown in percent: how many pixels they are is another number on every screen.
+- The preview under Space grows out of its file and goes back into it, where you can see it.
+- In the file manager the sections of the pane on the left open and shut smoothly, and so does the pane with details on the right. The drives are part of the list now and no longer stand at the bottom with a gap above them.
+- The glass of a window stays when another one is in front, and after a screenshot the window you were in is in front again.
+- The small windows of the file manager are of glass, too: messages, the progress of copying, renaming several files, choosing an app, a new file or shortcut. The one for renaming is as high as its list of names.
+- Smooth Terminal has round corners, the letters of the file manager, and a smaller list of shells made of glass.
+- Smooth Terminal scrolls, opens tabs and lights up what is under the pointer smoothly.
+
+Gone:
+
+- The bigger picture beside the pointer in the explorer. Space still shows a preview of everything.
+
+Mended:
+
+- The mark of a chosen row in a menu stands beside its keys and no longer on its icon.
+- Selected pictures in the file manager have the soft highlight of everything else, and no longer the blue square of Windows.
+- In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
+- The pane on the left of the file manager is painted anew as a whole when the window gets larger or smaller. The highlight could be cut in half.
+- The file manager opens without a white strip where its scrollbar is, and its files no longer vanish for a moment when another folder is opened.
+- Icons in the task manager are in the exact middle of their highlight.
+- Rows of menus no longer flash when the pointer is quick, and the one that was picked fades out without black corners.
+- A screenshot no longer brings out the bar that is hidden behind something in full screen.
+- The pill that comes out over a film has the colours of the film and not those of the desktop.
+- The islands beside an open panel keep one shade. A strip of them next to it used to be darker or lighter (#79).
+- A video that Windows has no codec for says so in the preview under Space. It used to wait forever (#86).
+- "Browse" in the Run window of Windows no longer hangs in Permanent mode.
+- In Permanent mode the page "Background" of Windows' settings was empty. It shows your wallpaper again, and programs that change the wallpaper work, too.
+- In Permanent mode the Control Panel opens, and so do its pages, such as the installed programs or the network connections.
+- Menus of the bar open with an animation in Permanent mode, too. Their glass used to be there at once.
+- Changing the brightness showed both the pill and the bubble of Windows. Now it is only the pill, as with the volume.
+- A screenshot across two screens is finished even if Windows does not say that the button was let go, and it waits longer for a busy clipboard.
+- Updating works where the folder of the program belongs to administrators, such as Program Files: the new version waits elsewhere, and "Install now" asks Windows for permission (#93).
+- Files dragged out of 7-Zip and other archivers arrive. They used to be deleted before they were copied (#96).
+- Icons pinned in the tray are still pinned after a restart, also those of programs that give them another number each time (#85).
+- The icon of Riot Vanguard is there once, and not a dozen times (#84).
+- Fences on the desktop no longer flicker (#87).
+- In Permanent mode the keys for playing, pausing and skipping music work in every program (#89).
+- The bar comes back when a game without a border is minimised. A window of Windows that nobody sees could keep it away (#94).
+- The sign for a microphone or a camera in use, beside the clock, can be switched off (Settings, Bar; #98).
+- With two folders side by side, the pane with quick access and the drives stays (#86).
+- The preview in the details pane grows with the pane, which can be much wider now (#50).
 
 ## 1.0.13
 

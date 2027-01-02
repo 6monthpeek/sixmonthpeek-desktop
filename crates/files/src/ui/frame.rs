@@ -12,9 +12,22 @@ pub fn dark_title(h: HWND) {
         set(33, if winrust_common::style::style().square() { 1 } else { 2 }); // round corners, square in the terminal and tiling styles
         set(35, pal().bg as i32); // caption
         set(36, pal().text as i32); // caption text
-        set(34, pal().line as i32); // border
+        set(34, if winrust_common::frost::on(h) { -2 } else { pal().line as i32 }); // border; glass has none
         if winrust_common::caption::height(h) > 0 { winrust_common::caption::dress(h, pal().bg, pal().text); }
     }
+}
+
+/// The title bar of a small window that asks something, and glass where that was chosen. `fields` are its edit controls.
+pub fn asks(h: HWND, fields: &[HWND]) {
+    dark_title(h);
+    winrust_common::frost::ask(h);
+    if winrust_common::frost::on(h) {
+        for f in fields { winrust_common::frost::sheer(*f, true, 255, Some(pill())); }
+    }
+}
+/// The finished picture of such a window, before it is put on the screen.
+pub(crate) unsafe fn asked(h: HWND, dc: HDC, r: RECT) {
+    if winrust_common::frost::on(h) { winrust_common::frost::retouch(dc, r, &[pal().bg], winrust_common::frost::ASKS); }
 }
 
 /// Shows a new window with `show`, but on screen only once it is painted: Windows puts a window up at once, and until its
@@ -26,8 +39,13 @@ pub fn show_painted(h: HWND, show: impl FnOnce()) {
         let cloak = |on: i32| { DwmSetWindowAttribute(h, DWMWA_CLOAK as u32, &on as *const _ as _, 4); };
         cloak(1);
         show();
+        super::list_draw::seen_from_now(); // painted as it begins, and not as far as it would be by now
         RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
         super::list_draw::seen_from_now();
+        if winrust_common::frost::on(h) {
+            let lists = ST.with(|c| c.try_borrow().map_or([ptr::null_mut(); 2], |s| [s.main_list, s.glist]));
+            for l in lists.into_iter().filter(|l| !l.is_null() && IsWindowVisible(*l) != 0) { super::list_proc::ground(l); }
+        }
         let fades = animates() && SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_LAYERED as i32) >= 0 && SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) != 0;
         cloak(0);
         if fades { fade_in(h); }
@@ -93,6 +111,7 @@ pub unsafe fn restyle(h: HWND) {
     }
     dark_title(h);
     dark_mode();
+    if !list.is_null() && !crate::desk() { let cr = crate::split::client(h); super::nav_layout::layout_nav_and_list(cr.right, cr.bottom); } // with glass now, or without
     // the window class was registered with the old background brush (shows while a pane resizes)
     let old = SetClassLongPtrW(h, GCLP_HBRBACKGROUND, CreateSolidBrush(pal().bg) as isize);
     DeleteObject(old as HGDIOBJ);

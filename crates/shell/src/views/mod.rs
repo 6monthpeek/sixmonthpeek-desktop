@@ -8,6 +8,7 @@ pub mod home;
 pub mod limits;
 pub mod menu;
 pub mod quick;
+pub mod run;
 pub mod settings;
 pub mod start;
 pub mod switcher;
@@ -62,6 +63,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Find => tr("Quick search").into(),
         What::Code => tr("Login code").into(),
         What::Clips => tr("Clipboard").into(),
+        What::Run => tr("Run").into(),
         What::Shot => tr("Screenshot").into(),
         What::StartFolder(_) => st.start_folder().map_or_else(|| tr("Folder").into(), |f| f.name),
         What::Quick(_) => tr("Quick settings").into(),
@@ -100,6 +102,7 @@ pub fn topics(w: &What) -> u32 {
         What::Find => SEARCH | ICONS | EDIT | VIEW,
         What::Code => PILL | VIEW,
         What::Clips => LISTS | ICONS | EDIT | VIEW | CLOCK,
+        What::Run => EDIT | VIEW,
         What::Shot => PILL | LISTS | ICONS | VIEW,
         What::Switcher => VIEW | ICONS | EDIT,
         What::Quick(_) => SOUND | NET | POWER | TRAY | ICONS | VIEW | EDIT | TIMER,
@@ -161,6 +164,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Start => (format!("start{}", st.draft(Field::Search).is_empty()), String::new()),
         What::StartFolder(id) => (format!("folder{id}"), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}{}", settings::finding(st))),
+        What::Run => (format!("run{}", st.ran_open), String::new()),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -227,6 +231,7 @@ fn plain(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Find => find::size(st, ctx),
         What::Code => bar::CODE_SIZE,
         What::Clips => clips::size(ctx),
+        What::Run => run::size(st, ctx),
         What::Shot => clips::shot_size(st),
         What::Switcher => switcher::size(st, ctx),
         What::Quick(q) => quick::size(st, ctx, *q),
@@ -251,7 +256,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 /// The shadow that goes with those corners, and how much larger than usual it is.
 pub fn shadow(st: &State, w: &What, ctx: Ctx) -> (Cast, f32) {
     match w {
-        What::Find => (Cast::Find, find::zoom(st, ctx)),
+        What::Find => (Cast::Find, find::zoom(ctx) * find::larger()),
         What::Menu(_) | What::Carried(_) => (Cast::Menu, zoom(st, ctx, w)),
         What::Tip(_) => (Cast::Tip, zoom(st, ctx, w)),
         What::Island(_) => (Cast::Island, 1.0),
@@ -281,6 +286,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Find => find::draw(ui),
         What::Code => bar::code(ui),
         What::Clips => clips::draw(ui),
+        What::Run => run::draw(ui),
         What::Shot => clips::shot(ui),
         What::Switcher => switcher::draw(ui),
         What::Quick(q) => quick::draw(ui, *q),
@@ -288,6 +294,8 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Menu(m) => menu::draw(ui, m),
         What::Tip(t) => {
             let mut a = ui.p.area();
+            // It may lie on a panel, whose text would be read through it.
+            ui.p.fill(a, 11.0, ui.c.solid.alpha(0.4));
             if let Some(c) = swatch(t) {
                 a.cut_left(9.0);
                 ui.p.fill(a.cut_left(16.0).center(16.0, 16.0), 5.0, c);

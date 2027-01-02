@@ -2,7 +2,6 @@
 //! It finds the same as Start does. There is nothing here until its key is pressed: no window, no timer, no list of its own.
 use crate::state::*;
 use crate::ui::*;
-use super::start::ROWS;
 use smooth_core::i18n::tr;
 use smooth_core::{rect, Rect};
 
@@ -20,13 +19,34 @@ const EDGE: f32 = 20.0;
 /// The font leaves more room above its letters than below them: how far up they go, by their size, to be in the middle.
 const LIFT: f32 = 0.053;
 
-/// It takes the same share of every screen, whatever its resolution and scaling, and as large a one as is wanted.
-pub fn zoom(st: &State, ctx: Ctx) -> f32 {
-    (ctx.w.min(ctx.h) / 1080.0).max(0.6) * st.cfg.search.size.factor()
+/// It takes the same share of every screen, whatever its resolution and scaling.
+pub fn zoom(ctx: Ctx) -> f32 {
+    (ctx.w.min(ctx.h) / 1080.0).max(0.6)
 }
 /// The ends of the line are round, and stay so when the list opens.
 pub fn radius(w: f32) -> f32 {
-    w / W * FIELD / 2.0
+    w / (W * SHAPE.get().1) * FIELD / 2.0
+}
+thread_local! {
+    /// How much larger than usual it is, and how much wider for its height. The glass is not asked about with the settings at hand.
+    static SHAPE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((1.0, 1.0)) };
+}
+pub fn larger() -> f32 {
+    SHAPE.get().0
+}
+/// `zoom` with the size that was chosen, but never so large that the list leaves the screen.
+fn scale(st: &State, ctx: Ctx) -> f32 {
+    let usual = zoom(ctx);
+    let most = (ctx.h - crate::layout::reserved_depth(st) - 2.0 * crate::layout::MARGIN) / full(st);
+    (usual * st.cfg.search.size.factor()).min(most.max(usual))
+}
+/// As many results as are seen at once, each under a heading of its own: it does not get taller.
+fn full(st: &State) -> f32 {
+    let rows = f32::from(st.cfg.search.rows);
+    FIELD + 1.0 + TOP + HEAD + (rows - 1.0) * ROW + (rows - 1.0).min(4.0) * HEAD + ROW / 2.0 + PAD
+}
+pub fn tallest(st: &State, ctx: Ctx) -> f32 {
+    full(st) * scale(st, ctx)
 }
 
 fn searching(st: &State) -> bool {
@@ -69,24 +89,21 @@ fn heading(st: &State, order: &[usize], n: usize) -> Option<&'static str> {
     }
 }
 
-/// How high the line is alone, and with the longest list there is room to keep for.
-pub fn heights(st: &State, ctx: Ctx) -> (f32, f32) {
-    // More than six headings hardly ever come together in so few rows.
-    let list = TOP + (ROWS - 1) as f32 * ROW + 6.0 * HEAD + ROW / 2.0;
-    let k = zoom(st, ctx);
-    (FIELD * k, (FIELD + 1.0 + list + PAD) * k)
-}
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    let k = zoom(st, ctx);
-    let w = (W * k).min(ctx.w - 24.0);
+    let (k, wide) = (scale(st, ctx), st.cfg.search.width.factor());
+    SHAPE.set((k / zoom(ctx), wide));
+    // Beside an upright bar there is less room.
+    let aside = if st.cfg.edge(ctx.row).upright() { crate::layout::reserved_depth(st) } else { 8.0 };
+    let w = (W * wide * k).min(ctx.w - aside - 16.0);
     if !searching(st) {
         return (w, FIELD * k);
     }
     let order = order(&st.results);
+    let rows = usize::from(st.cfg.search.rows);
     // Half a line more says that there is more below.
     let list = match order.len() {
         0 => 110.0,
-        n if n > ROWS => height(st, &order, ROWS) + ROW / 2.0,
+        n if n > rows => height(st, &order, rows) + ROW / 2.0,
         n => height(st, &order, n),
     };
     (w, (FIELD + 1.0 + list + PAD) * k)
@@ -98,7 +115,7 @@ fn height(st: &State, order: &[usize], n: usize) -> f32 {
 }
 
 pub fn draw(ui: &mut Ui) {
-    let (st, c, k) = (ui.st, ui.c, zoom(ui.st, ui.ctx));
+    let (st, c, k) = (ui.st, ui.c, scale(ui.st, ui.ctx));
     let mut a = ui.p.area();
     let top = a.cut_top(FIELD * k);
     // The glass itself is the field.
@@ -116,14 +133,14 @@ pub fn draw(ui: &mut Ui) {
     if order.is_empty() {
         return ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
     }
-    let more = order.len() > ROWS;
+    let more = order.len() > usize::from(st.cfg.search.rows);
     if !more {
         a.cut_bottom(PAD * k);
     }
     ui.out.body = Some((a.inset(PAD * k, 0.0), (height(st, &order, order.len()) + if more { PAD } else { 0.0 }) * k));
 }
 pub fn body(ui: &mut Ui) {
-    let (st, c, k) = (ui.st, ui.c, zoom(ui.st, ui.ctx));
+    let (st, c, k) = (ui.st, ui.c, scale(ui.st, ui.ctx));
     let order = order(&st.results);
     let mut a = ui.p.area();
     for (n, i) in order.iter().enumerate() {
@@ -212,25 +229,6 @@ mod tests {
         let part = |w: f32, h: f32| (size(&st, Ctx { w, h, ..ctx }).0 / w.max(h) * 1000.0).round();
         for (w, h) in [(2560.0, 1440.0), (3840.0, 2160.0), (1536.0, 864.0), (1920.0 / 1.5, 1080.0 / 1.5), (1080.0, 1920.0)] {
             assert_eq!(part(w, h), part(1920.0, 1080.0), "{w}x{h}");
-        }
-    }
-    #[test]
-    fn it_can_be_larger() {
-        use smooth_core::config::Size;
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        let mut st = State::new(Default::default(), look);
-        let ctx = Ctx { apps: 0, monitor: 0, row: crate::rows::Row::Bar, w: 1920.0, h: 1080.0 };
-        // The best one and five kinds in seven rows, and more below them.
-        let kinds = ["App", "App", "Settings", "File", "Web", "Command", "Command", "Command", "Command"];
-        st.results = kinds.map(|k| hit("a", k)).to_vec();
-        for (size, w) in [(Size::Small, 528.0), (Size::Normal, 600.0), (Size::Large, 684.0), (Size::Larger, 780.0)] {
-            st.cfg.search.size = size;
-            st.drafts.remove(&Field::Search);
-            let (line, all) = heights(&st, ctx);
-            assert_eq!(super::size(&st, ctx), (w, line));
-            assert!((radius(w) - line / 2.0).abs() < 0.01, "the ends stay round");
-            st.drafts.insert(Field::Search, smooth_core::edit::TextBox::new("a"));
-            assert_eq!(super::size(&st, ctx), (w, all), "{size:?}");
         }
     }
 }

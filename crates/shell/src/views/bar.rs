@@ -247,8 +247,8 @@ pub fn figures(st: &State, i: Island) -> Option<(String, i32)> {
     let part = |a: u64, b: u64| if b > 0 { (a as f64 / b as f64 * 200.0).round() as i32 } else { 0 };
     let s = &st.stats;
     match i {
-        Island::Memory => Some((format!("{} {} {}", percent(s.mem_used as f32 / s.mem_total.max(1) as f32), bytes(s.mem_used), bytes(s.mem_total)), part(s.mem_used, s.mem_total))),
-        Island::Disk if st.cfg.bar.disk == DiskShows::Free => s.disks.first().map(|d| (format!("{} {}", d.letter, bytes(d.free)), part(d.free, d.total))),
+        Island::Memory => Some((format!("{} {} {} {}", st.cfg.wider(i), percent(s.mem_used as f32 / s.mem_total.max(1) as f32), bytes(s.mem_used), bytes(s.mem_total)), part(s.mem_used, s.mem_total))),
+        Island::Disk if st.cfg.bar.disk == DiskShows::Free => s.disks.first().map(|d| (format!("{} {} {}", st.cfg.wider(i), d.letter, bytes(d.free)), part(d.free, d.total))),
         _ => None,
     }
 }
@@ -452,8 +452,9 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
         return;
     }
     f.gap(5.0);
+    let each = 32.0 + st.cfg.wider(Island::Tray) / visible.max(1) as f32;
     for &i in &pins[..visible] {
-        f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(28.0, 28.0)));
+        f.add(each, |ui, r| super::quick::tray_icon(ui, i, r.center(28.0, 28.0)));
     }
     if visible < pins.len() {
         f.add(36.0, |ui, r| {
@@ -468,19 +469,22 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
+    // What was added to its width: each island spends it on what it shows.
+    let extra = st.cfg.wider(i);
     let day = Date::of(st.now);
     match i {
         Island::Pill if f.down => return brief(f, st, st.pill()),
         Island::Pill => return pill(f, st),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
-        Island::ShowDesktop => return f.add(low(st), |ui, r| ui.p.icon_mid(g::SCREEN, r, 18.0, c.text)),
+        Island::ShowDesktop => return f.add(low(st) + extra, |ui, r| ui.p.icon_mid(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(4.0);
+            let pad = 9.0 + extra / (2.0 * (2 + st.weather.is_some() as u8 + st.layout.is_some() as u8) as f32);
             let chunk = |f: &mut Flow, label: &str, detail: String, act: Act, draw: &mut dyn FnMut(&mut Flow)| {
                 let from = f.x;
                 // The clickable area goes under what is drawn, so reserve it first.
-                let side = if f.down { 7.0 } else { 9.0 };
+                let side = if f.down { 7.0 } else { pad };
                 f.gap(side);
                 draw(f);
                 f.gap(side);
@@ -559,15 +563,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         meter_down(f, st, i, day);
         return f.gap(9.0);
     }
-    f.gap(10.0);
+    // Those with a picture that can be longer use it for that, the others have more air.
+    let room = if matches!(i, Island::Memory | Island::Disk) { extra / 4.0 } else { 0.0 };
+    f.gap(10.0 + room);
     match i {
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };
             gauge(f, v, g::MEMORY);
-            f.gap(8.0);
+            f.gap(8.0 + room);
             f.sized(&percent(v), "88%", TEXT, 600, c.text);
-            f.gap(6.0);
+            f.gap(6.0 + room);
             f.sized(&bytes(s.mem_used), &bytes(s.mem_total), TEXT, 400, c.dim);
         }
         Island::Cpu => {
@@ -576,7 +582,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(7.0);
             f.sized(&percent(v), "88%", TEXT, 600, c.text);
             f.gap(8.0);
-            f.add(52.0, |ui, r| {
+            f.add(52.0 + extra, |ui, r| {
                 let mut h: Vec<f32> = st.cpu.iter().copied().collect();
                 while h.len() < 30 {
                     h.insert(0, 0.0);
@@ -590,14 +596,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 DiskShows::Free => {
                     let v = if d.total > 0 { 1.0 - d.free as f32 / d.total as f32 } else { 0.0 };
                     gauge(f, v, g::DISK);
-                    f.gap(8.0);
+                    f.gap(8.0 + 2.0 * room);
                     f.text(&bytes(d.free), TEXT, 600, c.text);
                     f.gap(5.0);
                     f.text(tr("free"), TEXT, 400, c.dim);
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
-                    f.gap(8.0);
+                    f.gap(8.0 + 2.0 * room);
                     f.sized(&percent(d.busy), "88%", TEXT, 600, c.text);
                 }
             }
@@ -615,7 +621,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 }
             });
             f.gap(6.0);
-            f.add(64.0, |ui, r| {
+            f.add(64.0 + extra, |ui, r| {
                 const LAST: usize = 30;
                 let last: Vec<(f32, f32)> = st.traffic.iter().skip(st.traffic.len().saturating_sub(LAST)).map(|t| (t.0, t.1)).collect();
                 let peak = last.iter().flat_map(|t| [t.0, t.1]).fold(8.0 * 1024.0, f32::max);
@@ -636,24 +642,29 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&today.to_string(), TEXT, 600, c.text);
             f.gap(5.0);
             f.text(tr("today"), TEXT, 400, c.dim);
-            f.gap(9.0);
-            for i in (0..7).rev() {
+            // More days, as many as there is room for.
+            let more = (extra / 13.0) as i32;
+            f.gap(9.0 + extra - more as f32 * 13.0);
+            for i in (0..7 + i64::from(more)).rev() {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
             }
         }
         Island::ScreenTime => {
-            for (id, _) in st.screen.top(day, 3) {
+            // More of the apps used most, as far as there are any.
+            let top = st.screen.top(day, 3 + (extra / 23.0) as usize);
+            let left = extra - top.len().saturating_sub(3) as f32 * 23.0;
+            for (id, _) in top {
                 f.add(20.0, |ui, r| ui.picture(&IconRef::App(id), r.center(20.0, 20.0)));
                 f.gap(3.0);
             }
-            f.gap(5.0);
+            f.gap(5.0 + left);
             f.text(&span(st.screen.total(day)), TEXT, 600, c.text);
         }
         Island::Wallpaper => {
             f.x = 5.0;
-            f.add(74.0, |ui, r| {
+            f.add(74.0 + extra, |ui, r| {
                 let r = r.inset(0.0, 5.0);
                 match &st.wallpaper {
                     Some(b) => ui.p.image(b, r, r.h / 2.0, 1.0),
@@ -665,7 +676,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
-    f.gap(14.0);
+    f.gap(14.0 + room);
 }
 
 /// How many are at work, and how many wait: those have a sign of their own as well as a colour.
@@ -786,8 +797,12 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if show_start && st.cfg.start_first() { start(f); }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
+    let slot = SLOT + st.cfg.wider(Island::Apps) / n.max(1) as f32;
+    if n == 0 {
+        f.gap(st.cfg.wider(Island::Apps));
+    }
     for (i, t) in tasks[..n].iter().enumerate() {
-        f.add(SLOT, |ui, r| {
+        f.add(slot, |ui, r| {
             let (name, called, app, pic) = (st.app_name(&t.id), st.button_name(&t.id), app_of(&t.id), picture(&tasks, i));
             let on = t.windows.contains(&st.active);
             let alert = st.alert(t);
@@ -919,6 +934,14 @@ fn idle(f: &mut Flow, st: &State) {
     f.gap(20.0);
 }
 fn pill(f: &mut Flow, st: &State) {
+    // A song has more of its name to show in a wider one. Everything else stays in the middle.
+    let extra = st.cfg.wider(Island::Pill);
+    let (side, more) = if st.pill() == Pill::Media { (0.0, extra) } else { (extra / 2.0, 0.0) };
+    f.gap(side);
+    what_is_on(f, st, more);
+    f.gap(side);
+}
+fn what_is_on(f: &mut Flow, st: &State, more: f32) {
     let c = f.c;
     match st.pill() {
         Pill::Idle => idle(f, st),
@@ -956,7 +979,7 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = if st.cfg.look.steady_song { 210.0 } else { w.clamp(60.0, 210.0) };
+            let shown = more + if st.cfg.look.steady_song { 210.0 } else { w.clamp(60.0, 210.0) };
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (two_lines(r).0, Some(two_lines(r).1)) };

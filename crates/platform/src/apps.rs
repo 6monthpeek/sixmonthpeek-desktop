@@ -435,7 +435,14 @@ pub fn launch(id: &str, admin: bool) -> Result<()> {
         return start(&format!("shell:AppsFolder\\{id}"), "", true);
     }
     if direct {
-        return start(id, "", admin);
+        // Windows may know the program by another path than the one that is written down.
+        return start(id, "", admin).or_else(|e| {
+            if admin || e.code() == ERROR_CANCELLED.to_hresult() || Path::new(id).is_file() {
+                return Err(e);
+            }
+            let (target, args) = behind(id);
+            if Path::new(&target).is_file() { start(&target, &args, false) } else { start(&format!("shell:AppsFolder\\{id}"), "", false).map_err(|_| e) }
+        });
     }
     start(&format!("shell:AppsFolder\\{id}"), "", false).or_else(|e| {
         if e.code() != ERROR_CANCELLED.to_hresult() && activate(id).is_ok() {

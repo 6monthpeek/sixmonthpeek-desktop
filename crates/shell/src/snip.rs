@@ -127,6 +127,13 @@ pub fn start(app: &crate::app::App) {
     });
 }
 
+/// Is the button that selects held down? Asked of the mouse itself, whatever windows were told.
+fn pressed() -> bool {
+    unsafe { GetAsyncKeyState(if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON } as i32) < 0 }
+}
+/// Ends the selection when its button is up, though nobody said so.
+const LOOK: usize = 2;
+
 fn selection(a: (i32, i32), b: (i32, i32)) -> RECT {
     RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
 }
@@ -283,6 +290,7 @@ unsafe fn run(mut bar: Toolbar) {
                 // Nobody sees the empty window before the picture is in it.
                 SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
                 SetLayeredWindowAttributes(over, 0, 255, LWA_ALPHA);
+                let before = GetForegroundWindow();
                 ShowWindow(hwnd, SW_SHOW);
                 SetForegroundWindow(hwnd);
                 SetFocus(hwnd);
@@ -296,12 +304,18 @@ unsafe fn run(mut bar: Toolbar) {
                 point();
                 let intro = std::time::Instant::now();
                 let mut origin = None;
+                // Whether the mouse itself was seen to be held since the selection began.
+                let mut held = false;
                 let mut last = RECT::default();
                 let mut hover = 0;
                 SetTimer(hwnd, 1, 250, None);
                 let mut msg = MSG::default();
                 let chosen = loop {
-                    if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 || GetForegroundWindow() != hwnd {
+                    if GetMessageW(&mut msg, null_mut(), 0, 0) <= 0 {
+                        break None;
+                    }
+                    // Something else may come to the front on the way from one screen to the next. What is being selected goes on.
+                    if origin.is_none() && GetForegroundWindow() != hwnd {
                         break None;
                     }
                     if msg.hwnd != hwnd {
@@ -309,7 +323,28 @@ unsafe fn run(mut bar: Toolbar) {
                         continue;
                     }
                     match msg.message {
-                        WM_TIMER if intro.elapsed().as_secs() < 90 => continue,
+                        WM_TIMER if msg.wParam == LOOK => {
+                            let Some(a) = origin else { continue };
+                            let down = pressed();
+                            if !down && !held {
+                                continue;
+                            }
+                            let mut p = POINT::default();
+                            GetCursorPos(&mut p);
+                            let r = selection(a, ((p.x - x).clamp(0, w), (p.y - y).clamp(0, h)));
+                            held = true;
+                            if down {
+                                if GetAsyncKeyState(VK_ESCAPE as i32) < 0 { break None; }
+                                if (r.left, r.top, r.right, r.bottom) != (last.left, last.top, last.right, last.bottom) {
+                                    let _ = sheet.select(r);
+                                    last = r;
+                                }
+                            } else {
+                                crate::wrapper::note("a screenshot ended without being told that the button is up");
+                                break (r.right > r.left && r.bottom > r.top).then_some(r);
+                            }
+                        }
+                        WM_TIMER if origin.is_some() || intro.elapsed().as_secs() < 90 => continue,
                         WM_TIMER | WM_RBUTTONDOWN | WM_CLOSE => break None,
                         WM_KEYDOWN if msg.wParam == VK_ESCAPE as usize => break None,
                         WM_KEYDOWN if msg.wParam == VK_RETURN as usize => break Some(whole),
@@ -336,6 +371,8 @@ unsafe fn run(mut bar: Toolbar) {
                                     _ => {}
                                 }
                                 origin = Some(pos);
+                                held = pressed();
+                                SetTimer(hwnd, LOOK, 60, None);
                                 BUTTONS.set(None);
                                 SetCapture(hwnd);
                                 let _ = sheet.bar.SetIsVisible(false);
@@ -369,6 +406,10 @@ unsafe fn run(mut bar: Toolbar) {
                     while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {}
                     std::thread::sleep(std::time::Duration::from_millis(5));
                 }
+                // Whoever was in front is so again. Left to Windows it would be any other window at times.
+                if GetForegroundWindow() == hwnd && IsWindowVisible(before) != 0 && IsIconic(before) == 0 {
+                    SetForegroundWindow(before);
+                }
                 ShowWindow(hwnd, SW_HIDE);
                 if let Some(r) = chosen {
                     GdiFlush();
@@ -376,7 +417,10 @@ unsafe fn run(mut bar: Toolbar) {
                     let data = std::slice::from_raw_parts(bits as *const u8, stride * h as usize);
                     let start = r.top as usize * stride + r.left as usize * 4;
                     smooth_platform::keys::mark_snip();
-                    clipboard::write_crop(hwnd as isize, &data[start..], stride, (r.right - r.left) as u32, (r.bottom - r.top) as u32);
+                    // Another program may hold the clipboard for longer than one try takes.
+                    if !(0..5).any(|_| clipboard::write_crop(hwnd as isize, &data[start..], stride, (r.right - r.left) as u32, (r.bottom - r.top) as u32)) {
+                        crate::wrapper::note(&format!("a screenshot of {} x {} did not get into the clipboard", r.right - r.left, r.bottom - r.top));
+                    }
                 }
             }
             for h in [over, hwnd] {

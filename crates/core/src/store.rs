@@ -63,6 +63,14 @@ pub struct Todo {
     pub text: String,
     pub done: bool,
     pub day: Date,
+    /// When it should be done by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due: Option<Date>,
+    /// Always on top.
+    #[serde(default)]
+    pub star: bool,
+    #[serde(default)]
+    pub repeat: crate::config::Repeat,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -146,7 +154,7 @@ mod tests {
         std::fs::write(&p, "{oops").unwrap();
         let v: Vec<Todo> = load(&p);
         assert!(v.is_empty() && p.with_extension("bad").exists());
-        save(&p, &vec![Todo { text: "x".into(), done: true, day: Date::new(2026, 1, 2) }]).unwrap();
+        save(&p, &vec![Todo { done: true, ..Todo::new("x".into(), Date::new(2026, 1, 2)) }]).unwrap();
         assert_eq!(load::<Vec<Todo>>(&p).len(), 1);
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(p.with_extension("bad"));

@@ -85,6 +85,21 @@ pub fn run(args: &[String]) -> Result<()> {
         st.cfg.bar.locked = has("locked");
         st.cfg.bar.same_height = has("even");
         st.cfg.bar.extra_height = if has("tall") { smooth_core::config::Bar::HEIGHT_MAX } else { 0 };
+        {
+            use smooth_core::config::*;
+            let pick = |name: &str, n: usize| val(name).and_then(|v| v.parse::<usize>().ok()).filter(|v| *v < n).unwrap_or(0);
+            st.cfg.bar.start_view = StartView::ALL[pick("view", 3)];
+            st.cfg.bar.start_size = StartSize::ALL[pick("start", 3)];
+            (st.cfg.search.size, st.cfg.search.width) = (FindSize::ALL[pick("size", 5)], FindWidth::ALL[pick("width", 3)]);
+            st.cfg.search.letters = has("letters");
+            if has("groups") {
+                st.cfg.bar.start_groups = vec![StartGroup { name: "Work".into(), apps: vec!["Notes".into(), "Code".into()] }, StartGroup { name: "Games".into(), apps: vec![] }];
+            }
+            if let Some(by) = val("wider").and_then(|v| v.parse().ok()) {
+                st.cfg.bar.widen = true;
+                st.cfg.bar.order.clone().into_iter().for_each(|i| st.cfg.bar.set_wider(i, by));
+            }
+        }
         if let Some(playback) = val("playback") {
             st.cfg.bar.pill_only_playing = true;
             st.code = None;
@@ -166,6 +181,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bar" => return Some(vec![]),
         // With a badge on the first open app.
         "bar-badge" => {
+            st.cfg.bar.badges = true;
             if let Some(&w) = st.tasks.iter().find_map(|t| t.windows.first()) {
                 st.badges.insert(w, dot());
             }
@@ -203,6 +219,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
             st.order_apps();
             What::Start
+        }
+        "run" => {
+            st.field = Some(Field::Run);
+            st.ran = ["explorer.exe", "cmd", "sysdm.cpl", "services.msc", "appdata"].map(String::from).to_vec();
+            st.ran_open = st.cfg.bar.same_height;
+            let mut line = TextBox::new("explorer.exe");
+            line.select_all();
+            st.drafts.insert(Field::Run, line);
+            What::Run
         }
         "start-folders" | "start-folder" | "start-rename" | "start-group" | "start-insert" => {
             use smooth_core::start::{Drag, Tile, Zone};
@@ -263,6 +288,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.field = Some(Field::Clips);
             st.clips = st.stash.find(st.draft(Field::Clips), st.sort);
             st.selected = st.newest();
+            if std::env::args().any(|a| a == "qr") {
+                st.qr = st.clips.iter().copied().find(|c| st.stash.get(*c).is_some_and(|i| i.link().is_some()));
+                st.selected = st.clips.iter().position(|c| Some(*c) == st.qr).unwrap_or(0);
+            }
             match name {
                 "shot" => What::Shot,
                 "pill-shot" => {
@@ -683,7 +712,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                     for (i, t) in d.tiles.iter().enumerate().filter(|(i, _)| *i != d.from) {
                         p.inner(o.pin_cells[d.position(i)], |p| {
                             let ui = Ui::new(p, st, ctx);
-                            views::start::paint_tile(&ui, ui.p.area(), t, d.preview(i));
+                            views::start::paint_tile(&ui, ui.p.area(), t, d.preview(i), d.folder.is_some());
                         });
                     }
                 }
@@ -908,7 +937,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
-    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
+    st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { done: t.1, star: t.0.starts_with('B'), due: t.0.starts_with('S').then(|| day.add(1)), ..Todo::new(t.0.into(), day) }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
     st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];

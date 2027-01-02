@@ -40,6 +40,16 @@ pub fn in_address(h: HWND, x: i32, y: i32) -> bool {
 
 // ---------- chrome window ----------
 
+/// The field for addresses and names while it is open and that point of the bar is in it, and where in it that is.
+unsafe fn over_edit(h: HWND, x: i32, y: i32) -> Option<(HWND, POINT)> {
+    let edit = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.edit));
+    if edit.is_null() || IsWindowVisible(edit) == 0 { return None; }
+    let (mut p, mut r): (POINT, RECT) = (POINT { x, y }, std::mem::zeroed());
+    MapWindowPoints(h, edit, &mut p, 1);
+    GetClientRect(edit, &mut r);
+    inside(&r, p.x, p.y).then_some((edit, p))
+}
+
 pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
     let layout_now = || {
@@ -50,6 +60,15 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     match m {
         WM_PAINT => paint_chrome(h),
         WM_ERASEBKGND => return 1,
+        // Of the field only the letters are there for the pointer, see `see_through`: all around them is meant for it, too.
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONUP if over_edit(h, x, y).is_some() => {
+            let (edit, p) = over_edit(h, x, y).unwrap();
+            return SendMessageW(edit, m, wp, (p.y as isize) << 16 | (p.x as isize & 0xFFFF));
+        }
+        WM_SETCURSOR if (lp & 0xFFFF) as u32 == HTCLIENT && { let mut p: POINT = std::mem::zeroed(); GetCursorPos(&mut p); ScreenToClient(h, &mut p); over_edit(h, p.x, p.y).is_some() } => {
+            SetCursor(LoadCursorW(ptr::null_mut(), IDC_IBEAM));
+            return 1;
+        }
         WM_SIZE => { hide_tip(h); place_edit(h); InvalidateRect(h, ptr::null(), 0); } // the pill and the tabs re-flow: repaint it all
         WM_TIMER if wp == 4 => { InvalidateRect(h, ptr::null(), 0); }
         WM_TIMER if wp == TIP_TIMER => { KillTimer(h, TIP_TIMER); show_tip(h, HOT.get()); }
@@ -250,9 +269,12 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             if (wp >> 16) == 0x0200 {
                 set_asking(false); // left without a search: the box is an address again
                 SendMessageW(lp as HWND, 0x1501, 0, w("").as_ptr() as isize); // EM_SETCUEBANNER: no hint
+                HINT.take();
             }
             InvalidateRect(h, ptr::null(), 0);
         }
+        // the first letter takes the hint away, and the last one that goes brings it back
+        WM_COMMAND if (wp >> 16) == 0x0300 && winrust_common::frost::on(h) => { InvalidateRect(h, &layout_now().pill, 0); }
         WM_CTLCOLOREDIT => {
             // the address box: white text on the pill's colour
             let dc = wp as HDC;

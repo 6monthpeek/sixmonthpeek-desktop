@@ -96,6 +96,7 @@ pub enum Msg {
     OtherWallpaper,
     ChosenIcon(String, String),
     ChosenTasks(String),
+    ChosenRun(String),
     /// An app that Windows would not start, and what it says about that.
     Refused(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
@@ -517,6 +518,14 @@ pub fn choose_icon(link: &Link, id: String) {
         if let Some(p) = crate::pick::picture() {
             link.send(Msg::ChosenIcon(id, p));
         }
+    });
+}
+/// For the line of Run. `was`: what stood there, and stands there again if nothing is chosen.
+pub fn choose_run(link: &Link, was: String) {
+    let link = link.clone();
+    thread("run", move || {
+        let found = crate::pick::anything().map(|p| if p.contains(' ') { format!("\"{p}\"") } else { p });
+        link.send(Msg::ChosenRun(found.unwrap_or(was)));
     });
 }
 pub fn choose_tasks(link: &Link) {

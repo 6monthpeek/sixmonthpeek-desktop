@@ -27,6 +27,7 @@ pub mod makers;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
+pub mod run;
 pub mod search;
 pub mod sizes;
 pub mod stand_in;
@@ -37,6 +38,8 @@ pub mod tasks;
 pub mod toast;
 pub mod told;
 pub mod tray;
+pub mod qr;
+pub mod todo;
 pub mod tray_menu;
 
 pub use smooth_shapes::{color, geom, rect, Rect};

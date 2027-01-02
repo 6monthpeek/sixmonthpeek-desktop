@@ -34,6 +34,8 @@ pub enum What {
     Code,
     /// What was copied, to choose from.
     Clips,
+    /// A line to open, as in the Run window of Windows.
+    Run,
     /// The screenshot that was just taken.
     Shot,
     /// A new version, and what is new in it.
@@ -82,6 +84,7 @@ pub enum Menu {
     Size(SizeOf),
     Power,
     Stash(u64),
+    Todo(usize),
     /// A program that may have nothing but its icon in the notification area.
     Tray(Option<u32>, String),
     /// A paired device, by its name.
@@ -127,9 +130,17 @@ pub enum Field {
     Name,
     ClockFormat,
     Font,
+    /// The address of a search engine of one's own.
+    Engine,
     Filter,
     /// The search in what was copied.
     Clips,
+    /// The line of Run.
+    Run,
+    /// The name of a new group in Start.
+    Group,
+    /// The text of a to-do that is being changed.
+    TodoName,
     /// The search in the settings.
     Find,
 }
@@ -221,6 +232,8 @@ pub enum Act {
     /// Copy it and put it where the user was writing.
     Paste(u64),
     StashCopy(u64),
+    /// Its address as a code for the camera of a phone, or not any more.
+    StashQr(u64),
     StashPin(u64),
     StashDelete(u64),
     StashClear,
@@ -229,6 +242,12 @@ pub enum Act {
     Edit(String),
     TodoDone(usize),
     TodoDelete(usize),
+    TodoRename(usize),
+    /// Something about it is changed.
+    TodoSet(usize, Rc<dyn Fn(&mut Todo)>),
+    TodoMove(usize, usize),
+    /// To the first app with that letter.
+    Letter(char),
     NoteOpen(u32),
     /// Show a thread of T3 Code.
     Agent(String),
@@ -270,6 +289,13 @@ pub enum Act {
     /// Our file manager and task manager, or those of Windows.
     Files,
     Tasks,
+    Terminal,
+    /// What was typed into Run, and whether as administrator.
+    RunLine(String, bool),
+    /// Show what was typed before, or not.
+    RunList,
+    /// Look for the file to run.
+    RunBrowse,
     Reveal(String),
     Copy(String),
     Town(Town),
@@ -389,6 +415,19 @@ impl Pill {
     }
 }
 
+/// A to-do on its way to another place in the list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TodoDrag {
+    /// Which ones they were when it began, in the order they have now.
+    pub ids: Vec<usize>,
+    /// The one that is moved, as it was numbered then.
+    pub id: usize,
+    /// Its top in the list, and where the pointer took it.
+    pub y: f32,
+    pub grip: f32,
+    /// The pointer still has it.
+    pub held: bool,
+}
 pub struct State {
     pub cfg: Config,
     pub look: os::util::SystemLook,
@@ -474,6 +513,8 @@ pub struct State {
     pub events: Vec<Event>,
     pub own: Vec<OwnEvent>,
     pub todos: Vec<Todo>,
+    pub todo_edit: Option<usize>,
+    pub todo_drag: Option<TodoDrag>,
     pub stash: Stash,
     pub screen: ScreenTime,
     pub github: Vec<(Date, u8, u32)>,
@@ -495,6 +536,8 @@ pub struct State {
     pub results: Vec<Hit>,
     /// What the list of copied things shows, and which part of them.
     pub clips: Vec<u64>,
+    /// Which of them is shown as a code for a phone.
+    pub qr: Option<u64>,
     pub sort: Sort,
     /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
@@ -527,6 +570,9 @@ pub struct State {
     /// Cleaning up (`None`), or the memory that gave.
     pub freed: Option<Option<u64>>,
     pub update: crate::update::Stage,
+    /// Lines typed into Run, the newest first, and whether they are listed there.
+    pub ran: Vec<String>,
+    pub ran_open: bool,
 }
 
 /// Smooth Desktop instead of Explorer, for good.
@@ -552,6 +598,12 @@ impl Permanent {
 }
 
 impl State {
+    /// Whether files are chosen with the file manager in here. Not chosen: where it is the one that opens folders. Who has File
+    /// Pilot for that keeps the window of Windows.
+    pub fn chooses_files(&self) -> bool {
+        let g = self.general();
+        g.choose_files.unwrap_or(g.own_files && !smooth_core::guests::Guest::FilePilot.chosen(&g))
+    }
     /// Whether an app lights up under the pointer. Where it cannot grow there, because animations are off in Windows, something
     /// else has to say that it is meant.
     pub fn app_lights(&self) -> bool {
@@ -638,6 +690,8 @@ impl State {
             events: vec![],
             own: vec![],
             todos: vec![],
+            todo_edit: None,
+            todo_drag: None,
             stash: Default::default(),
             screen: Default::default(),
             github: vec![],
@@ -653,6 +707,7 @@ impl State {
             field: None,
             results: vec![],
             clips: vec![],
+            qr: None,
             sort: Sort::All,
             selected: 0,
             screen_day: 0,
@@ -673,6 +728,8 @@ impl State {
             guests: Default::default(),
             links: Default::default(),
             freed: None,
+            ran: vec![],
+            ran_open: false,
             update: Default::default(),
         }
     }
@@ -940,7 +997,7 @@ impl State {
     }
     /// The badge of the first of its windows that has one.
     pub fn badge(&self, t: &Task) -> Option<Rc<Bitmap>> {
-        t.windows.iter().find_map(|w| self.badges.get(w)).cloned()
+        t.windows.iter().filter(|_| self.cfg.bar.badges).find_map(|w| self.badges.get(w)).cloned()
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

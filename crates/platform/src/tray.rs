@@ -215,6 +215,10 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
             if r.what == MODIFY && at.is_none() {
                 return None;
             }
+            if at.is_none() {
+                // Now it speaks for itself.
+                list.retain(|i| i.stand_in.is_none() || i.hwnd != r.hwnd || r.hwnd == 0);
+            }
             let i = at.unwrap_or_else(|| {
                 // Now it is known which one it is.
                 list.retain(|i| !i.guess || i.hwnd != r.hwnd);
