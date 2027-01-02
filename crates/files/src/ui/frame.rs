@@ -39,8 +39,13 @@ pub fn show_painted(h: HWND, show: impl FnOnce()) {
         let cloak = |on: i32| { DwmSetWindowAttribute(h, DWMWA_CLOAK as u32, &on as *const _ as _, 4); };
         cloak(1);
         show();
+        super::list_draw::seen_from_now(); // painted as it begins, and not as far as it would be by now
         RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
         super::list_draw::seen_from_now();
+        if winrust_common::frost::on(h) {
+            let lists = ST.with(|c| c.try_borrow().map_or([ptr::null_mut(); 2], |s| [s.main_list, s.glist]));
+            for l in lists.into_iter().filter(|l| !l.is_null() && IsWindowVisible(*l) != 0) { super::list_proc::ground(l); }
+        }
         let fades = animates() && SetWindowLongW(h, GWL_EXSTYLE, GetWindowLongW(h, GWL_EXSTYLE) | WS_EX_LAYERED as i32) >= 0 && SetLayeredWindowAttributes(h, 0, 0, LWA_ALPHA) != 0;
         cloak(0);
         if fades { fade_in(h); }

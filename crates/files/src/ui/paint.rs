@@ -175,7 +175,8 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             let c = close;
             SelectObject(dc, f_small);
             let c = glyph::fit(dc, "\u{E711}", c);
-            glow(dc, CLOSE + i as i32, c, mix(pal().bg, pal().active, ta), pal().hover, sc(6), hot == CLOSE + i as i32);
+            // lit in a shade of the accent, as the tab is
+            glow(dc, CLOSE + i as i32, c, mix(pal().bg, pal().active, ta), mix(mix(pal().bg, pal().active, ta.max(0.7)), pal().text, 0.18), sc(6), hot == CLOSE + i as i32);
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
         }
     }

@@ -44,6 +44,18 @@ unsafe fn wheel_in_drag(h: HWND, wp: WPARAM, lp: LPARAM) -> LRESULT {
 /// Column header, drawn by hand: bar colour, white / dim title, a sort arrow on the sorted column. The header reports its
 /// custom draw to its parent, the list, so the hook sits on the list.
 const FRAME_TIMER: usize = 0x5352;
+/// Gives the place of the scrollbar the colour of the list, and lets the bar be painted there at once.
+pub(crate) unsafe fn ground(h: HWND) {
+    let (mut whole, mut inner): (RECT, RECT) = std::mem::zeroed();
+    GetWindowRect(h, &mut whole);
+    GetClientRect(h, &mut inner);
+    let (w, tall) = (whole.right - whole.left, whole.bottom - whole.top);
+    if w <= inner.right || tall <= 0 { return; }
+    let dc = GetDCEx(h, ptr::null_mut(), DCX_WINDOW | DCX_CACHE);
+    fill_rect_solid(dc, &rc(inner.right, 0, w, tall), listbg());
+    ReleaseDC(h, dc);
+    RedrawWindow(h, ptr::null(), ptr::null_mut(), RDW_FRAME | RDW_INVALIDATE | RDW_ERASENOW);
+}
 pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: LPARAM, _id: usize, _data: usize) -> LRESULT {
     if m == WM_PAINT && viewmode::compact_icon() { crate::listing::small_columns(h); } // a new size reset them some messages ago
     if matches!(m, LVM_SETITEMCOUNT | WM_NCHITTEST) && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == h || s.glist == h)) {
@@ -55,8 +67,8 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         let result = DefSubclassProc(h, m, wp, lp);
         if m == LVM_SETITEMCOUNT {
             crate::listing::small_columns(h); // a new row count resets them
-            if winrust_common::frost::on(h) { SetTimer(h, FRAME_TIMER, 30, None); }
             if SendMessageW(h, LVM_GETVIEW, 0, 0) == LV_VIEW_DETAILS as isize { fit_browser_columns(h); } // the new row count may have added or removed the scrollbar
+            if winrust_common::frost::on(h) { ground(h); SetTimer(h, FRAME_TIMER, 30, None); }
         } else if result == HTCLIENT as isize {
             // Margins do not belong to a row: they pass through to the window, which starts the margin drag or opens
             // the folder menu. The grouped icon view keeps the right margin only.
@@ -77,6 +89,11 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
     if m == WM_TIMER && wp == slide::TIMER { slide::tick(h); return 0; }
     // As a layer on the glass the list keeps whatever was where its scrollbar comes, until that is painted: white at first.
     if winrust_common::frost::on(h) {
+        if m == WM_WINDOWPOSCHANGED && (*(lp as *const WINDOWPOS)).flags & SWP_NOSIZE == 0 {
+            let result = DefSubclassProc(h, m, wp, lp);
+            ground(h);
+            return result;
+        }
         if matches!(m, WM_SIZE | WM_SHOWWINDOW | WM_STYLECHANGED) { SetTimer(h, FRAME_TIMER, 30, None); }
         if m == WM_TIMER && wp == FRAME_TIMER {
             KillTimer(h, FRAME_TIMER);

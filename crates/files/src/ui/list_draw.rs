@@ -198,7 +198,9 @@ const FRESH_MS: u64 = 50;
 /// picture kept of the list would have the veil in it.
 pub(crate) fn coming(list: HWND) -> bool {
     winrust_common::motion::enabled()
-        && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == list && !s.thumbs && COMING.with_borrow(|c| c.0 == s.dir && (now().saturating_sub(c.1) as f32) < COME_MS)))
+        && ST.with(|c| c.try_borrow().is_ok_and(|s| s.main_list == list && !s.thumbs && !s.dir.as_os_str().is_empty()
+            // not begun yet: the first picture of a folder, too, has to have all of its rows and not only the one under the pointer
+            && COMING.with_borrow(|c| c.0 != s.dir || (now().saturating_sub(c.1) as f32) < COME_MS)))
 }
 
 /// The window appears now, and what was painted before nobody has seen: the list comes in from here on.
