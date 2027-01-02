@@ -28,10 +28,15 @@ pub(crate) unsafe fn fill_rect_solid(dc: HDC, r: &RECT, c: u32) {
     SetDCBrushColor(dc, prev);
 }
 
-unsafe fn fill_flat(dc: HDC, r: RECT, c: u32, rad: i32) {
+/// How round `fill` makes the corners of `r`, across the whole of the circle.
+pub(crate) fn across(r: RECT, rad: i32) -> i32 {
     // See-through, it has corners as soft as those of the bar: what is as high as a row becomes a pill.
     let soft = if !winrust_common::home::look().is_some_and(|l| l.clear) { 1 } else if (r.right - r.left).min(r.bottom - r.top) >= sc(26) { 3 } else { 2 };
-    let rad = if winrust_common::style::style().square() { 0 } else { rad * soft };
+    if winrust_common::style::style().square() { 0 } else { rad * soft }
+}
+
+unsafe fn fill_flat(dc: HDC, r: RECT, c: u32, rad: i32) {
+    let rad = across(r, rad);
     use windows_sys::Win32::Graphics::GdiPlus::*;
     let (wd, ht) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
     if wd <= 0.0 || ht <= 0.0 { return; }

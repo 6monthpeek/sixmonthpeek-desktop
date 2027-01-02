@@ -116,18 +116,33 @@ unsafe fn shape() {
 
 /// WM_MEASUREITEM / WM_DRAWITEM for our items; false: an extension or the default window proc owns it.
 pub unsafe fn message(h: HWND, msg: u32, lp: LPARAM) -> bool {
-    let done = paint(h, msg, lp);
-    if done && msg == WM_DRAWITEM && chrome::glassy() {
-        let di = &*(lp as *const DRAWITEMSTRUCT);
-        let all = SaveDC(di.hDC);
-        SelectClipRgn(di.hDC, ptr::null_mut()); // that of a row with an arrow is empty by now
-        winrust_common::frost::retouch(di.hDC, di.rcItem, &[pal().bg], KEPT);
-        RestoreDC(di.hDC, all);
+    if msg != WM_DRAWITEM { return paint(h, msg, lp); }
+    let di = &*(lp as *const DRAWITEMSTRUCT);
+    let Some(e) = ours(di.CtlType, di.itemData) else { return paint(h, msg, lp) };
+    let (r, glass) = (di.rcItem, chrome::glassy());
+    let (wide, tall) = (r.right - r.left, r.bottom - r.top);
+    // Put together out of sight: on the screen its ground would be seen before it is glass, as a flash along the whole row
+    // whenever the pointer is quick.
+    let done = (wide > 0 && tall > 0).then(|| super::ghost::canvas(wide, tall, |dc, bits| {
+        SetViewportOrgEx(dc, -r.left, -r.top, ptr::null_mut());
+        let apart = DRAWITEMSTRUCT { hDC: dc, ..*di };
+        let done = paint(h, msg, &apart as *const _ as LPARAM);
+        GdiFlush();
+        if glass { winrust_common::frost::alpha(bits, &[pal().bg], KEPT); }
+        BitBlt(di.hDC, r.left, r.top, wide, tall, dc, r.left, r.top, SRCCOPY);
+        done
+    })).flatten();
+    let Some(done) = done else { return paint(h, msg, lp) };
+    if e.sub {
+        ExcludeClipRect(di.hDC, r.left, r.top, r.right, r.bottom); // keeps the system from painting its own arrow over ours
     }
     done
 }
 /// How much of the ground a menu of glass keeps: its colour is in the glass.
 const KEPT: u32 = 0;
+
+/// A row on the solid ground of a menu without glass.
+pub(super) unsafe fn solid(di: &DRAWITEMSTRUCT) -> bool { paint(ptr::null_mut(), WM_DRAWITEM, di as *const _ as LPARAM) }
 
 unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     if msg == WM_MEASUREITEM {
@@ -221,8 +236,5 @@ unsafe fn paint(h: HWND, msg: u32, lp: LPARAM) -> bool {
     RestoreDC(dc, saved);
     SetBkMode(dc, TRANSPARENT as i32);
     SetBkColor(dc, pal().bg);
-    if e.sub {
-        ExcludeClipRect(dc, r.left, r.top, r.right, r.bottom); // keeps the system from painting its own arrow over ours
-    }
     true
 }

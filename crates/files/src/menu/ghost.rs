@@ -77,13 +77,19 @@ unsafe fn fade(row: Row) {
     let side = sc(draw::PAD);
     let (w, h) = (row.at.right - row.at.left - 2 * side, row.at.bottom - row.at.top);
     if w <= 0 || h <= 0 { return; }
-    let r = draw::hover_r() as f32 / 2.0;
+    let r = crate::ui::across(RECT { left: 0, top: 0, right: w, bottom: h }, draw::hover_r()) as f32 / 2.0;
     let shot = canvas(w, h, |dc, bits| {
         let mut di: DRAWITEMSTRUCT = std::mem::zeroed();
         (di.CtlType, di.itemID, di.itemData, di.itemState, di.hDC) = (ODT_MENU, row.id, row.data, row.state, dc);
         di.rcItem = RECT { left: -side, top: 0, right: w + side, bottom: h };
-        if !message(ptr::null_mut(), WM_DRAWITEM, &di as *const _ as LPARAM) { return None; }
+        // Solid: nothing is behind it any more, and what glass leaves out would be black here.
+        if !draw::solid(&di) { return None; }
         GdiFlush();
+        // the ground of the menu is mixed into the edge of the corners
+        let own = bits[(w / 2) as usize];
+        for (i, p) in bits.iter_mut().enumerate() {
+            if halo::outside(i as i32 % w, i as i32 / w, w, h, r) > -1.5 { *p = own; }
+        }
         cut(bits, w, r, None);
         Some(bits.to_vec())
     });
