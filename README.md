@@ -1,6 +1,6 @@
 This is an independent project, not affiliated with Smooth or WinRust.
 
-<p align="center"><img src="docs/images/hero.webp" width="100%" alt="Smooth Desktop: the glass of the bar over a blue wallpaper"></p>
+<p align="center"><img src="docs/images/hero.webp" width="100%" alt="Smooth Desktop: the glass bar over slowly moving blue silk; its pill shows music, a message and the volume"></p>
 <h1 align="center">Smooth Desktop</h1>
 <p align="center">A calm, fast desktop for Windows 11: a floating glass bar, Start, quick search, a file explorer and a task manager.<br>One file. Everything is undone the moment you quit.</p>
 <p align="center">
@@ -11,7 +11,7 @@ This is an independent project, not affiliated with Smooth or WinRust.
 </p>
 <p align="center"><a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop.exe"><b>Download</b></a> (<a href="https://github.com/laroping/smooth-desktop/releases/latest/download/smooth-desktop-arm64.exe">ARM64</a>) · <a href="#what-is-better-here">What is better</a> · <a href="#what-it-costs">What it costs</a> · <a href="#quit-and-it-is-gone">Quit, and it is gone</a> · <a href="CHANGELOG.md">Changes</a></p>
 
-<p align="center"><a href="https://discord.gg/6ndnTY7MUh"><img src="docs/images/discord.webp" width="100%" alt="Join us on Discord: get help, show your desktop, decide with us what comes next"></a></p>
+<p align="center"><a href="https://discord.gg/6ndnTY7MUh"><img src="docs/images/discord.webp" width="100%" alt="Join our Discord: get help, show your desktop, share ideas. The next version starts as a message."></a></p>
 
 ![Dark theme: quick settings, home panel and Start above the bar](docs/images/dark.webp)
 

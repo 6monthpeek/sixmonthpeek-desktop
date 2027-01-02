@@ -44,6 +44,7 @@ Mended:
 - Selected pictures in the file manager have the soft highlight of everything else, and no longer the blue square of Windows.
 - In the address of the file manager the arrows stand in line with the text, and nothing moves when you click it or search.
 - The pane on the left of the file manager is painted anew as a whole when the window gets larger or smaller. The highlight could be cut in half.
+- The file manager opens without a white strip where its scrollbar is, and its files no longer vanish for a moment when another folder is opened.
 - Icons in the task manager are in the exact middle of their highlight.
 - Rows of menus no longer flash when the pointer is quick, and the one that was picked fades out without black corners.
 - A screenshot no longer brings out the bar that is hidden behind something in full screen.
